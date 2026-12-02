@@ -41,6 +41,9 @@
           <button class="btn-icon" id="btn-camera" title="Cycle Camera Angle">
             <span class="btn-label">View</span>
           </button>
+          <button class="btn-icon" id="btn-quality" title="Cycle Graphics Quality (Low / Medium / High)">
+            <span class="btn-label">GFX: <strong id="quality-label">High</strong></span>
+          </button>
           <button class="btn-icon" id="btn-sound" title="Toggle Sound">
             <span class="btn-label" id="sound-label">Sound: ON</span>
           </button>
@@ -92,6 +95,7 @@
       <!-- Bottom Hints -->
       <footer class="hud-footer">
         <span>Grab &amp; drop a piece (or click) to move · Drag empty board to orbit · Scroll to zoom</span>
+        <span class="perf-pill" id="perf-readout">-- FPS</span>
       </footer>
 
       <!-- Pawn Promotion Modal -->
@@ -151,6 +155,14 @@
               <button class="seg-btn" data-diff="1">Apprentice</button>
               <button class="seg-btn active" data-diff="2">Adept</button>
               <button class="seg-btn" data-diff="3">Grandmaster</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Graphics Quality</label>
+            <div class="segmented" id="quality-select">
+              <button class="seg-btn" data-quality="low">Low</button>
+              <button class="seg-btn" data-quality="medium">Medium</button>
+              <button class="seg-btn active" data-quality="high">High</button>
             </div>
           </div>
           <div class="form-group" id="side-options">

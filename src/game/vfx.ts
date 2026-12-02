@@ -54,9 +54,20 @@ interface LightPillar {
   maxRadius: number;
 }
 
+interface ArcaneProjectile {
+  mesh: THREE.Mesh;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  age: number;
+  duration: number;
+  arcHeight: number;
+  colorHex: number;
+}
+
 export class WizardVFX {
   public readonly group = new THREE.Group();
   public shakeIntensity = 0;
+  public particleScale = 1.0;
 
   private readonly debris: DebrisChunk[] = [];
   private readonly dust: DustParticle[] = [];
@@ -65,13 +76,37 @@ export class WizardVFX {
   private readonly circles: MagicCircle[] = [];
   private readonly flashes: ImpactFlash[] = [];
   private readonly pillars: LightPillar[] = [];
+  private readonly projectiles: ArcaneProjectile[] = [];
 
   private readonly chunkGeoA = new THREE.DodecahedronGeometry(0.11, 0);
   private readonly chunkGeoB = new THREE.IcosahedronGeometry(0.085, 0);
   private readonly dustGeo = new THREE.SphereGeometry(0.12, 7, 7);
   private readonly sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
+  private readonly projectileGeo = new THREE.OctahedronGeometry(0.14, 1);
 
   constructor(private readonly mats: WizardMaterials) {}
+
+  public setParticleScale(scale: number): void {
+    this.particleScale = THREE.MathUtils.clamp(scale, 0.35, 1.0);
+  }
+
+  public spawnProjectile(
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    colorHex: number,
+    duration = 0.28,
+    arcHeight = 0.55
+  ): void {
+    const mat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const mesh = new THREE.Mesh(this.projectileGeo, mat);
+    mesh.position.copy(from);
+    this.group.add(mesh);
+    this.projectiles.push({ mesh, from: from.clone(), to: to.clone(), age: 0, duration, arcHeight, colorHex });
+  }
 
   public addShake(amount: number): void {
     this.shakeIntensity = Math.min(0.5, Math.max(this.shakeIntensity, amount));
@@ -126,10 +161,11 @@ export class WizardVFX {
     count = 36,
     power = 1.0
   ): void {
+    const scaledCount = Math.max(8, Math.round(count * this.particleScale));
     const stoneMat = victimColor === 'w' ? this.mats.whiteStone : this.mats.blackStone;
     const trimMat = victimColor === 'w' ? this.mats.whiteTrim : this.mats.blackTrim;
 
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < scaledCount; i++) {
       const geo = i % 2 === 0 ? this.chunkGeoA : this.chunkGeoB;
       const mat = i % 5 === 0 ? trimMat : stoneMat;
       const mesh = new THREE.Mesh(geo, mat);
@@ -185,7 +221,8 @@ export class WizardVFX {
   }
 
   public spawnDustPuff(pos: THREE.Vector3, count = 6, scale = 1.0): void {
-    for (let i = 0; i < count; i++) {
+    const scaledCount = Math.max(2, Math.round(count * this.particleScale));
+    for (let i = 0; i < scaledCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: 0xaab0ba,
         transparent: true,
@@ -213,7 +250,8 @@ export class WizardVFX {
   }
 
   public spawnSparks(pos: THREE.Vector3, colorHex: number, count = 16, speed = 3.8): void {
-    for (let i = 0; i < count; i++) {
+    const scaledCount = Math.max(3, Math.round(count * this.particleScale));
+    for (let i = 0; i < scaledCount; i++) {
       const mat = new THREE.MeshBasicMaterial({
         color: colorHex,
         transparent: true,
@@ -455,6 +493,25 @@ export class WizardVFX {
       const wScale = 1 - t * 0.45;
       p.mesh.scale.set(wScale, 1 + t * 0.35, wScale);
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
+    }
+
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.age += dt;
+      if (pr.age >= pr.duration) {
+        this.group.remove(pr.mesh);
+        (pr.mesh.material as THREE.Material).dispose();
+        this.projectiles.splice(i, 1);
+        continue;
+      }
+      const t = pr.age / pr.duration;
+      pr.mesh.position.lerpVectors(pr.from, pr.to, t);
+      pr.mesh.position.y += Math.sin(t * Math.PI) * pr.arcHeight;
+      pr.mesh.rotation.y += dt * 12;
+      pr.mesh.rotation.x += dt * 9;
+      if (Math.random() < 0.55 * this.particleScale) {
+        this.spawnSparks(pr.mesh.position, pr.colorHex, 2, 1.4);
+      }
     }
 
     for (let i = this.flashes.length - 1; i >= 0; i--) {

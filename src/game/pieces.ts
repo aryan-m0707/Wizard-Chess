@@ -1,6 +1,15 @@
 import * as THREE from 'three';
+import { pieceAssets } from './assetLoader';
 import { WizardMaterials } from './materials';
 import { PieceColor, PieceRig, PieceType } from './types';
+
+const NOOP_RAYCAST = () => {};
+
+function computeIdlePhase(square: string): number {
+  const f = square.charCodeAt(0) - 97;
+  const r = parseInt(square[1] || '1', 10) - 1;
+  return f * 0.77 + r * 1.43;
+}
 
 function enableShadows(obj: THREE.Object3D): void {
   obj.traverse((child) => {
@@ -232,27 +241,64 @@ export function createWizardPiece(
     type,
     square,
     baseHeight: 1.5,
+    idlePhase: computeIdlePhase(square),
+    animState: 'idle',
+    glowMeshes: [],
   };
 
-  switch (type) {
-    case 'p':
-      buildPawn(rig, stone, trim, glow);
-      break;
-    case 'r':
-      buildRook(rig, stone, brick, trim, glow);
-      break;
-    case 'n':
-      buildKnight(rig, stone, trim, glow);
-      break;
-    case 'b':
-      buildBishop(rig, stone, trim, glow);
-      break;
-    case 'q':
-      buildQueen(rig, stone, trim, glow);
-      break;
-    case 'k':
-      buildKing(rig, stone, trim, glow);
-      break;
+  const cachedClone = pieceAssets.clonePieceScene(color, type);
+  if (cachedClone) {
+    const glScene = cachedClone.scene;
+    rig.baseHeight = cachedClone.height;
+    body.add(glScene);
+
+    // Bind articulated statue nodes exported from Blender
+    rig.pedestal = glScene.getObjectByName('Pedestal') ?? undefined;
+    rig.torso = glScene.getObjectByName('Body') ?? undefined;
+    const headObj = glScene.getObjectByName('Head');
+    if (headObj) rig.head = headObj as THREE.Group;
+    rig.leftArm = glScene.getObjectByName('LeftArm') ?? undefined;
+    rig.rightArm = glScene.getObjectByName('RightArm') ?? undefined;
+    const steedObj = glScene.getObjectByName('Steed');
+    if (steedObj) rig.steed = steedObj as THREE.Group;
+    rig.steedNeck = glScene.getObjectByName('SteedNeck') ?? undefined;
+    rig.frontLeftLeg = glScene.getObjectByName('FrontLeftLeg') ?? undefined;
+    rig.frontRightLeg = glScene.getObjectByName('FrontRightLeg') ?? undefined;
+    rig.backLeftLeg = glScene.getObjectByName('BackLeftLeg') ?? undefined;
+    rig.backRightLeg = glScene.getObjectByName('BackRightLeg') ?? undefined;
+    rig.effectOrigin = glScene.getObjectByName('EffectOrigin') ?? undefined;
+
+    // Disable per-triangle raycasting on high-poly visual meshes (use simplified hitbox cylinder!)
+    glScene.traverse((child) => {
+      const m = child as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.raycast = NOOP_RAYCAST;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat && mat.emissiveIntensity > 0 && mat.emissive && mat.emissive.getHex() > 0) {
+        rig.glowMeshes?.push(m);
+      }
+    });
+  } else {
+    switch (type) {
+      case 'p':
+        buildPawn(rig, stone, trim, glow);
+        break;
+      case 'r':
+        buildRook(rig, stone, brick, trim, glow);
+        break;
+      case 'n':
+        buildKnight(rig, stone, trim, glow);
+        break;
+      case 'b':
+        buildBishop(rig, stone, trim, glow);
+        break;
+      case 'q':
+        buildQueen(rig, stone, trim, glow);
+        break;
+      case 'k':
+        buildKing(rig, stone, trim, glow);
+        break;
+    }
   }
 
   // Face opponent side by default (+Z for black, -Z for white)
@@ -260,7 +306,7 @@ export function createWizardPiece(
   enableShadows(root);
 
   // Invisible raycast hit cylinder (tight enough so tall rank-1 pieces don't block rank-2 pawns)
-  const hitH = rig.baseHeight * 0.86;
+  const hitH = Math.min(rig.baseHeight * 0.68, 1.25);
   const hitMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(0.35, 0.38, hitH, 10),
     new THREE.MeshBasicMaterial({
@@ -271,6 +317,7 @@ export function createWizardPiece(
     })
   );
   hitMesh.position.y = hitH / 2;
+  hitMesh.userData.isHitbox = true;
   root.add(hitMesh);
 
   snapshotRestPoses(rig);

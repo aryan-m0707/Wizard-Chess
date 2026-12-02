@@ -54,11 +54,13 @@ export class PieceAnimator {
     const dist = startPos.distanceTo(endPos);
     if (dist < 0.01) return;
 
+    rig.animState = 'moving';
     const targetYaw = Math.atan2(endPos.x - startPos.x, endPos.z - startPos.z);
     await this.rotateTowards(rig, targetYaw, 0.16);
 
     if (rig.type === 'n') {
       await this.gallopLeap(rig, startPos, endPos, 0.7);
+      rig.animState = 'idle';
       return;
     }
 
@@ -78,13 +80,32 @@ export class PieceAnimator {
       rig.body.position.y = bob;
       rig.body.rotation.z = Math.cos(phase) * 0.035;
 
+      if (rig.torso) {
+        const tBase = rig.restPoses.get(rig.torso);
+        if (tBase) {
+          rig.torso.rotation.x = tBase.rot.x + (heavy ? 0.05 : 0.08);
+          rig.torso.rotation.y = tBase.rot.y + swing * 0.06;
+        }
+      }
+      if (rig.head) {
+        const hBase = rig.restPoses.get(rig.head);
+        if (hBase) {
+          rig.head.rotation.y = hBase.rot.y - swing * 0.05;
+        }
+      }
+
       if (rig.leftLeg && rig.rightLeg) {
         rig.leftLeg.rotation.x = swing * 0.45;
         rig.rightLeg.rotation.x = -swing * 0.45;
       }
       if (rig.leftArm && rig.rightArm) {
-        rig.leftArm.rotation.x = -swing * 0.28;
-        rig.rightArm.rotation.x = swing * 0.28;
+        const lBase = rig.restPoses.get(rig.leftArm);
+        const rBase = rig.restPoses.get(rig.rightArm);
+        rig.leftArm.rotation.x = (lBase ? lBase.rot.x : 0) - swing * 0.24;
+        rig.rightArm.rotation.x = (rBase ? rBase.rot.x : 0) + swing * 0.24;
+      } else if (rig.rightArm) {
+        const rBase = rig.restPoses.get(rig.rightArm);
+        rig.rightArm.rotation.x = (rBase ? rBase.rot.x : 0) + swing * 0.18;
       }
 
       if (phase >= nextStepPhase) {
@@ -95,6 +116,7 @@ export class PieceAnimator {
     });
 
     resetRestPoses(rig);
+    rig.animState = 'idle';
   }
 
   private async gallopLeap(
@@ -149,6 +171,10 @@ export class PieceAnimator {
     const attackYaw = Math.atan2(dirNorm.x, dirNorm.z);
     const accentHex = attacker.color === 'w' ? 0x62d8ff : 0xff5a36;
 
+    const isCaster = attacker.type === 'b' || attacker.type === 'q';
+    attacker.animState = isCaster ? 'casting' : 'attacking';
+    victim.animState = 'hit';
+
     await this.rotateTowards(attacker, attackYaw, 0.16);
 
     if (attacker.type === 'n') {
@@ -156,12 +182,12 @@ export class PieceAnimator {
     } else {
       // Bishop & Queen attack directly from their current square before advancing;
       // melee pieces (Pawn, Rook, King) march to close combat range first.
-      const isRangedCaster = attacker.type === 'b' || attacker.type === 'q';
-      if (!isRangedCaster) {
+      if (!isCaster) {
         const standoffDist = Math.min(dist * 0.45, 0.98);
         const combatPos = targetPos.clone().addScaledVector(dirNorm, -standoffDist);
         if (combatPos.distanceTo(startPos) > 0.22) {
           await this.walkTo(attacker, startPos, combatPos);
+          attacker.animState = 'attacking';
           await this.rotateTowards(attacker, attackYaw, 0.08);
         }
       }
@@ -188,9 +214,11 @@ export class PieceAnimator {
       await this.walkTo(attacker, attacker.root.position.clone(), targetPos);
     }
 
+    victim.animState = 'defeat';
     const homeYaw = attacker.color === 'w' ? Math.PI : 0;
     await this.rotateTowards(attacker, homeYaw, 0.22);
     resetRestPoses(attacker);
+    attacker.animState = 'idle';
   }
 
   private async pawnFinisher(
@@ -356,6 +384,7 @@ export class PieceAnimator {
 
     this.vfx.spawnImpactFlash(originPos, boltHex, 10, 0.45);
     this.vfx.spawnImpactFlash(impactCenter, boltHex, 14, 0.48);
+    this.vfx.spawnProjectile(originPos, impactCenter, boltHex, 0.22, 0.35);
 
     let nextBoltAt = 0;
     await this.runTimed(0.42, (t) => {
@@ -423,6 +452,7 @@ export class PieceAnimator {
       scepterPos.copy(attacker.root.position).add(new THREE.Vector3(0, 1.35, 0));
     }
     const burstOrigin = targetPos.clone().add(new THREE.Vector3(0, 0.9, 0));
+    this.vfx.spawnProjectile(scepterPos, burstOrigin, magicHex, 0.18, 0.25);
     this.vfx.spawnArcaneBeam(scepterPos, burstOrigin, magicHex, 0.28);
     this.vfx.spawnArcaneBeam(scepterPos, burstOrigin, 0xffffff, 0.2);
 

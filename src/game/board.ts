@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BOARD_SIZE, SQUARE_SIZE, indicesToSquare, squareToWorld } from './types';
 import { WizardMaterials } from './materials';
+import { BOARD_SIZE, SQUARE_SIZE, indicesToSquare, squareToWorld } from './types';
 
 export type HighlightKind = 'selected' | 'move' | 'capture' | 'check' | 'last';
 
@@ -19,50 +19,91 @@ export class WizardBoard {
   private readonly torches: TorchItem[] = [];
 
   constructor(private readonly mats: WizardMaterials) {
-    this.buildChamberFloor();
+    this.buildCathedralHall();
     this.buildBoardBase();
     this.buildSquares();
     this.buildCornerBraziers();
     this.buildHighlightPool();
   }
 
-  private buildChamberFloor(): void {
-    const floorGeo = new THREE.CylinderGeometry(24, 24, 0.5, 48);
+  private buildCathedralHall(): void {
+    // Flagstone cathedral chamber floor
+    const floorGeo = new THREE.CylinderGeometry(28, 28, 0.5, 48);
     const floor = new THREE.Mesh(floorGeo, this.mats.floorStone);
-    floor.position.y = -0.75;
+    floor.position.y = -0.82;
     floor.receiveShadow = true;
     this.group.add(floor);
 
-    // Subtle stone dais ring under the chessboard
-    const daisGeo = new THREE.BoxGeometry(BOARD_SIZE + 2.6, 0.35, BOARD_SIZE + 2.6);
+    // Stone dais under the chessboard
+    const daisGeo = new THREE.BoxGeometry(BOARD_SIZE + 3.4, 0.34, BOARD_SIZE + 3.4);
     const dais = new THREE.Mesh(daisGeo, this.mats.boardFrame);
-    dais.position.y = -0.35;
+    dais.position.y = -0.4;
     dais.receiveShadow = true;
     dais.castShadow = true;
     this.group.add(dais);
+
+    // Gothic perimeter colonnade pillars & stone hall backdrop
+    const pillarR = 13.5;
+    const baseGeo = new THREE.CylinderGeometry(0.95, 1.15, 0.9, 8);
+    const shaftGeo = new THREE.CylinderGeometry(0.68, 0.78, 9.5, 12);
+    const capGeo = new THREE.CylinderGeometry(1.08, 0.74, 0.75, 8);
+
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + 0.31;
+      const px = Math.cos(a) * pillarR;
+      const pz = Math.sin(a) * pillarR;
+
+      const base = new THREE.Mesh(baseGeo, this.mats.cathedralStone);
+      base.position.set(px, -0.15, pz);
+      const shaft = new THREE.Mesh(shaftGeo, this.mats.cathedralStone);
+      shaft.position.set(px, 4.9, pz);
+      const cap = new THREE.Mesh(capGeo, this.mats.cathedralStone);
+      cap.position.set(px, 9.8, pz);
+      base.receiveShadow = true;
+      shaft.receiveShadow = true;
+      this.group.add(base, shaft, cap);
+    }
+
+    // Subtle gothic outer chamber wall ring (for warm ambient depth without pitch-black void)
+    const wallGeo = new THREE.CylinderGeometry(21, 21, 13, 24, 1, true);
+    const wallMat = this.mats.cathedralStone.clone();
+    wallMat.side = THREE.BackSide;
+    wallMat.color.setHex(0x887968);
+    const wall = new THREE.Mesh(wallGeo, wallMat);
+    wall.position.y = 5.4;
+    this.group.add(wall);
   }
 
   private buildBoardBase(): void {
-    const outer = BOARD_SIZE + 1.1;
-    const frameGeo = new THREE.BoxGeometry(outer, 0.3, outer);
-    const frame = new THREE.Mesh(frameGeo, this.mats.boardFrame);
-    frame.position.y = -0.16;
-    frame.receiveShadow = true;
-    frame.castShadow = true;
-    this.group.add(frame);
+    // Obsidian & Gold Arcane Rune Board Apron
+    const runeApronSize = BOARD_SIZE + 2.35;
+    const runeGeo = new THREE.BoxGeometry(runeApronSize, 0.24, runeApronSize);
+    const runeMats = [
+      this.mats.boardFrame,
+      this.mats.boardFrame,
+      this.mats.runeBorder,
+      this.mats.boardFrame,
+      this.mats.boardFrame,
+      this.mats.boardFrame,
+    ];
+    const runeApron = new THREE.Mesh(runeGeo, runeMats);
+    runeApron.position.y = -0.16;
+    runeApron.receiveShadow = true;
+    runeApron.castShadow = true;
+    this.group.add(runeApron);
 
-    // Brass / gold inner trim border around the 64 squares
-    const trimThick = 0.09;
-    const trimGeoH = new THREE.BoxGeometry(BOARD_SIZE + trimThick * 2, 0.06, trimThick);
-    const trimGeoV = new THREE.BoxGeometry(trimThick, 0.06, BOARD_SIZE);
+    // Polished gold inner border frame around the 64 squares
+    const trimThick = 0.1;
+    const trimGeoH = new THREE.BoxGeometry(BOARD_SIZE + trimThick * 2, 0.065, trimThick);
+    const trimGeoV = new THREE.BoxGeometry(trimThick, 0.065, BOARD_SIZE);
 
     const north = new THREE.Mesh(trimGeoH, this.mats.goldMetal);
-    north.position.set(0, 0.01, -(BOARD_SIZE / 2 + trimThick / 2));
+    north.position.set(0, 0.008, -(BOARD_SIZE / 2 + trimThick / 2));
     const south = north.clone();
     south.position.z = BOARD_SIZE / 2 + trimThick / 2;
 
     const west = new THREE.Mesh(trimGeoV, this.mats.goldMetal);
-    west.position.set(-(BOARD_SIZE / 2 + trimThick / 2), 0.01, 0);
+    west.position.set(-(BOARD_SIZE / 2 + trimThick / 2), 0.008, 0);
     const east = west.clone();
     east.position.x = BOARD_SIZE / 2 + trimThick / 2;
 
@@ -70,7 +111,7 @@ export class WizardBoard {
   }
 
   private buildSquares(): void {
-    const tileGeo = new THREE.BoxGeometry(SQUARE_SIZE * 0.945, 0.08, SQUARE_SIZE * 0.945);
+    const tileGeo = new THREE.BoxGeometry(SQUARE_SIZE * 0.96, 0.08, SQUARE_SIZE * 0.96);
 
     for (let rank = 0; rank < 8; rank++) {
       for (let file = 0; file < 8; file++) {
@@ -90,7 +131,7 @@ export class WizardBoard {
   }
 
   private buildCornerBraziers(): void {
-    const offset = BOARD_SIZE / 2 + 0.85;
+    const offset = BOARD_SIZE / 2 + 1.38;
     const corners: [number, number][] = [
       [-offset, -offset],
       [offset, -offset],
@@ -98,18 +139,18 @@ export class WizardBoard {
       [offset, offset],
     ];
 
-    const pillarGeo = new THREE.CylinderGeometry(0.24, 0.34, 1.35, 8);
-    const bowlGeo = new THREE.CylinderGeometry(0.36, 0.16, 0.28, 8);
-    const flameGeo = new THREE.ConeGeometry(0.18, 0.52, 7);
+    const pillarGeo = new THREE.CylinderGeometry(0.22, 0.32, 1.32, 8);
+    const bowlGeo = new THREE.CylinderGeometry(0.34, 0.15, 0.26, 8);
+    const flameGeo = new THREE.ConeGeometry(0.16, 0.46, 7);
 
     corners.forEach(([cx, cz], idx) => {
       const pillar = new THREE.Mesh(pillarGeo, this.mats.boardFrame);
-      pillar.position.set(cx, 0.45, cz);
+      pillar.position.set(cx, 0.42, cz);
       pillar.castShadow = true;
       pillar.receiveShadow = true;
 
       const bowl = new THREE.Mesh(bowlGeo, this.mats.bronzeMetal);
-      bowl.position.set(cx, 1.2, cz);
+      bowl.position.set(cx, 1.15, cz);
       bowl.castShadow = true;
 
       const flameMat = new THREE.MeshBasicMaterial({
@@ -118,11 +159,10 @@ export class WizardBoard {
         opacity: 0.9,
       });
       const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(cx, 1.52, cz);
+      flame.position.set(cx, 1.44, cz);
 
-      const light = new THREE.PointLight(0xff8e36, 4.2, 13, 1.6);
-      light.position.set(cx, 1.85, cz);
-      // Only cast shadows from two diagonal torches to stay super fast at 60fps
+      const light = new THREE.PointLight(0xff9640, 3.6, 15, 1.5);
+      light.position.set(cx, 1.78, cz);
       if (idx === 0 || idx === 3) {
         light.castShadow = true;
         light.shadow.mapSize.set(512, 512);
@@ -133,14 +173,20 @@ export class WizardBoard {
       this.torches.push({
         light,
         flame,
-        baseIntensity: 4.2,
+        baseIntensity: 3.6,
         phase: idx * 1.7,
       });
     });
   }
 
+  public setTorchShadowsEnabled(enabled: boolean): void {
+    this.torches.forEach((t, idx) => {
+      t.light.castShadow = enabled && (idx === 0 || idx === 3);
+    });
+  }
+
   private buildHighlightPool(): void {
-    const ringGeo = new THREE.RingGeometry(SQUARE_SIZE * 0.28, SQUARE_SIZE * 0.43, 32);
+    const ringGeo = new THREE.RingGeometry(SQUARE_SIZE * 0.34, SQUARE_SIZE * 0.46, 32);
     ringGeo.rotateX(-Math.PI / 2);
 
     for (let rank = 0; rank < 8; rank++) {
@@ -157,6 +203,7 @@ export class WizardBoard {
         const pos = squareToWorld(sq);
         ring.position.set(pos.x, 0.012, pos.z);
         ring.visible = false;
+        ring.raycast = () => {};
         this.group.add(ring);
         this.highlightMeshes.set(sq, ring);
       }
@@ -180,50 +227,48 @@ export class WizardBoard {
     switch (kind) {
       case 'selected':
         mat.color.setHex(0xffd269);
-        mat.opacity = 0.85;
-        mesh.scale.setScalar(1.06);
+        mat.opacity = 0.88;
+        mesh.scale.setScalar(1.04);
         break;
       case 'move':
         mat.color.setHex(0x4fd1a5);
-        mat.opacity = 0.65;
-        mesh.scale.setScalar(0.68);
+        mat.opacity = 0.72;
+        mesh.scale.setScalar(0.72);
         break;
       case 'capture':
         mat.color.setHex(0xff4242);
-        mat.opacity = 0.9;
-        mesh.scale.setScalar(1.05);
+        mat.opacity = 0.92;
+        mesh.scale.setScalar(1.04);
         break;
       case 'check':
         mat.color.setHex(0xff2222);
         mat.opacity = 0.95;
-        mesh.scale.setScalar(1.12);
+        mesh.scale.setScalar(1.1);
         break;
       case 'last':
         mat.color.setHex(0x7ca2ff);
-        mat.opacity = 0.35;
+        mat.opacity = 0.36;
         mesh.scale.setScalar(0.95);
         break;
     }
   }
 
   public update(elapsed: number): void {
-    // Flicker torch flames
     for (const t of this.torches) {
       const n =
         Math.sin(elapsed * 7.3 + t.phase) * 0.14 +
         Math.sin(elapsed * 13.7 + t.phase * 2.1) * 0.08;
-      t.light.intensity = t.baseIntensity + n * 2.2;
+      t.light.intensity = t.baseIntensity + n * 1.8;
       t.flame.scale.set(1 + n * 0.3, 1 + n * 0.7, 1 + n * 0.3);
       t.flame.rotation.y = elapsed * 2.5 + t.phase;
     }
 
-    // Pulse active highlights
     this.highlightMeshes.forEach((mesh) => {
       if (!mesh.visible) return;
       const kind = mesh.userData.kind as HighlightKind | undefined;
       if (kind === 'capture' || kind === 'check') {
         const pulse = 1 + Math.sin(elapsed * 6.5) * 0.07;
-        mesh.scale.setScalar((kind === 'check' ? 1.12 : 1.05) * pulse);
+        mesh.scale.setScalar((kind === 'check' ? 1.1 : 1.04) * pulse);
       } else if (kind === 'move') {
         mesh.rotation.y = elapsed * 0.8;
       }

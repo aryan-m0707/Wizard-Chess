@@ -1,12 +1,14 @@
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { chooseBestMove } from './ai';
 import { PieceAnimator } from './animations';
+import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import { createWizardMaterials, WizardMaterials } from './materials';
@@ -30,6 +32,8 @@ interface CameraPreset {
   target: THREE.Vector3;
 }
 
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
 export class WizardChessGame {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -38,6 +42,7 @@ export class WizardChessGame {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly controls: OrbitControls;
+  private moonLight!: THREE.DirectionalLight;
 
   private readonly mats: WizardMaterials;
   private readonly board: WizardBoard;
@@ -59,6 +64,11 @@ export class WizardChessGame {
   private humanColor: PieceColor = 'w';
   private cinematicCam = true;
   private cameraPresetIndex = 0;
+  private graphicsQuality: GraphicsQuality = 'high';
+  private useBloom = true;
+  private fpsAccum = 0;
+  private fpsFrames = 0;
+  private currentFps = 60;
 
   private pendingPromotion: { from: string; to: string } | null = null;
   private pointerDownPos = new THREE.Vector2();
@@ -128,21 +138,23 @@ export class WizardChessGame {
   private settingsModalEl = document.getElementById('settings-modal')!;
   private showcaseModalEl = document.getElementById('showcase-modal')!;
   private gameOverModalEl = document.getElementById('gameover-modal')!;
+  private perfReadoutEl = document.getElementById('perf-readout');
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x090b12);
-    this.scene.fog = new THREE.FogExp2(0x090b12, 0.026);
+    this.scene.background = new THREE.Color(0x111017);
+    this.scene.fog = new THREE.FogExp2(0x131118, 0.017);
 
     this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
     this.camera.position.set(0, 10.6, 10.8);
@@ -158,11 +170,12 @@ export class WizardChessGame {
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // High bloom threshold (>1.0) ensures only magic emissives and spell VFX glow without washing out marble
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.58,
-      0.42,
-      0.84
+      0.28,
+      0.30,
+      1.05
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -182,17 +195,31 @@ export class WizardChessGame {
 
     this.bindEvents();
     this.setCameraStyle(true);
-    this.syncBoardFromChess();
+    this.setGraphicsQuality('high');
     this.updateHUD();
+    void this.initAssetsAndStart();
     this.animateLoop();
   }
 
+  private async initAssetsAndStart(): Promise<void> {
+    await pieceAssets.preloadAll();
+    this.syncBoardFromChess();
+    this.refreshHighlights();
+  }
+
   private setupLighting(): void {
-    const hemi = new THREE.HemisphereLight(0x8aa8dc, 0x241d18, 0.85);
+    // Environment reflections (IBL) for metallic antique gold and obsidian stone highlights
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = envTex;
+    this.scene.environmentIntensity = 0.52;
+    pmrem.dispose();
+
+    const hemi = new THREE.HemisphereLight(0x9cb4e0, 0x3b2c20, 0.68);
     this.scene.add(hemi);
 
     // Cool moonlight key directional light
-    const moon = new THREE.DirectionalLight(0xdbe7ff, 1.85);
+    const moon = new THREE.DirectionalLight(0xe4eeff, 1.48);
     moon.position.set(5.5, 13, 6.5);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
@@ -204,12 +231,62 @@ export class WizardChessGame {
     moon.shadow.camera.top = d;
     moon.shadow.camera.bottom = -d;
     moon.shadow.bias = -0.0008;
+    this.moonLight = moon;
     this.scene.add(moon);
 
-    // Subtle warm fill from opposite angle
-    const rim = new THREE.DirectionalLight(0xffb86b, 0.55);
-    rim.position.set(-7, 6, -7);
+    // Warm gothic cathedral rim light from opposite angle so dark obsidian pieces pop against dark tiles
+    const rim = new THREE.DirectionalLight(0xffc078, 0.88);
+    rim.position.set(-7, 6.5, -7);
     this.scene.add(rim);
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.graphicsQuality = quality;
+    const label = document.getElementById('quality-label');
+    if (label) {
+      label.textContent = quality.charAt(0).toUpperCase() + quality.slice(1);
+    }
+    const segGroup = document.getElementById('quality-select');
+    if (segGroup) {
+      segGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.getAttribute('data-quality') === quality);
+      });
+    }
+
+    if (quality === 'low') {
+      this.renderer.setPixelRatio(1);
+      this.renderer.shadowMap.enabled = false;
+      this.useBloom = false;
+      this.vfx.setParticleScale(0.45);
+      this.board.setTorchShadowsEnabled(false);
+      this.scene.environmentIntensity = 0.42;
+    } else if (quality === 'medium') {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      this.renderer.shadowMap.enabled = true;
+      if (this.moonLight) {
+        this.moonLight.shadow.mapSize.set(1024, 1024);
+        this.moonLight.shadow.map?.dispose();
+        this.moonLight.shadow.map = null;
+      }
+      this.useBloom = false;
+      this.vfx.setParticleScale(0.75);
+      this.board.setTorchShadowsEnabled(false);
+      this.scene.environmentIntensity = 0.48;
+    } else {
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      this.renderer.shadowMap.enabled = true;
+      if (this.moonLight) {
+        this.moonLight.shadow.mapSize.set(2048, 2048);
+        this.moonLight.shadow.map?.dispose();
+        this.moonLight.shadow.map = null;
+      }
+      this.useBloom = true;
+      this.vfx.setParticleScale(1.0);
+      this.board.setTorchShadowsEnabled(true);
+      this.scene.environmentIntensity = 0.54;
+    }
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.composer.setSize(window.innerWidth, window.innerHeight);
   }
 
   private bindEvents(): void {
@@ -221,21 +298,25 @@ export class WizardChessGame {
       this.bloomPass.setSize(window.innerWidth, window.innerHeight);
     });
 
-    this.canvas.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      this.pointerDownPos.set(e.clientX, e.clientY);
-      this.dragOriginSquare = null;
-      this.isDraggingPiece = false;
+    this.canvas.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.button !== 0) return;
+        this.pointerDownPos.set(e.clientX, e.clientY);
+        this.dragOriginSquare = null;
+        this.isDraggingPiece = false;
 
-      if (!this.isAnimating && this.isHumanTurn() && !this.pendingPromotion) {
-        const sq = this.pickSquare(e);
-        const rig = sq ? this.pieceRigs.get(sq) : undefined;
-        if (sq && rig && rig.color === this.chess.turn()) {
-          this.dragOriginSquare = sq;
-          this.controls.enabled = false;
+        if (!this.isAnimating && this.isHumanTurn() && !this.pendingPromotion) {
+          const sq = this.pickSquare(e);
+          const rig = sq ? this.pieceRigs.get(sq) : undefined;
+          if (sq && rig && rig.color === this.chess.turn()) {
+            this.dragOriginSquare = sq;
+            this.controls.enabled = false;
+          }
         }
-      }
-    });
+      },
+      { capture: true }
+    );
 
     this.canvas.addEventListener('pointermove', (e) => {
       if (this.isAnimating) {
@@ -267,7 +348,7 @@ export class WizardChessGame {
       this.controls.enabled = true;
       if (this.isDraggingPiece) {
         const fromSq = this.dragOriginSquare;
-        const targetSq = isCancel ? null : this.dragHoverSquare;
+        const targetSq = isCancel ? null : (this.pickBoardTileOnly(e) ?? this.dragHoverSquare);
         this.clearDragState();
 
         if (fromSq && targetSq) {
@@ -319,6 +400,12 @@ export class WizardChessGame {
 
     document.getElementById('btn-undo')!.addEventListener('click', () => this.undoMove());
 
+    document.getElementById('btn-quality')!.addEventListener('click', () => {
+      const order: GraphicsQuality[] = ['low', 'medium', 'high'];
+      const next = order[(order.indexOf(this.graphicsQuality) + 1) % order.length];
+      this.setGraphicsQuality(next);
+    });
+
     document.getElementById('btn-sound')!.addEventListener('click', () => {
       this.audio.enabled = !this.audio.enabled;
       document.getElementById('sound-label')!.textContent = `Sound: ${this.audio.enabled ? 'ON' : 'OFF'}`;
@@ -368,6 +455,7 @@ export class WizardChessGame {
     setupSegmented('mode-select');
     setupSegmented('difficulty-select');
     setupSegmented('side-select');
+    setupSegmented('quality-select');
 
     document.getElementById('btn-settings')!.addEventListener('click', () => {
       this.setCameraStyle(this.cinematicCam);
@@ -395,7 +483,9 @@ export class WizardChessGame {
       const mode = document.querySelector('#mode-select .seg-btn.active')?.getAttribute('data-mode') as GameMode;
       const diff = Number(document.querySelector('#difficulty-select .seg-btn.active')?.getAttribute('data-diff') || 2) as 1 | 2 | 3;
       const side = (document.querySelector('#side-select .seg-btn.active')?.getAttribute('data-side') || 'w') as PieceColor;
+      const qual = (document.querySelector('#quality-select .seg-btn.active')?.getAttribute('data-quality') || 'high') as GraphicsQuality;
       this.setCameraStyle(style === 'cinematic');
+      this.setGraphicsQuality(qual);
       this.gameMode = mode;
       this.aiDifficulty = diff;
       this.humanColor = side;
@@ -660,10 +750,14 @@ export class WizardChessGame {
 
     if (victim) {
       if (this.cinematicCam) {
-        const mid = squareToWorld(fromSq).add(squareToWorld(toSq)).multiplyScalar(0.5);
+        const pFrom = squareToWorld(fromSq);
+        const pTo = squareToWorld(toSq);
+        const mid = pFrom.clone().add(pTo).multiplyScalar(0.5);
+        const span = pFrom.distanceTo(pTo);
+        const zoomDist = Math.max(6.5, span * 1.45);
         const dirToCam = savedCamPos.clone().sub(savedTarget).normalize();
-        const zoomPos = mid.clone().addScaledVector(dirToCam, 6.2);
-        zoomPos.y = Math.max(3.6, zoomPos.y * 0.65);
+        const zoomPos = mid.clone().addScaledVector(dirToCam, zoomDist);
+        zoomPos.y = Math.max(3.8, zoomPos.y * 0.68);
         this.tweenCameraTo(zoomPos, mid.clone().setY(0.75), 0.42);
       }
 
@@ -847,6 +941,11 @@ export class WizardChessGame {
 
     if (this.chess.isCheckmate()) {
       const winner: PieceColor = this.chess.turn() === 'w' ? 'b' : 'w';
+      this.pieceRigs.forEach((rig) => {
+        if (rig.color === winner) {
+          rig.animState = 'victory';
+        }
+      });
       const winnerName = winner === 'w' ? 'Marble (White)' : 'Obsidian (Black)';
       titleEl.textContent = 'Checkmate!';
       descEl.textContent = `${winnerName} shatters the opposing monarch and claims victory.`;
@@ -918,6 +1017,7 @@ export class WizardChessGame {
 
     this.board.update(elapsed);
     this.vfx.update(dt);
+    this.updateIdleAnimations(elapsed);
 
     if (this.ghostRig && this.ghostRig.root.visible) {
       this.ghostRig.root.position.y = 0.08 + Math.sin(elapsed * 5.0) * 0.04;
@@ -937,6 +1037,15 @@ export class WizardChessGame {
 
     this.controls.update();
 
+    const renderFrame = () => {
+      this.renderer.info.reset();
+      if (this.useBloom) {
+        this.composer.render();
+      } else {
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+
     // Apply transient impact screen shake without drifting OrbitControls
     if (this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
@@ -946,12 +1055,90 @@ export class WizardChessGame {
         (Math.random() - 0.5) * s
       );
       this.camera.position.add(offset);
-      this.composer.render();
+      renderFrame();
       this.camera.position.sub(offset);
     } else {
-      this.composer.render();
+      renderFrame();
+    }
+
+    this.fpsAccum += dt;
+    this.fpsFrames += 1;
+    if (this.fpsAccum >= 0.5) {
+      this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
+      this.fpsAccum = 0;
+      this.fpsFrames = 0;
+      const stats = {
+        fps: this.currentFps,
+        quality: this.graphicsQuality,
+        pieceCount: this.pieceRigs.size,
+        drawCalls: this.renderer.info.render.calls,
+        triangles: this.renderer.info.render.triangles,
+        geometries: this.renderer.info.memory.geometries,
+        textures: this.renderer.info.memory.textures,
+      };
+      (window as unknown as { __WIZARD_CHESS_DEBUG__?: unknown }).__WIZARD_CHESS_DEBUG__ = stats;
+      if (this.perfReadoutEl) {
+        this.perfReadoutEl.textContent = `${stats.fps} FPS · ${stats.drawCalls} calls`;
+      }
     }
   };
+
+  private updateIdleAnimations(elapsed: number): void {
+    if (this.isAnimating) return;
+    this.pieceRigs.forEach((rig, sq) => {
+      if (rig.animState === 'victory') {
+        const pulse = Math.sin(elapsed * 4.0 + rig.idlePhase);
+        if (rig.rightArm) {
+          const base = rig.restPoses.get(rig.rightArm);
+          if (base) rig.rightArm.rotation.x = base.rot.x - 0.35 + pulse * 0.12;
+        }
+        if (rig.torso) {
+          const base = rig.restPoses.get(rig.torso);
+          if (base) rig.torso.position.y = base.pos.y + Math.abs(pulse) * 0.025;
+        }
+        return;
+      }
+      if (rig.animState !== 'idle') return;
+      const ph = rig.idlePhase;
+      const isSelected = this.selectedSquare === sq;
+      const breath = Math.sin(elapsed * 1.85 + ph);
+      const sway = Math.sin(elapsed * 0.95 + ph * 1.3);
+
+      // Subtle living-statue upper-body poise (no rubbery scaling)
+      if (rig.torso) {
+        const base = rig.restPoses.get(rig.torso);
+        if (base) {
+          rig.torso.position.y = base.pos.y + (isSelected ? 0.032 : 0.006 * (breath + 1) * 0.5);
+          rig.torso.rotation.x = base.rot.x + breath * 0.022 + (isSelected ? -0.06 : 0);
+        }
+      }
+      if (rig.head) {
+        const base = rig.restPoses.get(rig.head);
+        if (base) {
+          rig.head.rotation.y = base.rot.y + sway * 0.085;
+          rig.head.rotation.x = base.rot.x + breath * 0.03 + (isSelected ? -0.05 : 0);
+        }
+      }
+      if (rig.rightArm) {
+        const base = rig.restPoses.get(rig.rightArm);
+        if (base) {
+          rig.rightArm.rotation.x = base.rot.x + breath * 0.035 + (isSelected ? -0.18 : 0);
+        }
+      }
+      if (rig.leftArm) {
+        const base = rig.restPoses.get(rig.leftArm);
+        if (base) {
+          rig.leftArm.rotation.x = base.rot.x - breath * 0.025 + (isSelected ? -0.12 : 0);
+        }
+      }
+      if (rig.steedNeck) {
+        const base = rig.restPoses.get(rig.steedNeck);
+        if (base) {
+          rig.steedNeck.rotation.x = base.rot.x + Math.sin(elapsed * 1.5 + ph) * 0.045;
+        }
+      }
+    });
+  }
 
   private async previewAttack(type: PieceType): Promise<void> {
     if (this.isAnimating) return;
@@ -975,10 +1162,14 @@ export class WizardChessGame {
     const savedTarget = this.controls.target.clone();
 
     if (this.cinematicCam) {
-      const mid = squareToWorld(fromSq).add(squareToWorld(toSq)).multiplyScalar(0.5);
+      const pFrom = squareToWorld(fromSq);
+      const pTo = squareToWorld(toSq);
+      const mid = pFrom.clone().add(pTo).multiplyScalar(0.5);
+      const span = pFrom.distanceTo(pTo);
+      const zoomDist = Math.max(6.6, span * 1.45);
       const dirToCam = savedCamPos.clone().sub(savedTarget).normalize();
-      const zoomPos = mid.clone().addScaledVector(dirToCam, 6.4);
-      zoomPos.y = Math.max(3.8, zoomPos.y * 0.65);
+      const zoomPos = mid.clone().addScaledVector(dirToCam, zoomDist);
+      zoomPos.y = Math.max(4.0, zoomPos.y * 0.7);
       this.tweenCameraTo(zoomPos, mid.clone().setY(0.85), 0.45);
     }
 

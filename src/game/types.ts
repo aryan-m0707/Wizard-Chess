@@ -57,9 +57,21 @@ export const ATTACK_TITLES: Record<PieceType, string> = {
   k: 'Royal Greatsword Execution',
 };
 
+export type PieceAnimState =
+  | 'idle'
+  | 'selected'
+  | 'moving'
+  | 'attacking'
+  | 'hit'
+  | 'casting'
+  | 'defeat'
+  | 'victory';
+
 export interface PieceRig {
   root: THREE.Group;
   body: THREE.Group;
+  torso?: THREE.Object3D;
+  pedestal?: THREE.Object3D;
   head?: THREE.Group;
   leftLeg?: THREE.Object3D;
   rightLeg?: THREE.Object3D;
@@ -74,10 +86,14 @@ export interface PieceRig {
   steedNeck?: THREE.Object3D;
   // Weapon tip / staff crystal for VFX origin
   effectOrigin?: THREE.Object3D;
+  // Emissive meshes for subtle magic pulse
+  glowMeshes?: THREE.Mesh[];
   // Stored rest transforms to reset cleanly after animations
   restPoses: Map<THREE.Object3D, { pos: THREE.Vector3; rot: THREE.Euler; scale: THREE.Vector3 }>;
   color: PieceColor;
   type: PieceType;
   square: string;
   baseHeight: number;
+  idlePhase: number;
+  animState: PieceAnimState;
 }
