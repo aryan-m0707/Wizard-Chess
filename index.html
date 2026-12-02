@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wizard's Chess 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="chess-canvas"></canvas>
+
+      <!-- Top Bar -->
+      <header class="hud-topbar">
+        <div class="brand">
+          <span class="brand-crest" aria-hidden="true">♔</span>
+          <div>
+            <h1>WIZARD'S CHESS</h1>
+            <p class="subtitle">Enchanted Stone Arena</p>
+          </div>
+        </div>
+
+        <div class="turn-pill" id="turn-pill">
+          <span class="turn-dot" id="turn-dot"></span>
+          <span id="turn-text">White's Turn</span>
+          <span class="check-badge hidden" id="check-badge">CHECK</span>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn-icon" id="btn-showcase" title="Preview Piece Attack Effects">
+            <span class="btn-label">Attack Showcase</span>
+          </button>
+          <button class="btn-icon" id="btn-cinematic" title="Switch between Cinematic Zoom and Action Full-Board Camera">
+            <span class="btn-label">Style: <strong id="cinematic-state">Cinematic</strong></span>
+          </button>
+          <button class="btn-icon" id="btn-camera" title="Cycle Camera Angle">
+            <span class="btn-label">View</span>
+          </button>
+          <button class="btn-icon" id="btn-sound" title="Toggle Sound">
+            <span class="btn-label" id="sound-label">Sound: ON</span>
+          </button>
+          <button class="btn-icon" id="btn-settings" title="Game Mode & Difficulty">
+            <span class="btn-label">Mode</span>
+          </button>
+          <button class="btn-icon" id="btn-undo" title="Undo Move">
+            <span class="btn-label">Undo</span>
+          </button>
+          <button class="btn-primary" id="btn-new-game">New Match</button>
+        </div>
+      </header>
+
+      <!-- Captured Pieces & Advantage (Left Floating Card) -->
+      <aside class="hud-panel hud-left">
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>Obsidian Fallen</span>
+            <span class="advantage" id="adv-white"></span>
+          </div>
+          <div class="captured-row" id="captured-black"></div>
+        </div>
+        <div class="panel-divider"></div>
+        <div class="panel-section">
+          <div class="panel-title">
+            <span>Marble Fallen</span>
+            <span class="advantage" id="adv-black"></span>
+          </div>
+          <div class="captured-row" id="captured-white"></div>
+        </div>
+        <div class="panel-divider"></div>
+        <div class="panel-section">
+          <div class="panel-title"><span>Combat Log</span></div>
+          <div class="combat-feed" id="combat-feed">
+            <div class="feed-item muted">Select a marble piece to command it.</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Move History & Quick Controls (Right Floating Card) -->
+      <aside class="hud-panel hud-right" id="panel-history">
+        <div class="panel-title">
+          <span>Chronicle</span>
+          <button class="btn-mini" id="btn-toggle-history" title="Collapse">−</button>
+        </div>
+        <div class="moves-list" id="moves-list"></div>
+      </aside>
+
+      <!-- Bottom Hints -->
+      <footer class="hud-footer">
+        <span>Grab &amp; drop a piece (or click) to move · Drag empty board to orbit · Scroll to zoom</span>
+      </footer>
+
+      <!-- Pawn Promotion Modal -->
+      <div class="modal-backdrop hidden" id="promotion-modal">
+        <div class="modal-card">
+          <h2>Ascend Your Pawn</h2>
+          <p>Choose the enchanted form this warrior shall take:</p>
+          <div class="promo-grid">
+            <button class="promo-btn" data-piece="q">
+              <span class="promo-glyph">♕</span>
+              <span>Queen</span>
+            </button>
+            <button class="promo-btn" data-piece="r">
+              <span class="promo-glyph">♖</span>
+              <span>Rook</span>
+            </button>
+            <button class="promo-btn" data-piece="b">
+              <span class="promo-glyph">♗</span>
+              <span>Bishop</span>
+            </button>
+            <button class="promo-btn" data-piece="n">
+              <span class="promo-glyph">♘</span>
+              <span>Knight</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mode & Settings Modal (shown before match starts so player picks Cinematic vs Action) -->
+      <div class="modal-backdrop" id="settings-modal">
+        <div class="modal-card">
+          <h2>Chamber Rules</h2>
+          <p class="modal-sub">Choose your camera style and opponent before entering the arena.</p>
+          <div class="form-group">
+            <label>Camera Style</label>
+            <div class="segmented" id="style-select">
+              <button class="seg-btn style-card active" data-style="cinematic">
+                <span>Cinematic</span>
+                <small>Zooms in on captures</small>
+              </button>
+              <button class="seg-btn style-card" data-style="action">
+                <span>Action</span>
+                <small>Steady full-board view</small>
+              </button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Opponent</label>
+            <div class="segmented" id="mode-select">
+              <button class="seg-btn active" data-mode="ai">Vs. Wizard AI</button>
+              <button class="seg-btn" data-mode="local">2 Players (Local)</button>
+            </div>
+          </div>
+          <div class="form-group" id="ai-options">
+            <label>AI Strength</label>
+            <div class="segmented" id="difficulty-select">
+              <button class="seg-btn" data-diff="1">Apprentice</button>
+              <button class="seg-btn active" data-diff="2">Adept</button>
+              <button class="seg-btn" data-diff="3">Grandmaster</button>
+            </div>
+          </div>
+          <div class="form-group" id="side-options">
+            <label>Play As</label>
+            <div class="segmented" id="side-select">
+              <button class="seg-btn active" data-side="w">Marble (White)</button>
+              <button class="seg-btn" data-side="b">Obsidian (Black)</button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-icon" id="btn-close-settings">Cancel</button>
+            <button class="btn-primary" id="btn-apply-settings">Start Match</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attack Showcase Modal -->
+      <div class="modal-backdrop hidden" id="showcase-modal">
+        <div class="modal-card showcase-card">
+          <h2>Wizard Attack Showcase</h2>
+          <p>Preview each warrior's signature movement &amp; destruction effect without altering your match:</p>
+          <div class="showcase-grid">
+            <button class="promo-btn showcase-btn" data-attack="b">
+              <span class="promo-glyph">♗</span>
+              <span>Bishop</span>
+              <small>Lightning Smite</small>
+            </button>
+            <button class="promo-btn showcase-btn" data-attack="q">
+              <span class="promo-glyph">♕</span>
+              <span>Queen</span>
+              <small>Telekinetic Nova</small>
+            </button>
+            <button class="promo-btn showcase-btn" data-attack="r">
+              <span class="promo-glyph">♖</span>
+              <span>Rook</span>
+              <small>Siege Smash</small>
+            </button>
+            <button class="promo-btn showcase-btn" data-attack="n">
+              <span class="promo-glyph">♘</span>
+              <span>Knight</span>
+              <small>Meteor Leap</small>
+            </button>
+            <button class="promo-btn showcase-btn" data-attack="k">
+              <span class="promo-glyph">♔</span>
+              <span>King</span>
+              <small>Royal Cleave</small>
+            </button>
+            <button class="promo-btn showcase-btn" data-attack="p">
+              <span class="promo-glyph">♙</span>
+              <span>Pawn</span>
+              <small>Shield &amp; Blade</small>
+            </button>
+          </div>
+          <div class="modal-actions">
+            <button class="btn-icon" id="btn-close-showcase">Close</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Banner -->
+      <div class="modal-backdrop hidden" id="gameover-modal">
+        <div class="modal-card gameover-card">
+          <div class="gameover-crest" id="gameover-crest">♔</div>
+          <h2 id="gameover-title">Checkmate!</h2>
+          <p id="gameover-desc">The Marble King claims the chamber.</p>
+          <div class="modal-actions">
+            <button class="btn-icon" id="btn-inspect-board">Inspect Board</button>
+            <button class="btn-primary" id="btn-play-again">Play Again</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
