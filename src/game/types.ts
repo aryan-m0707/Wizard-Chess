@@ -49,11 +49,11 @@ export const PIECE_VALUES: Record<PieceType, number> = {
 };
 
 export const ATTACK_TITLES: Record<PieceType, string> = {
-  p: 'Shield Bash & Sword Cleave',
+  p: 'Dual-Blade Cross Cleave',
   n: 'Heroic Leap & Trample Slam',
   r: 'Twin-Hammer Seismic Crush',
   b: 'Arcane Lightning Smite',
-  q: 'Telekinetic Scepter Blast',
+  q: 'Celestial Vortex Judgment',
   k: 'Royal Greatsword Execution',
 };
 
@@ -86,6 +86,17 @@ export interface PieceRig {
   steedNeck?: THREE.Object3D;
   // Weapon tip / staff crystal for VFX origin
   effectOrigin?: THREE.Object3D;
+  // Dual-sword Pawn attachment & sockets
+  swordL?: THREE.Object3D;
+  swordR?: THREE.Object3D;
+  sheathSocketL?: THREE.Object3D;
+  sheathSocketR?: THREE.Object3D;
+  handSocketL?: THREE.Object3D;
+  handSocketR?: THREE.Object3D;
+  // Queen majestic celestial staff parts
+  staffCrystal?: THREE.Object3D;
+  staffRingA?: THREE.Object3D;
+  staffRingB?: THREE.Object3D;
   // Emissive meshes for subtle magic pulse
   glowMeshes?: THREE.Mesh[];
   // Stored rest transforms to reset cleanly after animations

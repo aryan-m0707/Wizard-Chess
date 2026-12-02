@@ -65,11 +65,15 @@ class PieceAssetRegistry {
               const std = mat as THREE.MeshStandardMaterial;
               if (!std || !std.isMeshStandardMaterial) continue;
               if (std.name.includes('Gold')) {
-                std.envMapIntensity = 1.45;
+                std.envMapIntensity = 1.35;
               } else if (std.name.includes('Stone')) {
-                std.envMapIntensity = 0.95;
+                std.envMapIntensity = 0.62;
               } else if (std.name.includes('Blade')) {
-                std.envMapIntensity = 1.3;
+                std.envMapIntensity = 1.25;
+              } else if (std.name.includes('Celestial')) {
+                std.emissiveIntensity = 3.5;
+              } else if (std.name.includes('MagicGlow')) {
+                std.emissiveIntensity = 2.9;
               }
             }
           });

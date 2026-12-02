@@ -29,6 +29,119 @@ export class WizardAudio {
     return buffer;
   }
 
+  public playSwordDraw(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Dual-blade metallic unsheathe shimmer
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, 0.22);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 4.0;
+    filter.frequency.setValueAtTime(1600, now);
+    filter.frequency.exponentialRampToValueAtTime(4200, now + 0.18);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.02, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    noise.connect(filter).connect(gain).connect(ctx.destination);
+    noise.start(now);
+
+    [1180, 1460].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.03);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.2);
+      g.gain.setValueAtTime(0.045, now + idx * 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now + idx * 0.03);
+      osc.stop(now + 0.26);
+    });
+  }
+
+  public playDualSlash(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [0, 0.075].forEach((delay, idx) => {
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer(ctx, 0.16);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(idx === 0 ? 520 : 680, now + delay);
+      filter.frequency.exponentialRampToValueAtTime(2600, now + delay + 0.12);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.13, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.16);
+      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.start(now + delay);
+
+      const clang = ctx.createOscillator();
+      const cg = ctx.createGain();
+      clang.type = 'triangle';
+      clang.frequency.setValueAtTime(idx === 0 ? 960 : 1240, now + delay + 0.04);
+      clang.frequency.exponentialRampToValueAtTime(480, now + delay + 0.18);
+      cg.gain.setValueAtTime(0.11, now + delay + 0.04);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.2);
+      clang.connect(cg).connect(ctx.destination);
+      clang.start(now + delay + 0.04);
+      clang.stop(now + delay + 0.21);
+    });
+  }
+
+  public playCelestialCast(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const chord = [261.6, 392.0, 523.25, 783.99];
+    chord.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f * 0.92, now);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.06, now + 0.65);
+      g.gain.setValueAtTime(0.005, now);
+      g.gain.linearRampToValueAtTime(0.055 / (idx + 1), now + 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.8);
+    });
+  }
+
+  public playCelestialBeam(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(190, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + 0.52);
+    sg.gain.setValueAtTime(0.32, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    sub.connect(sg).connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.56);
+
+    const shimmer = ctx.createOscillator();
+    const shg = ctx.createGain();
+    shimmer.type = 'triangle';
+    shimmer.frequency.setValueAtTime(1046.5, now);
+    shimmer.frequency.exponentialRampToValueAtTime(523.25, now + 0.42);
+    shg.gain.setValueAtTime(0.14, now);
+    shg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    shimmer.connect(shg).connect(ctx.destination);
+    shimmer.start(now);
+    shimmer.stop(now + 0.46);
+  }
+
   public playSelect(): void {
     const ctx = this.ensureCtx();
     if (!ctx) return;

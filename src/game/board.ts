@@ -131,7 +131,7 @@ export class WizardBoard {
   }
 
   private buildCornerBraziers(): void {
-    const offset = BOARD_SIZE / 2 + 1.38;
+    const offset = BOARD_SIZE / 2 + 1.56;
     const corners: [number, number][] = [
       [-offset, -offset],
       [offset, -offset],
@@ -161,27 +161,25 @@ export class WizardBoard {
       const flame = new THREE.Mesh(flameGeo, flameMat);
       flame.position.set(cx, 1.44, cz);
 
-      const light = new THREE.PointLight(0xff9640, 3.6, 15, 1.5);
-      light.position.set(cx, 1.78, cz);
-      if (idx === 0 || idx === 3) {
-        light.castShadow = true;
-        light.shadow.mapSize.set(512, 512);
-        light.shadow.bias = -0.002;
-      }
+      const light = new THREE.PointLight(0xff9848, 1.75, 9.5, 2.0);
+      light.position.set(cx, 2.02, cz);
+      // Keep cubemap shadows off by default so Intel Iris Xe avoids 12 extra shadow passes per frame
+      light.castShadow = false;
 
       this.group.add(pillar, bowl, flame, light);
       this.torches.push({
         light,
         flame,
-        baseIntensity: 3.6,
+        baseIntensity: 1.75,
         phase: idx * 1.7,
       });
     });
   }
 
-  public setTorchShadowsEnabled(enabled: boolean): void {
-    this.torches.forEach((t, idx) => {
-      t.light.castShadow = enabled && (idx === 0 || idx === 3);
+  public setTorchShadowsEnabled(_enabled: boolean): void {
+    // Directional moonLight handles crisp board shadows; keep torch cubemaps disabled for 60 FPS target
+    this.torches.forEach((t) => {
+      t.light.castShadow = false;
     });
   }
 

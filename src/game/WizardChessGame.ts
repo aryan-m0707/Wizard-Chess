@@ -150,7 +150,7 @@ export class WizardChessGame {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.02;
+    this.renderer.toneMappingExposure = 0.96;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x111017);
@@ -168,14 +168,18 @@ export class WizardChessGame {
     this.controls.maxDistance = 20;
     this.controls.target.set(0, 0.4, 0);
 
-    this.composer = new EffectComposer(this.renderer);
+    const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    // High bloom threshold (>1.0) ensures only magic emissives and spell VFX glow without washing out marble
+    // Selective bloom (>1.06 threshold) with 4x MSAA so only magic energy blooms cleanly
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.28,
-      0.30,
-      1.05
+      0.36,
+      0.36,
+      1.06
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -212,14 +216,14 @@ export class WizardChessGame {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.52;
+    this.scene.environmentIntensity = 0.42;
     pmrem.dispose();
 
-    const hemi = new THREE.HemisphereLight(0x9cb4e0, 0x3b2c20, 0.68);
+    const hemi = new THREE.HemisphereLight(0x98b0dc, 0x3b2c20, 0.56);
     this.scene.add(hemi);
 
-    // Cool moonlight key directional light
-    const moon = new THREE.DirectionalLight(0xe4eeff, 1.48);
+    // Cool moonlight key directional light (calibrated so White marble retains carved depth)
+    const moon = new THREE.DirectionalLight(0xe0ecff, 1.24);
     moon.position.set(5.5, 13, 6.5);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
@@ -234,10 +238,14 @@ export class WizardChessGame {
     this.moonLight = moon;
     this.scene.add(moon);
 
-    // Warm gothic cathedral rim light from opposite angle so dark obsidian pieces pop against dark tiles
-    const rim = new THREE.DirectionalLight(0xffc078, 0.88);
-    rim.position.set(-7, 6.5, -7);
-    this.scene.add(rim);
+    // Dual subtle rim catchlights from behind Black faction ranks so obsidian edges & gold gleams stand out
+    const warmRim = new THREE.DirectionalLight(0xffbe7a, 0.92);
+    warmRim.position.set(-8, 5.5, -8);
+    this.scene.add(warmRim);
+
+    const coolRim = new THREE.DirectionalLight(0x7ca8f0, 0.68);
+    coolRim.position.set(8, 5.0, -7);
+    this.scene.add(coolRim);
   }
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
@@ -259,7 +267,7 @@ export class WizardChessGame {
       this.useBloom = false;
       this.vfx.setParticleScale(0.45);
       this.board.setTorchShadowsEnabled(false);
-      this.scene.environmentIntensity = 0.42;
+      this.scene.environmentIntensity = 0.36;
     } else if (quality === 'medium') {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
       this.renderer.shadowMap.enabled = true;
@@ -271,7 +279,7 @@ export class WizardChessGame {
       this.useBloom = false;
       this.vfx.setParticleScale(0.75);
       this.board.setTorchShadowsEnabled(false);
-      this.scene.environmentIntensity = 0.48;
+      this.scene.environmentIntensity = 0.40;
     } else {
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
       this.renderer.shadowMap.enabled = true;
@@ -283,7 +291,7 @@ export class WizardChessGame {
       this.useBloom = true;
       this.vfx.setParticleScale(1.0);
       this.board.setTorchShadowsEnabled(true);
-      this.scene.environmentIntensity = 0.54;
+      this.scene.environmentIntensity = 0.44;
     }
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setSize(window.innerWidth, window.innerHeight);
@@ -1135,6 +1143,20 @@ export class WizardChessGame {
         const base = rig.restPoses.get(rig.steedNeck);
         if (base) {
           rig.steedNeck.rotation.x = base.rot.x + Math.sin(elapsed * 1.5 + ph) * 0.045;
+        }
+      }
+      // Queen's floating celestial crystal & rotating magical rings
+      if (rig.staffRingA) {
+        rig.staffRingA.rotation.y = elapsed * 1.35 + ph;
+      }
+      if (rig.staffRingB) {
+        rig.staffRingB.rotation.x = -elapsed * 1.65 - ph;
+      }
+      if (rig.staffCrystal) {
+        const cBase = rig.restPoses.get(rig.staffCrystal);
+        if (cBase) {
+          rig.staffCrystal.position.y = cBase.pos.y + Math.sin(elapsed * 2.4 + ph) * 0.035;
+          rig.staffCrystal.rotation.y = elapsed * 0.8 + ph;
         }
       }
     });

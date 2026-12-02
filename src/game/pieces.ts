@@ -268,6 +268,19 @@ export function createWizardPiece(
     rig.backRightLeg = glScene.getObjectByName('BackRightLeg') ?? undefined;
     rig.effectOrigin = glScene.getObjectByName('EffectOrigin') ?? undefined;
 
+    // Dual-sword Pawn sockets & weapons
+    rig.swordL = glScene.getObjectByName('SwordL') ?? undefined;
+    rig.swordR = glScene.getObjectByName('SwordR') ?? undefined;
+    rig.sheathSocketL = glScene.getObjectByName('SheathSocketL') ?? undefined;
+    rig.sheathSocketR = glScene.getObjectByName('SheathSocketR') ?? undefined;
+    rig.handSocketL = glScene.getObjectByName('HandSocketL') ?? undefined;
+    rig.handSocketR = glScene.getObjectByName('HandSocketR') ?? undefined;
+
+    // Queen celestial staff crystal & rotating rings
+    rig.staffCrystal = glScene.getObjectByName('QueenCrystal') ?? undefined;
+    rig.staffRingA = glScene.getObjectByName('QueenStaffRingA') ?? undefined;
+    rig.staffRingB = glScene.getObjectByName('QueenStaffRingB') ?? undefined;
+
     // Disable per-triangle raycasting on high-poly visual meshes (use simplified hitbox cylinder!)
     glScene.traverse((child) => {
       const m = child as THREE.Mesh;

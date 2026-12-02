@@ -165,33 +165,33 @@ def build_pbr_materials(faction, normal_tex_path):
     if faction == "w":
         stone_img = create_marble_image(
             f"{prefix}MarbleAlbedo",
-            base_rgb=(0.83, 0.78, 0.69),
-            vein1_rgb=(0.58, 0.52, 0.44),
-            vein2_rgb=(0.93, 0.90, 0.84),
+            base_rgb=(0.76, 0.70, 0.61),
+            vein1_rgb=(0.48, 0.42, 0.35),
+            vein2_rgb=(0.88, 0.84, 0.77),
             seed=101,
         )
-        stone_rough = 0.40
-        stone_metal = 0.03
-        gold_col = (0.88, 0.67, 0.24, 1.0)
-        gold_rough = 0.24
-        steel_col = (0.76, 0.79, 0.84, 1.0)
-        glow_col = (0.35, 0.86, 1.0, 1.0)
-        glow_strength = 2.4
+        stone_rough = 0.46
+        stone_metal = 0.02
+        gold_col = (0.87, 0.67, 0.24, 1.0)
+        gold_rough = 0.25
+        steel_col = (0.76, 0.80, 0.86, 1.0)
+        glow_col = (0.22, 0.78, 1.0, 1.0)
+        glow_strength = 3.2
     else:
         stone_img = create_marble_image(
             f"{prefix}ObsidianAlbedo",
-            base_rgb=(0.115, 0.13, 0.17),
-            vein1_rgb=(0.24, 0.27, 0.34),
-            vein2_rgb=(0.06, 0.07, 0.095),
+            base_rgb=(0.11, 0.125, 0.165),
+            vein1_rgb=(0.24, 0.27, 0.35),
+            vein2_rgb=(0.055, 0.065, 0.09),
             seed=202,
         )
-        stone_rough = 0.29
-        stone_metal = 0.18
-        gold_col = (0.86, 0.63, 0.22, 1.0)
+        stone_rough = 0.28
+        stone_metal = 0.20
+        gold_col = (0.86, 0.64, 0.23, 1.0)
         gold_rough = 0.25
-        steel_col = (0.42, 0.46, 0.52, 1.0)
+        steel_col = (0.44, 0.48, 0.55, 1.0)
         glow_col = (1.0, 0.32, 0.14, 1.0)
-        glow_strength = 2.6
+        glow_strength = 3.0
 
     mat_stone = bpy.data.materials.new(f"{prefix}Stone")
     nt = mat_stone.node_tree
@@ -206,30 +206,43 @@ def build_pbr_materials(faction, normal_tex_path):
     norm_tex = nt.nodes.new("ShaderNodeTexImage")
     norm_tex.image = norm_img
     norm_map = nt.nodes.new("ShaderNodeNormalMap")
-    norm_map.inputs["Strength"].default_value = 0.44
+    norm_map.inputs["Strength"].default_value = 0.62
     nt.links.new(norm_tex.outputs["Color"], norm_map.inputs["Color"])
     nt.links.new(norm_map.outputs["Normal"], bsdf.inputs["Normal"])
 
     mat_gold = bpy.data.materials.new(f"{prefix}GoldTrim")
     bsdf_g = mat_gold.node_tree.nodes.get("Principled BSDF")
     bsdf_g.inputs["Base Color"].default_value = gold_col
-    bsdf_g.inputs["Metallic"].default_value = 0.90
+    bsdf_g.inputs["Metallic"].default_value = 0.91
     bsdf_g.inputs["Roughness"].default_value = gold_rough
 
     mat_steel = bpy.data.materials.new(f"{prefix}BladeSteel")
     bsdf_s = mat_steel.node_tree.nodes.get("Principled BSDF")
     bsdf_s.inputs["Base Color"].default_value = steel_col
-    bsdf_s.inputs["Metallic"].default_value = 0.86
-    bsdf_s.inputs["Roughness"].default_value = 0.27
+    bsdf_s.inputs["Metallic"].default_value = 0.88
+    bsdf_s.inputs["Roughness"].default_value = 0.24
 
     mat_glow = bpy.data.materials.new(f"{prefix}MagicGlow")
     bsdf_e = mat_glow.node_tree.nodes.get("Principled BSDF")
     bsdf_e.inputs["Base Color"].default_value = glow_col
     bsdf_e.inputs["Emission Color"].default_value = glow_col
     bsdf_e.inputs["Emission Strength"].default_value = glow_strength
-    bsdf_e.inputs["Roughness"].default_value = 0.18
+    bsdf_e.inputs["Roughness"].default_value = 0.16
 
-    return mat_stone, mat_gold, mat_steel, mat_glow
+    mat_scabbard = bpy.data.materials.new(f"{prefix}ScabbardDark")
+    bsdf_sc = mat_scabbard.node_tree.nodes.get("Principled BSDF")
+    bsdf_sc.inputs["Base Color"].default_value = (0.14, 0.12, 0.11, 1.0) if faction == "w" else (0.07, 0.07, 0.09, 1.0)
+    bsdf_sc.inputs["Metallic"].default_value = 0.25
+    bsdf_sc.inputs["Roughness"].default_value = 0.48
+
+    mat_celestial = bpy.data.materials.new(f"{prefix}CelestialBlue")
+    bsdf_c = mat_celestial.node_tree.nodes.get("Principled BSDF")
+    bsdf_c.inputs["Base Color"].default_value = (0.28, 0.82, 1.0, 1.0)
+    bsdf_c.inputs["Emission Color"].default_value = (0.18, 0.72, 1.0, 1.0)
+    bsdf_c.inputs["Emission Strength"].default_value = 3.6
+    bsdf_c.inputs["Roughness"].default_value = 0.12
+
+    return mat_stone, mat_gold, mat_steel, mat_glow, mat_scabbard, mat_celestial
 
 
 def decimate_object(obj, target_faces):
@@ -406,7 +419,8 @@ def import_piece_islands(faction, piece_type, geoms):
     gid = "meshId2" if faction == "w" else "meshId3"
     xc, zc = SQUARE_COORDS[(faction, piece_type)]
     norm_tex = os.path.join(TEX_SRC, "lambert3SG_normal.png" if faction == "w" else "lambert2SG_normal.png")
-    mat_stone, mat_gold, mat_steel, mat_glow = build_pbr_materials(faction, norm_tex)
+    mats = build_pbr_materials(faction, norm_tex)
+    mat_stone, mat_gold, _mat_steel, mat_glow, _mat_scabbard, _mat_celestial = mats
 
     islands = extract_welded_piece_islands(geoms[gid], xc, zc)
     islands.sort(key=lambda x: -len(x['positions']))
@@ -427,7 +441,18 @@ def import_piece_islands(faction, piece_type, geoms):
                 v.co.y = -v.co.y
             o.data.update()
 
-    return objs, (mat_stone, mat_gold, mat_steel, mat_glow)
+    return objs, mats
+
+
+def refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.82):
+    """Slim bulky octagonal pedestals slightly while preserving stepped architectural profile."""
+    z_top = max(v.co.z for v in pedestal.data.vertices)
+    for v in pedestal.data.vertices:
+        v.co.x *= xy_scale
+        v.co.y *= xy_scale
+        v.co.z *= z_scale
+    pedestal.data.update()
+    return z_top * z_scale - z_top
 
 
 def join_objects(objs, name):
@@ -442,14 +467,68 @@ def join_objects(objs, name):
     return res
 
 
+def build_sword_assembly(name_prefix, mat_steel, mat_gold, mat_glow, parent, loc=(0, 0, 0), rot=(0, 0, 0)):
+    """Build a detailed warrior arming sword with gold-accented pommel/grip/crossguard and steel rune blade."""
+    sword_root = bpy.data.objects.new(name_prefix, None)
+    sword_root.parent = parent
+    sword_root.location = loc
+    sword_root.rotation_euler = rot
+    bpy.context.scene.collection.objects.link(sword_root)
+
+    # Origin (0,0,0) is at the grip center so hand sockets hold the handle cleanly!
+    # Blade extends along -Z (0 .. -0.92), handle extends +Z (0 .. +0.26)
+    add_primitive_mesh(
+        f"{name_prefix}_Blade",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.068, radius2=0.012, depth=0.92
+        ),
+        mat_steel, parent=sword_root, loc=(0.0, 0.0, -0.54), rot=(math.radians(180), 0, math.radians(45)),
+    )
+    add_primitive_mesh(
+        f"{name_prefix}_Fuller",
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.022, 0.030, 0.56, 1.0))),
+        mat_glow, parent=sword_root, loc=(0.0, 0.0, -0.46),
+    )
+    add_primitive_mesh(
+        f"{name_prefix}_Guard",
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.30, 0.055, 0.048, 1.0))),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, -0.08),
+    )
+    # Winged crossguard tips
+    for sx in (-0.15, 0.15):
+        add_primitive_mesh(
+            f"{name_prefix}_GuardTip_{'L' if sx < 0 else 'R'}",
+            lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.036),
+            mat_gold, parent=sword_root, loc=(sx, 0.0, -0.095),
+        )
+    add_primitive_mesh(
+        f"{name_prefix}_Grip",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=10, radius1=0.028, radius2=0.030, depth=0.22
+        ),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.04),
+    )
+    add_primitive_mesh(
+        f"{name_prefix}_Pommel",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.052),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.17),
+    )
+    tip = bpy.data.objects.new(f"{name_prefix}_Tip", None)
+    tip.parent = sword_root
+    tip.location = (0.0, 0.0, -0.98)
+    bpy.context.scene.collection.objects.link(tip)
+    return sword_root
+
+
 def build_pawn(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'p', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, mat_scabbard, _mat_celestial) = import_piece_islands(faction, 'p', geoms)
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
     upper_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) >= 0.95]
 
     pedestal = join_objects(pedestal_objs, "Pedestal")
     decimate_object(pedestal, 1600)
     bisect_clean_gold_bands(pedestal, [(0.26, 0.35), (0.46, 0.53), (0.68, 0.76)], 0, 1)
+    ped_dz = refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.80)
 
     upper_objs.sort(key=lambda o: -len(o.data.vertices))
     soldier_full, shield = upper_objs[0], upper_objs[1]
@@ -471,7 +550,7 @@ def build_pawn(faction, geoms):
     body_z0 = min(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:
         v.co.z -= body_z0
-    body.location = (0, 0, body_z0)
+    body.location = (0, 0, body_z0 + ped_dz)
     body.parent = root
 
     for v in shield.data.vertices:
@@ -502,48 +581,93 @@ def build_pawn(faction, geoms):
             mat_glow, parent=head, loc=(ex, -0.132, 0.195),
         )
 
-    right_arm = bpy.data.objects.new("RightArm", None)
-    right_arm.parent = body
-    right_arm.location = (0.0, -0.72, 0.62)
-    bpy.context.scene.collection.objects.link(right_arm)
+    # --- Crossed Scabbards on Back (+Y behind Shield) ---
+    # Shield back surface peaks around y = +0.78 (local to Body), z = 0.11..1.09
+    scab_z = 0.64
+    scab_y = 0.79
+    scab_tilt_x = math.radians(-14)  # hug back slope
 
-    add_primitive_mesh(
-        "SwordBlade",
-        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.075, radius2=0.015, depth=0.68),
-        mat_steel, parent=right_arm, loc=(0.0, 0.0, -0.28), rot=(math.radians(180), 0, math.radians(45)),
-    )
-    add_primitive_mesh(
-        "SwordGuard",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.32, 0.06, 0.055, 1.0))),
-        mat_gold, parent=right_arm, loc=(0.0, 0.0, 0.06),
-    )
-    add_primitive_mesh(
-        "SwordGrip",
-        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=8, radius1=0.032, radius2=0.032, depth=0.16),
-        mat_gold, parent=right_arm, loc=(0.0, 0.0, 0.15),
-    )
-    add_primitive_mesh(
-        "SwordPommel",
-        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.055),
-        mat_gold, parent=right_arm, loc=(0.0, 0.0, 0.24),
-    )
-    add_primitive_mesh(
-        "SwordRune",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.016, 0.036, 0.36, 1.0))),
-        mat_glow, parent=right_arm, loc=(0.0, -0.024, -0.22),
-    )
+    for side, sign, tilt_y in [("L", -1, math.radians(-33)), ("R", 1, math.radians(33))]:
+        # Offset y slightly by 0.03 between L and R so crossed scabbards layer cleanly without Z-fighting
+        sy = scab_y + (0.025 if sign > 0 else -0.015)
+        scab_grp = bpy.data.objects.new(f"Scabbard{side}", None)
+        scab_grp.parent = body
+        scab_grp.location = (0.0, sy, scab_z)
+        scab_grp.rotation_euler = (scab_tilt_x, tilt_y, 0.0)
+        bpy.context.scene.collection.objects.link(scab_grp)
+
+        # Sheath body (hollowed look: blade section sits inside, gold throat & chape)
+        add_primitive_mesh(
+            f"Scabbard{side}_Tube",
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.12, 0.065, 0.94, 1.0))),
+            mat_scabbard, parent=scab_grp, loc=(0.0, 0.0, -0.02),
+        )
+        add_primitive_mesh(
+            f"Scabbard{side}_Throat",
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.14, 0.08, 0.075, 1.0))),
+            mat_gold, parent=scab_grp, loc=(0.0, 0.0, 0.44),
+        )
+        add_primitive_mesh(
+            f"Scabbard{side}_Chape",
+            lambda bm: bmesh.ops.create_cone(
+                bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.055, radius2=0.015, depth=0.14
+            ),
+            mat_gold, parent=scab_grp, loc=(0.0, 0.0, -0.54), rot=(math.radians(180), 0, math.radians(45)),
+        )
+
+        # SheathSocket sits at top of scabbard so sword handle rises cleanly above shoulder!
+        # Wait: when tilt_y = -33 deg (L), local +Z points UP-LEFT (-X, +Z) in Blender!
+        # Wait: in Blender Y-rotation by -33 deg rotates +Z toward -X (+sin(-33) < 0? Actually Rx/Ry: Ry(+theta) sends +Z -> +X! Let's check:
+        # Ry(theta) * (0,0,1) = (sin(theta), 0, cos(theta)). So theta=-33 deg sends +Z to (-0.54, 0, +0.84) = UP-LEFT!)
+        sheath_sock = bpy.data.objects.new(f"SheathSocket{side}", None)
+        sheath_sock.parent = scab_grp
+        sheath_sock.location = (0.0, 0.0, 0.56)
+        bpy.context.scene.collection.objects.link(sheath_sock)
+
+        # Build the actual Sword parented to SheathSocket (sheathed by default!)
+        build_sword_assembly(
+            f"Sword{side}", mat_steel, mat_gold, mat_glow,
+            parent=sheath_sock, loc=(0.0, 0.0, 0.0), rot=(0.0, 0.0, 0.0),
+        )
+
+    # --- Articulated LeftArm & RightArm (Sleek Gold Shoulder Pauldrons + HandSockets) ---
+    # Keeps the Pawn's iconic carved crossed arms clean in idle (no dangling duplicate arms!),
+    # while pivoting the shoulders cleanly to draw & dual-slash the back-sheathed swords!
+    for side, sign in [("L", -1), ("R", 1)]:
+        arm_name = "LeftArm" if side == "L" else "RightArm"
+        arm = bpy.data.objects.new(arm_name, None)
+        arm.parent = body
+        arm.location = (sign * 0.42, -0.10, 0.72)
+        bpy.context.scene.collection.objects.link(arm)
+
+        # Sculpted gold shoulder pauldron hugging the Pawn's shoulder
+        add_primitive_mesh(
+            f"{arm_name}_Pauldron",
+            lambda bm: bmesh.ops.create_uvsphere(
+                bm, u_segments=12, v_segments=8, radius=0.145, matrix=Matrix.Diagonal((1.0, 1.15, 0.62, 1.0))
+            ),
+            mat_gold, parent=arm, loc=(sign * 0.02, 0.0, 0.03), rot=(0, math.radians(sign * 18), 0),
+        )
+
+        # HandSocket positioned at forward grip reach where sword attaches during draw/slash
+        hand_sock = bpy.data.objects.new(f"HandSocket{side}", None)
+        hand_sock.parent = arm
+        hand_sock.location = (sign * 0.04, -0.34, -0.28)
+        hand_sock.rotation_euler = (math.radians(-78), 0.0, 0.0)
+        bpy.context.scene.collection.objects.link(hand_sock)
+
     eff = bpy.data.objects.new("EffectOrigin", None)
-    eff.parent = right_arm
-    eff.location = (0.0, 0.0, -0.60)
+    eff.parent = body
+    eff.location = (0.0, -0.45, 0.55)
     bpy.context.scene.collection.objects.link(eff)
 
-    # Compact Pawn scale: base ~0.85 wide inside 1.20 square, height ~0.94
+    # Compact Pawn scale: base ~0.75 wide inside 1.20 square, height ~0.88
     root.scale = (0.43, 0.43, 0.43)
     return root
 
 
 def build_rook(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'r', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'r', geoms)
     # Rook islands: [0]=tower+base (6630, z:0..4.11), [1]=shield (962, z:4.3..4.65), [2]=knight (813, z:3.84..5.78), [3]=sword (234)
     objs.sort(key=lambda o: -len(o.data.vertices))
     tower_full = objs[0]
@@ -656,7 +780,7 @@ def build_rook(faction, geoms):
 
 
 def build_knight(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'n', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'n', geoms)
     # Knight islands by wverts/Z:
     # pedestal (<0.95): ~2 islands; upper: horse body, rider torso, horse head/neck, mace, saddle, rider head, snout
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
@@ -665,6 +789,7 @@ def build_knight(faction, geoms):
     pedestal = join_objects(pedestal_objs, "Pedestal")
     decimate_object(pedestal, 1400)
     bisect_clean_gold_bands(pedestal, [(0.26, 0.35), (0.46, 0.53), (0.68, 0.76)], 0, 1)
+    ped_dz = refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.82)
 
     upper_objs.sort(key=lambda o: -len(o.data.vertices))
     # [0]=horse body (14178), [1]=rider torso (6274), [2]=horse neck/head (5484), [3]=mace (4992),
@@ -681,7 +806,7 @@ def build_knight(faction, geoms):
 
     steed = bpy.data.objects.new("Steed", None)
     steed.parent = root
-    steed.location = (0, 0, 0.77)
+    steed.location = (0, 0, 0.77 + ped_dz)
     bpy.context.scene.collection.objects.link(steed)
 
     # Horse body
@@ -775,13 +900,14 @@ def build_knight(faction, geoms):
 
 
 def build_bishop(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'b', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'b', geoms)
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
     upper_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) >= 0.95]
 
     pedestal = join_objects(pedestal_objs, "Pedestal")
     decimate_object(pedestal, 1500)
     bisect_clean_gold_bands(pedestal, [(0.26, 0.35), (0.46, 0.53), (0.68, 0.76)], 0, 1)
+    ped_dz = refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.82)
 
     # Upper islands: cape (1383), mitre head (1090), body (1010), crook staff (896)
     upper_objs.sort(key=lambda o: -len(o.data.vertices))
@@ -795,8 +921,8 @@ def build_bishop(faction, geoms):
     decimate_object(mitre, 1000)
     decimate_object(staff, 1000)
 
-    bisect_clean_gold_bands(body, [(0.86, 0.98), (3.30, 3.45), (4.20, 4.35)], 0, 1, max_nz=0.86)
-    bisect_clean_gold_bands(mitre, [(4.82, 4.96), (5.55, 5.70)], 0, 1, max_nz=0.90)
+    bisect_clean_gold_bands(body, [(0.86, 0.98)], 0, 1, max_nz=0.86)
+    bisect_clean_gold_bands(mitre, [(4.82, 4.96)], 0, 1, max_nz=0.90)
     for p in staff.data.polygons:
         p.material_index = 1  # Polished antique gold Shepherd's Crook!
 
@@ -807,7 +933,7 @@ def build_bishop(faction, geoms):
     body_z0 = min(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:
         v.co.z -= body_z0
-    body.location = (0, 0, body_z0)
+    body.location = (0, 0, body_z0 + ped_dz)
     body.parent = root
 
     mitre.name = "Head"
@@ -853,20 +979,23 @@ def build_bishop(faction, geoms):
 
 
 def build_queen(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'q', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, mat_celestial) = import_piece_islands(faction, 'q', geoms)
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
     upper_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) >= 0.95]
 
     pedestal = join_objects(pedestal_objs, "Pedestal")
     decimate_object(pedestal, 1500)
     bisect_clean_gold_bands(pedestal, [(0.26, 0.35), (0.46, 0.53), (0.68, 0.76)], 0, 1)
+    ped_dz = refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.82)
 
     queen_full = join_objects(upper_objs, "QueenFull")
     decimate_object(queen_full, 4200)
 
     body, head = split_object_by_face_pred(queen_full, lambda p: p.center.z >= 4.48, "Body", "Head")
-    bisect_clean_gold_bands(body, [(0.86, 0.98), (2.78, 2.90), (4.26, 4.38)], 0, 1, max_nz=0.86)
-    bisect_clean_gold_bands(head, [(4.98, 5.10)], 0, 1, max_nz=0.92)
+    # Clean bottom robe hem only (no jagged mid-robe horizontal stripes!)
+    bisect_clean_gold_bands(body, [(0.86, 0.98)], 0, 1, max_nz=0.86)
+    for p in head.data.polygons:
+        p.material_index = 0
 
     root = bpy.data.objects.new("QueenRoot", None)
     bpy.context.scene.collection.objects.link(root)
@@ -875,72 +1004,143 @@ def build_queen(faction, geoms):
     body_z0 = min(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:
         v.co.z -= body_z0
-    body.location = (0, 0, body_z0)
+    body.location = (0, 0, body_z0 + ped_dz)
     body.parent = root
+
+    # Fitted Royal Gold Collar Trim tucked neatly around Queen's neck collar
+    add_primitive_mesh(
+        "QueenCollar",
+        lambda bm: make_torus_bmesh(bm, 0.34, 0.038, 28, 10),
+        mat_gold, parent=body, loc=(0, -0.04, 3.92),
+    )
 
     head.parent = body
     hx, hy, hz = set_pivot_bottom_center(head)
     head.location = (hx, hy, hz - body_z0)
     h_zs = [v.co.z for v in head.data.vertices]
 
-    # Ornate Gothic 6-point Tiara Crown + centered glowing crown jewel
+    # Ornate Gothic 6-point Tiara Crown + sapphire celestial crown jewel
     crown_z = max(h_zs) - 0.12
     add_primitive_mesh(
         "QueenCirclet",
-        lambda bm: make_torus_bmesh(bm, 0.26, 0.036, 24, 8),
+        lambda bm: make_torus_bmesh(bm, 0.26, 0.036, 28, 10),
         mat_gold, parent=head, loc=(0, 0, crown_z),
     )
     for i in range(6):
         a = (i / 6) * 2 * math.pi + math.pi / 6
         add_primitive_mesh(
             f"QueenSpike_{i}",
-            lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=5, radius1=0.06, radius2=0.01, depth=0.26),
+            lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.058, radius2=0.01, depth=0.26),
             mat_gold, parent=head, loc=(math.cos(a) * 0.25, math.sin(a) * 0.25, crown_z + 0.13),
         )
     add_primitive_mesh(
         "QueenCrownGem",
         lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.072),
-        mat_glow, parent=head, loc=(0, -0.26, crown_z + 0.02),
+        mat_celestial, parent=head, loc=(0, -0.26, crown_z + 0.02),
     )
 
-    # Royal Arcane Scepter held cleanly at right side of robe
+    # Articulated LeftArm (casting gesture pivot, no floating bracelet ring)
+    left_arm = bpy.data.objects.new("LeftArm", None)
+    left_arm.parent = body
+    left_arm.location = (-0.56, -0.14, 3.20)
+    bpy.context.scene.collection.objects.link(left_arm)
+
+    # --- Majestic Celestial Staff (RightArm) ---
     right_arm = bpy.data.objects.new("RightArm", None)
     right_arm.parent = body
-    right_arm.location = (0.64, -0.32, 2.55)
+    right_arm.location = (0.72, -0.30, 2.70)
     bpy.context.scene.collection.objects.link(right_arm)
+
+    # Tapered fluted antique-gold staff shaft (balanced royal length)
     add_primitive_mesh(
-        "ScepterShaft",
-        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=8, radius1=0.04, radius2=0.05, depth=2.75),
-        mat_gold, parent=right_arm, loc=(0, 0, -0.5),
+        "StaffShaft",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=12, radius1=0.034, radius2=0.050, depth=3.45
+        ),
+        mat_gold, parent=right_arm, loc=(0, 0, -0.45),
+    )
+    # Ornate gold collar rings along the shaft
+    for rz, rr in [(-2.12, 0.065), (-0.80, 0.065), (0.45, 0.070), (1.12, 0.095), (1.32, 0.155)]:
+        add_primitive_mesh(
+            f"StaffCollar_{int((rz+3)*100)}",
+            lambda bm, r=rr: make_torus_bmesh(bm, r, 0.026, 22, 8),
+            mat_gold, parent=right_arm, loc=(0, 0, rz),
+        )
+    # Bottom spear finial
+    add_primitive_mesh(
+        "StaffButtFinial",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.055, radius2=0.008, depth=0.26
+        ),
+        mat_gold, parent=right_arm, loc=(0, 0, -2.26), rot=(math.radians(180), 0, 0),
+    )
+    # 4-Prong Golden Filigree Crown Cradle holding the floating crystal
+    for i in range(4):
+        a = (i / 4) * 2 * math.pi + math.pi / 4
+        add_primitive_mesh(
+            f"StaffCradleProng_{i}",
+            lambda bm: bmesh.ops.create_cone(
+                bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.042, radius2=0.014, depth=0.58
+            ),
+            mat_gold, parent=right_arm,
+            loc=(math.cos(a) * 0.17, math.sin(a) * 0.17, 1.56),
+            rot=(math.sin(a) * -0.28, math.cos(a) * 0.28, 0),
+        )
+
+    # Large Floating Celestial Blue Crystal (nested above the golden cradle at z=1.82)
+    crystal_z = 1.82
+    add_primitive_mesh(
+        "QueenCrystal",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.22),
+        mat_celestial, parent=right_arm, loc=(0, 0, crystal_z),
+    )
+    # Sharp crystal spire facets inside QueenCrystal (tall octahedron diamond)
+    add_primitive_mesh(
+        "QueenCrystalSpire",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.19, radius2=0.01, depth=0.52
+        ),
+        mat_celestial, parent=right_arm, loc=(0, 0, crystal_z + 0.16),
     )
     add_primitive_mesh(
-        "ScepterRing",
-        lambda bm: make_torus_bmesh(bm, 0.16, 0.035, 18, 8),
-        mat_gold, parent=right_arm, loc=(0, 0, 0.95), rot=(math.radians(90), 0, 0),
+        "QueenCrystalSpireBot",
+        lambda bm: bmesh.ops.create_cone(
+            bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.19, radius2=0.01, depth=0.38
+        ),
+        mat_celestial, parent=right_arm, loc=(0, 0, crystal_z - 0.14), rot=(math.radians(180), 0, 0),
+    )
+
+    # Two concentric rotating magical rings around the crystal
+    add_primitive_mesh(
+        "QueenStaffRingA",
+        lambda bm: make_torus_bmesh(bm, 0.34, 0.022, 32, 8),
+        mat_gold, parent=right_arm, loc=(0, 0, crystal_z), rot=(math.radians(65), math.radians(20), 0),
     )
     add_primitive_mesh(
-        "ScepterOrb",
-        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.115),
-        mat_glow, parent=right_arm, loc=(0, 0, 0.95),
+        "QueenStaffRingB",
+        lambda bm: make_torus_bmesh(bm, 0.42, 0.018, 32, 8),
+        mat_celestial, parent=right_arm, loc=(0, 0, crystal_z), rot=(math.radians(-55), math.radians(-28), 0),
     )
+
     eff = bpy.data.objects.new("EffectOrigin", None)
     eff.parent = right_arm
-    eff.location = (0, 0, 0.95)
+    eff.location = (0, 0, crystal_z)
     bpy.context.scene.collection.objects.link(eff)
 
-    # Scale: Base ~0.88 wide, Height ~1.96
+    # Scale: Base ~0.78 wide, Height ~2.00
     root.scale = (0.445, 0.445, 0.35)
     return root
 
 
 def build_king(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow) = import_piece_islands(faction, 'k', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'k', geoms)
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
     upper_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) >= 0.95]
 
     pedestal = join_objects(pedestal_objs, "Pedestal")
     decimate_object(pedestal, 1500)
     bisect_clean_gold_bands(pedestal, [(0.26, 0.35), (0.46, 0.53), (0.68, 0.76)], 0, 1)
+    ped_dz = refine_pedestal_proportions(pedestal, xy_scale=0.88, z_scale=0.82)
 
     # Identify Head (highest min_z > 4.4), Sword (narrow tall front island z: 0.77..4.41), Hands/Gorget (z:4.12..4.85), Body
     upper_objs.sort(key=lambda o: -len(o.data.vertices))
@@ -955,8 +1155,9 @@ def build_king(faction, geoms):
     decimate_object(head, 1100)
     decimate_object(sword, 900)
 
-    bisect_clean_gold_bands(body, [(0.86, 0.98), (4.42, 4.58)], 0, 1, max_nz=0.86)
-    bisect_clean_gold_bands(head, [(5.15, 5.30)], 0, 1, max_nz=0.90)
+    bisect_clean_gold_bands(body, [(0.86, 0.98)], 0, 1, max_nz=0.86)
+    for p in head.data.polygons:
+        p.material_index = 0
     # Greatsword: steel blade + gold crossguard & hilt (z >= 3.35)
     for p in sword.data.polygons:
         p.material_index = 1 if p.center.z >= 3.35 else 0
@@ -969,8 +1170,14 @@ def build_king(faction, geoms):
     body_z0 = min(v.co.z for v in body.data.vertices)
     for v in body.data.vertices:
         v.co.z -= body_z0
-    body.location = (0, 0, body_z0)
+    body.location = (0, 0, body_z0 + ped_dz)
     body.parent = root
+
+    add_primitive_mesh(
+        "KingCollar",
+        lambda bm: make_torus_bmesh(bm, 0.45, 0.048, 28, 10),
+        mat_gold, parent=body, loc=(0, 0.0, 3.65),
+    )
 
     head.name = "Head"
     head.parent = body
@@ -1087,11 +1294,18 @@ def render_preview(faction, piece_type, root_obj):
     bpy.ops.render.render(write_still=True)
 
 
-def run_all(render_previews=False):
+def run_all(render_previews=False, only_types=None):
     geoms = parse_collada_meshes(DAE_PATH)
     manifest = []
+    if only_types and os.path.exists(MANIFEST_PATH):
+        try:
+            with open(MANIFEST_PATH, "r", encoding="utf-8") as mf:
+                manifest = json.load(mf)
+        except Exception:
+            manifest = []
 
-    for piece_type in ['p', 'r', 'n', 'b', 'q', 'k']:
+    target_types = only_types if only_types else ['p', 'r', 'n', 'b', 'q', 'k']
+    for piece_type in target_types:
         for faction in ['w', 'b']:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             root_obj = BUILDERS[piece_type](faction, geoms)
@@ -1140,12 +1354,16 @@ def run_all(render_previews=False):
                 "scale": [round(s, 3) for s in root_obj.scale],
                 "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
                 "articulatedNodes": [o.name for o in bpy.data.objects if o.name in (
-                    "Pedestal", "Body", "Head", "LeftArm", "RightArm", "Steed", "SteedNeck", "EffectOrigin"
+                    "Pedestal", "Body", "Head", "LeftArm", "RightArm", "Steed", "SteedNeck", "EffectOrigin",
+                    "SwordL", "SwordR", "SheathSocketL", "SheathSocketR", "HandSocketL", "HandSocketR",
+                    "QueenCrystal", "QueenStaffRingA", "QueenStaffRingB"
                 )],
                 "materials": [m.name for m in bpy.data.materials],
                 "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
                 "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)",
             }
+            if only_types:
+                manifest = [m for m in manifest if not (m.get("pieceType") == piece_type and m.get("faction") == entry["faction"])]
             manifest.append(entry)
             print(f"EXPORTED {faction}_{piece_type}.glb: tris={total_tris}, size={entry['glbSizeKB']}KB, dims={entry['dimensions']}")
 
@@ -1157,6 +1375,7 @@ def run_all(render_previews=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--previews", action="store_true")
+    parser.add_argument("--pieces", nargs="*", default=None)
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(argv)
-    run_all(render_previews=args.previews)
+    run_all(render_previews=args.previews, only_types=args.pieces)
