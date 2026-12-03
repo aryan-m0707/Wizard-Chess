@@ -410,12 +410,12 @@ def build_sanctuary_dais():
     # 3. Lower Ceremonial Dais Landing (17.2 x 17.2 chamfered, -0.68 to -0.88)
     add_oct_prism(bm, 0, 0, -0.88, -0.68, 11.8, 11.6, segs=8, mat_idx=2)
 
-    # 4. Corner Brazier Pedestal Plinths at (±6.36, ±6.36) rising cleanly from floor (-0.88) to -0.28
-    for sx in (-6.36, 6.36):
-        for sy in (-6.36, 6.36):
-            add_oct_prism(bm, sx, sy, -0.88, -0.32, 0.72, 0.56, segs=8, mat_idx=2)
-            add_oct_prism(bm, sx, sy, -0.32, -0.24, 0.62, 0.58, segs=8, mat_idx=0)
-            add_oct_prism(bm, sx, sy, -0.26, -0.22, 0.60, 0.60, segs=8, mat_idx=3)
+    # 4. Two Ceremonial Side Brazier Pedestal Platforms at (±6.85, 0.0) rising cleanly from floor (-0.88) to -0.22
+    for sx in (-6.85, 6.85):
+        add_oct_prism(bm, sx, 0.0, -0.88, -0.52, 1.05, 0.92, segs=8, mat_idx=2)
+        add_oct_prism(bm, sx, 0.0, -0.52, -0.24, 0.86, 0.78, segs=8, mat_idx=1)
+        add_oct_prism(bm, sx, 0.0, -0.24, -0.20, 0.82, 0.80, segs=8, mat_idx=0)
+        add_oct_prism(bm, sx, 0.0, -0.22, -0.18, 0.84, 0.84, segs=8, mat_idx=3)
 
     # 5. Inlaid antique bronze arcane compass ring around dais perimeter on floor (-0.865)
     ring_segs = 48
@@ -839,39 +839,69 @@ def build_south_choir():
 
 
 def build_gothic_brazier():
-    """Ornate carved stone & wrought-iron Gothic brazier (grounded at Z=0, total height ~1.22m)."""
+    """Royal ceremonial Gothic brazier with carved stone plinth, buttress ribs, gilded filigree crown, and wrought-iron basin."""
     reset_scene()
     mats = create_shared_materials()
     bm = bmesh.new()
 
-    # Stepped octagonal carved stone base
-    add_oct_prism(bm, 0, 0, 0.0, 0.14, 0.44, 0.40, segs=8, mat_idx=0)
-    add_oct_prism(bm, 0, 0, 0.14, 0.24, 0.36, 0.28, segs=8, mat_idx=0)
-    # Fluted stone pedestal column
-    add_oct_prism(bm, 0, 0, 0.24, 0.84, 0.23, 0.20, segs=8, mat_idx=0)
-    # Capital ring + antique bronze collar
-    add_oct_prism(bm, 0, 0, 0.84, 0.96, 0.22, 0.35, segs=8, mat_idx=0)
-    add_oct_prism(bm, 0, 0, 0.96, 1.00, 0.37, 0.37, segs=8, mat_idx=2)
-    # Wide wrought-iron spiked fire bowl
-    add_oct_prism(bm, 0, 0, 1.00, 1.22, 0.26, 0.46, segs=8, mat_idx=1)
-    # 8 wrought-iron corner prongs
+    # 1. Stepped octagonal carved stone & dark marble plinth (Z = 0.0 to 0.38)
+    add_oct_prism(bm, 0, 0, 0.00, 0.14, 0.56, 0.50, segs=8, mat_idx=0)
+    add_oct_prism(bm, 0, 0, 0.14, 0.24, 0.48, 0.40, segs=8, mat_idx=4)
+    add_oct_prism(bm, 0, 0, 0.24, 0.30, 0.42, 0.36, segs=8, mat_idx=2)
+    add_oct_prism(bm, 0, 0, 0.30, 0.38, 0.36, 0.30, segs=8, mat_idx=0)
+
+    # 2. Fluted central pedestal column + 4 projecting Gothic buttress fins (Z = 0.38 to 0.96)
+    add_oct_prism(bm, 0, 0, 0.38, 0.96, 0.24, 0.21, segs=8, mat_idx=0)
+    for i in range(4):
+        a = (i / 4.0) * math.pi * 2.0 + math.pi * 0.25
+        ca, sa = math.cos(a), math.sin(a)
+        rot_m = Matrix.Rotation(a, 4, 'Z')
+        # Buttress stone fin + antique gold trim rib
+        mat_fin = Matrix.Translation((ca * 0.24, sa * 0.24, 0.65)) @ rot_m @ Matrix.Diagonal((0.18, 0.08, 0.52, 1.0))
+        res_f = bmesh.ops.create_cube(bm, size=1.0, matrix=mat_fin)
+        assign_mat_index(bm, 1, list({f for v in res_f['verts'] for f in v.link_faces}))
+        mat_gold = Matrix.Translation((ca * 0.31, sa * 0.31, 0.68)) @ rot_m @ Matrix.Diagonal((0.045, 0.045, 0.48, 1.0))
+        res_g = bmesh.ops.create_cube(bm, size=1.0, matrix=mat_gold)
+        assign_mat_index(bm, 2, list({f for v in res_g['verts'] for f in v.link_faces}))
+
+    # 3. Sculpted iron & antique gold basin support capital (Z = 0.96 to 1.08)
+    add_oct_prism(bm, 0, 0, 0.96, 1.04, 0.23, 0.38, segs=8, mat_idx=1)
+    add_oct_prism(bm, 0, 0, 1.04, 1.09, 0.41, 0.41, segs=8, mat_idx=2)
+
+    # 4. Wide royal flared wrought-iron fire chalice (Z = 1.09 to 1.38)
+    add_oct_prism(bm, 0, 0, 1.09, 1.36, 0.32, 0.58, segs=8, mat_idx=1)
+    # Gilded royal rim ring & lower chalice filigree band
+    add_oct_prism(bm, 0, 0, 1.34, 1.40, 0.59, 0.61, segs=8, mat_idx=2)
+    add_oct_prism(bm, 0, 0, 1.18, 1.22, 0.44, 0.46, segs=8, mat_idx=2)
+
+    # 5. Eight gilded Gothic crown spires & ornate outer iron ribs around the basin
     for i in range(8):
-        a = (i / 8.0) * math.pi * 2
-        px, py = math.cos(a) * 0.44, math.sin(a) * 0.44
-        add_box(bm, px, py, 1.24, 0.045, 0.045, 0.22, mat_idx=1)
-    # Glowing ember coal bed inside bowl
-    add_oct_prism(bm, 0, 0, 1.16, 1.21, 0.32, 0.30, segs=8, mat_idx=3)
+        a = (i / 8.0) * math.pi * 2.0
+        ca, sa = math.cos(a), math.sin(a)
+        rot_m = Matrix.Rotation(a, 4, 'Z')
+        # Outer curved/angled rib strut
+        mat_rib = Matrix.Translation((ca * 0.46, sa * 0.46, 1.22)) @ rot_m @ Matrix.Rotation(-0.42, 4, 'Y') @ Matrix.Diagonal((0.055, 0.055, 0.32, 1.0))
+        res_r = bmesh.ops.create_cube(bm, size=1.0, matrix=mat_rib)
+        assign_mat_index(bm, 2, list({f for v in res_r['verts'] for f in v.link_faces}))
+        # Crown finial spike on rim
+        mat_sp = Matrix.Translation((ca * 0.57, sa * 0.57, 1.46))
+        res_s = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.055, radius2=0.008, depth=0.18, matrix=mat_sp)
+        assign_mat_index(bm, 2, list({f for v in res_s['verts'] for f in v.link_faces}))
+
+    # 6. Glowing recessed ember coal bed inside basin (Z = 1.32 to 1.37)
+    add_oct_prism(bm, 0, 0, 1.31, 1.365, 0.44, 0.41, segs=8, mat_idx=3)
 
     mesh = bpy.data.meshes.new("GothicBrazier")
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new("GothicBrazier", mesh)
     bpy.context.collection.objects.link(obj)
-    obj.data.materials.append(mats['masonry'])
-    obj.data.materials.append(mats['iron'])
-    obj.data.materials.append(mats['gold'])
-    obj.data.materials.append(mats['rune_gold'])
-    finalize_and_export("gothic_brazier", [obj], uv_scale=0.8, ao_strength=0.5)
+    obj.data.materials.append(mats['masonry'])      # 0
+    obj.data.materials.append(mats['iron'])         # 1
+    obj.data.materials.append(mats['gold'])         # 2
+    obj.data.materials.append(mats['rune_gold'])    # 3
+    obj.data.materials.append(mats['marble_dark'])  # 4
+    finalize_and_export("gothic_brazier", [obj], uv_scale=0.85, ao_strength=0.45)
 
 
 def build_hanging_banner():
