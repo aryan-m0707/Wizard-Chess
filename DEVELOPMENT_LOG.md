@@ -21,6 +21,8 @@
   - Widened zoom range (`minDistance = 3.2`, responsive `maxDistance = 21.0` desktop / `28.5` portrait mobile) and portrait distance scaling (`distScale <= 1.72`, `fovY <= 78`) with collision-safe chamber clamping (`z ∈ [-16.6, 22.8]`).
 - **Verification**:
   - Verified `npm run build` (`tsc && vite build`), 0 console errors, desktop `1440x900` (zoom-in, zoom-out, Preset 2 top-down, `1. e4 d5 2. exd5` capture, Undo, New Match) and mobile `390x844` (full side brazier + clock visibility) with saved screenshots in `docs/screenshots/brazier-clocks-*.png`.
+- **Cinematic Attack Framing Fix (`src/game/WizardChessGame.ts`)**:
+  - Extracted `computeCinematicCapturePose()` used by both `performMove()` and `previewAttack()` to center on the attacker-target midpoint, orient laterally across the attack trajectory, and compute frustum-aware zoom distance (`6.2`–`15.5`) so long-range Queen and Bishop spells fit both attacker and target cleanly in frame (`docs/screenshots/queen-attack-framing.png`, `docs/screenshots/bishop-attack-framing.png`).
 
 ### 2026-12-03 — The Forbidden Cathedral Environment Overhaul
 - **Blender 5.3 Modular Architecture & CC0 Asset Pipeline (`scripts/blender/`)**:
