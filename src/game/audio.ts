@@ -124,6 +124,40 @@ export class WizardAudio {
 
     noiseSrc.connect(ambFilter).connect(this.ambientGain);
     noiseSrc.start();
+
+    // Load & mix verified CC0 environmental cathedral audio loops asynchronously
+    void this.startEnvironmentalBuffers(ctx);
+  }
+
+  private async startEnvironmentalBuffers(ctx: AudioContext): Promise<void> {
+    if (!this.ambientGain || !this.musicGain) return;
+    const tracks: Array<{ url: string; bus: 'ambient' | 'music'; gain: number }> = [
+      { url: '/assets/audio/cathedral_ambience.ogg', bus: 'ambient', gain: 0.44 },
+      { url: '/assets/audio/cathedral_wind.ogg', bus: 'ambient', gain: 0.28 },
+      { url: '/assets/audio/hearth_crackle.ogg', bus: 'ambient', gain: 0.22 },
+      { url: '/assets/audio/arcane_hum.ogg', bus: 'music', gain: 0.36 },
+    ];
+
+    await Promise.all(
+      tracks.map(async ({ url, bus, gain }) => {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) return;
+          const arr = await resp.arrayBuffer();
+          const buf = await ctx.decodeAudioData(arr);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.loop = true;
+          const subGain = ctx.createGain();
+          subGain.gain.value = gain;
+          const targetBus = bus === 'music' ? this.musicGain! : this.ambientGain!;
+          src.connect(subGain).connect(targetBus);
+          src.start();
+        } catch {
+          // Procedural fallback bed remains active if decode fails
+        }
+      })
+    );
   }
 
   private get sfxTarget(): AudioNode {

@@ -2,6 +2,7 @@ import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -11,6 +12,7 @@ import { PieceAnimator } from './animations';
 import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
+import { CathedralQualityTier, ForbiddenCathedral } from './cathedral';
 import { createWizardMaterials, WizardMaterials } from './materials';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
@@ -32,7 +34,7 @@ interface CameraPreset {
   target: THREE.Vector3;
 }
 
-export type GraphicsQuality = 'low' | 'medium' | 'high';
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
 export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
 export type ParticleQuality = 'low' | 'medium' | 'high';
 export type AnimationPace = 'cinematic' | 'fast';
@@ -81,6 +83,7 @@ export class WizardChessGame {
 
   private readonly mats: WizardMaterials;
   private readonly board: WizardBoard;
+  private readonly cathedral: ForbiddenCathedral;
   private readonly vfx: WizardVFX;
   private readonly audio: WizardAudio;
   private readonly animator: PieceAnimator;
@@ -122,6 +125,11 @@ export class WizardChessGame {
   };
 
   private useBloom = true;
+  private effectiveQuality: CathedralQualityTier = 'high';
+  private autoLowFpsStreak = 0;
+  private autoHighFpsStreak = 0;
+  private autoLastSwitchTime = 0;
+  private envTexture: THREE.Texture | null = null;
   private fpsAccum = 0;
   private fpsFrames = 0;
   private currentFps = 60;
@@ -221,8 +229,8 @@ export class WizardChessGame {
     this.renderer.toneMappingExposure = 0.96;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x111017);
-    this.scene.fog = new THREE.FogExp2(0x131118, 0.017);
+    this.scene.background = new THREE.Color(0x070a12);
+    this.scene.fog = new THREE.FogExp2(0x090d17, 0.0155);
 
     this.camera = new THREE.PerspectiveCamera(this.computeResponsiveFov(), window.innerWidth / window.innerHeight, 0.1, 100);
     const initialPreset = this.getCameraPresets()[0];
@@ -234,7 +242,7 @@ export class WizardChessGame {
     this.controls.maxPolarAngle = Math.PI * 0.46;
     this.controls.minPolarAngle = 0.2;
     this.controls.minDistance = 5.5;
-    this.controls.maxDistance = 20;
+    this.controls.maxDistance = 17.2;
     this.controls.target.set(0, 0.4, 0);
     this.controls.addEventListener('start', () => {
       if (this.camTween) {
@@ -261,17 +269,26 @@ export class WizardChessGame {
 
     this.mats = createWizardMaterials();
     this.board = new WizardBoard(this.mats);
+    this.cathedral = new ForbiddenCathedral(this.renderer.capabilities.getMaxAnisotropy(), () => {
+      this.board.setCornerBraziersReplaced(true);
+    });
     this.vfx = new WizardVFX(this.mats);
     this.audio = new WizardAudio();
     this.animator = new PieceAnimator(this.vfx, this.audio);
 
     this.scene.add(this.board.group);
+    this.scene.add(this.cathedral.group);
     this.scene.add(this.piecesGroup);
     this.scene.add(this.pieceInstances.group);
     this.scene.add(this.ghostGroup);
     this.scene.add(this.vfx.group);
 
     this.bindEvents();
+    if (this.prefs.quality === 'auto') {
+      this.effectiveQuality = this.detectHardwareTier();
+    } else {
+      this.effectiveQuality = this.prefs.quality;
+    }
     this.applyAllPreferencesToRuntime();
     this.syncSettingsUIFromState();
     this.updateHUD();
@@ -304,7 +321,8 @@ export class WizardChessGame {
   }
 
   private async initAssetsAndStart(): Promise<void> {
-    await pieceAssets.preloadAll();
+    await Promise.all([pieceAssets.preloadAll(), this.cathedral.loadAll()]);
+    this.board.setCathedralEnvironmentActive(true);
     this.pieceInstances.initFromAssets();
     this.syncBoardFromChess();
     this.refreshHighlights();
@@ -312,46 +330,93 @@ export class WizardChessGame {
 
   private setupLighting(): void {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = envTex;
-    this.scene.environmentIntensity = 0.42;
-    pmrem.dispose();
+    pmrem.compileEquirectangularShader();
+    const fallbackEnv = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.envTexture = fallbackEnv;
+    this.scene.environment = fallbackEnv;
+    this.scene.environmentIntensity = 0.44;
 
-    const hemi = new THREE.HemisphereLight(0x98b0dc, 0x3b2c20, 0.56);
+    // Replace fallback RoomEnvironment with genuine CC0 nocturnal cathedral HDRI reflections
+    new RGBELoader().load(
+      '/assets/textures/environment/rostock_arches_512.hdr',
+      (hdr) => {
+        const envTex = pmrem.fromEquirectangular(hdr).texture;
+        hdr.dispose();
+        pmrem.dispose();
+        if (this.envTexture && this.envTexture !== envTex) {
+          this.envTexture.dispose();
+        }
+        this.envTexture = envTex;
+        this.scene.environment = envTex;
+      },
+      undefined,
+      () => {
+        pmrem.dispose();
+      }
+    );
+
+    const hemi = new THREE.HemisphereLight(0x7ca2dc, 0x261d17, 0.56);
     this.scene.add(hemi);
 
-    const moon = new THREE.DirectionalLight(0xe0ecff, 1.24);
-    moon.position.set(5.5, 13, 6.5);
+    // Cold blue moonlight slanting through Gothic stained-glass lancets
+    const moon = new THREE.DirectionalLight(0xaecbff, 1.46);
+    moon.position.set(-7.5, 16.5, -5.5);
     moon.castShadow = true;
     moon.shadow.mapSize.set(2048, 2048);
     moon.shadow.camera.near = 2;
-    moon.shadow.camera.far = 32;
-    const d = 8.5;
+    moon.shadow.camera.far = 36;
+    const d = 10.2;
     moon.shadow.camera.left = -d;
     moon.shadow.camera.right = d;
     moon.shadow.camera.top = d;
     moon.shadow.camera.bottom = -d;
-    moon.shadow.bias = -0.0008;
+    moon.shadow.bias = -0.0007;
     this.moonLight = moon;
     this.scene.add(moon);
 
-    const warmRim = new THREE.DirectionalLight(0xffbe7a, 0.92);
-    warmRim.position.set(-8, 5.5, -8);
+    // Warm antique candlelight rim catching gold trims and Black obsidian silhouettes
+    const warmRim = new THREE.DirectionalLight(0xffb86c, 0.96);
+    warmRim.position.set(8.5, 5.5, 9.0);
     this.scene.add(warmRim);
 
-    const coolRim = new THREE.DirectionalLight(0x7ca8f0, 0.68);
-    coolRim.position.set(8, 5.0, -7);
+    // Cool moonlight back-rim separating Black's rear ranks from dark sanctuary shadows
+    const coolRim = new THREE.DirectionalLight(0x6d9ef0, 0.72);
+    coolRim.position.set(8.5, 5.0, -8.5);
     this.scene.add(coolRim);
   }
 
-  public setGraphicsQuality(quality: GraphicsQuality): void {
-    this.prefs.quality = quality;
-    if (quality === 'low') {
+  private detectHardwareTier(): CathedralQualityTier {
+    try {
+      const gl = this.renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
+      const lower = rendererStr.toLowerCase();
+      const cores = navigator.hardwareConcurrency || 4;
+      const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory || 4;
+
+      if (/swiftshader|llvmpipe|software|basic render/.test(lower) || cores <= 2 || devMem <= 2) {
+        return 'low';
+      }
+      if (/nvidia|radeon|rx |rtx|gtx|geforce/.test(lower) && cores >= 6) {
+        return 'high';
+      }
+      if (/intel|uhd|iris|mali|adreno/.test(lower)) {
+        return cores >= 8 && devMem >= 8 ? 'medium' : 'low';
+      }
+      return cores >= 6 ? 'medium' : 'low';
+    } catch {
+      return 'medium';
+    }
+  }
+
+  private applyTierPresetDefaults(tier: CathedralQualityTier): void {
+    this.effectiveQuality = tier;
+    if (tier === 'low') {
       this.prefs.shadowQuality = 'off';
       this.prefs.particleQuality = 'low';
       this.prefs.renderScale = 0.85;
       this.prefs.bloomIntensity = 0;
-    } else if (quality === 'medium') {
+    } else if (tier === 'medium') {
       this.prefs.shadowQuality = 'medium';
       this.prefs.particleQuality = 'medium';
       this.prefs.renderScale = 1;
@@ -362,16 +427,43 @@ export class WizardChessGame {
       this.prefs.renderScale = 1;
       this.prefs.bloomIntensity = 0.36;
     }
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.prefs.quality = quality;
+    this.autoLowFpsStreak = 0;
+    this.autoHighFpsStreak = 0;
+    const tier: CathedralQualityTier = quality === 'auto' ? this.detectHardwareTier() : quality;
+    this.applyTierPresetDefaults(tier);
     this.applyGraphicsSettings();
     this.syncSettingsUIFromState();
     this.savePreferences();
   }
 
+  private updateQualityStatusUI(): void {
+    const el = document.getElementById('val-quality-status');
+    if (!el) return;
+    const tierLabel = this.effectiveQuality.charAt(0).toUpperCase() + this.effectiveQuality.slice(1);
+    if (this.prefs.quality === 'auto') {
+      el.textContent = `Auto scaling active: currently running ${tierLabel} tier based on hardware & FPS`;
+    } else if (this.effectiveQuality === 'high') {
+      el.textContent = 'High fidelity: 2048px shadows, volumetric shafts, mist, wisps, and selective bloom';
+    } else if (this.effectiveQuality === 'medium') {
+      el.textContent = 'Balanced detail: 1024px shadows, full cathedral props, and restrained particles';
+    } else {
+      el.textContent = 'Performance mode: baked floor lightmap, simplified cathedral props, shadows & bloom off';
+    }
+  }
+
   private applyGraphicsSettings(): void {
+    const tier: CathedralQualityTier =
+      this.prefs.quality === 'auto' ? this.effectiveQuality : this.prefs.quality;
+    this.effectiveQuality = tier;
+
     const baseDpr =
-      this.prefs.quality === 'low'
+      tier === 'low'
         ? 1
-        : this.prefs.quality === 'medium'
+        : tier === 'medium'
           ? Math.min(window.devicePixelRatio, 1.5)
           : Math.min(window.devicePixelRatio, 2);
     const effectiveDpr = Math.max(0.6, baseDpr * this.prefs.renderScale);
@@ -391,17 +483,18 @@ export class WizardChessGame {
       }
     }
 
-    // Particle scale & board reflections
+    // Particle scale, board reflections & cathedral detail tier
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
     this.vfx.setParticleScale(pScale);
-    this.board.setReflectionsQuality(this.prefs.quality !== 'low');
+    this.board.setReflectionsQuality(tier !== 'low');
+    this.cathedral.applyQualityTier(tier);
 
     // Bloom (bypass EffectComposer entirely when bloom <= 0.01)
     this.bloomPass.strength = this.prefs.bloomIntensity;
     this.useBloom = this.prefs.bloomIntensity > 0.01;
 
-    this.scene.environmentIntensity = this.prefs.quality === 'low' ? 0.34 : this.prefs.quality === 'medium' ? 0.4 : 0.44;
+    this.scene.environmentIntensity = tier === 'low' ? 0.38 : tier === 'medium' ? 0.44 : 0.48;
     this.board.setTorchShadowsEnabled(false);
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -409,6 +502,43 @@ export class WizardChessGame {
     this.bloomPass.setSize(window.innerWidth, window.innerHeight);
 
     this.perfOverlayEl.classList.toggle('hidden', !this.prefs.showPerfOverlay);
+    this.updateQualityStatusUI();
+  }
+
+  private updateAutoQuality(fps: number, elapsed: number): void {
+    if (this.prefs.quality !== 'auto' || document.hidden || elapsed < 3.0) return;
+    if (fps < 28) {
+      this.autoLowFpsStreak++;
+      this.autoHighFpsStreak = 0;
+      if (this.autoLowFpsStreak >= 4) {
+        this.autoLowFpsStreak = 0;
+        const next: CathedralQualityTier | null =
+          this.effectiveQuality === 'high' ? 'medium' : this.effectiveQuality === 'medium' ? 'low' : null;
+        if (next) {
+          this.autoLastSwitchTime = elapsed;
+          this.applyTierPresetDefaults(next);
+          this.applyGraphicsSettings();
+          this.syncSettingsUIFromState();
+        }
+      }
+    } else if (fps >= 54) {
+      this.autoHighFpsStreak++;
+      this.autoLowFpsStreak = 0;
+      if (this.autoHighFpsStreak >= 10 && elapsed - this.autoLastSwitchTime > 15.0) {
+        this.autoHighFpsStreak = 0;
+        const next: CathedralQualityTier | null =
+          this.effectiveQuality === 'low' ? 'medium' : this.effectiveQuality === 'medium' ? 'high' : null;
+        if (next) {
+          this.autoLastSwitchTime = elapsed;
+          this.applyTierPresetDefaults(next);
+          this.applyGraphicsSettings();
+          this.syncSettingsUIFromState();
+        }
+      }
+    } else {
+      this.autoLowFpsStreak = 0;
+      this.autoHighFpsStreak = 0;
+    }
   }
 
   private applyAllPreferencesToRuntime(): void {
@@ -1464,6 +1594,7 @@ export class WizardChessGame {
     const elapsed = this.clock.elapsedTime;
 
     this.board.update(elapsed);
+    this.cathedral.update(elapsed, dt, this.camera.position);
     this.vfx.update(dt);
     this.updateIdleAnimations(elapsed);
 
@@ -1486,6 +1617,11 @@ export class WizardChessGame {
     }
 
     this.controls.update();
+
+    // Prevent camera from clipping through nave piers, sanctuary stairs, or vaulted ceiling
+    this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -15.0, 15.0);
+    this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -16.8, 16.8);
+    this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.35, 22.0);
 
     const renderFrame = () => {
       this.renderer.info.reset();
@@ -1521,6 +1657,7 @@ export class WizardChessGame {
         fps: this.currentFps,
         frameMs: Number(avgMs),
         quality: this.prefs.quality,
+        effectiveQuality: this.effectiveQuality,
         pieceCount: this.pieceRigs.size,
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
@@ -1528,6 +1665,7 @@ export class WizardChessGame {
         textures: this.renderer.info.memory.textures,
       };
       (window as unknown as { __WIZARD_CHESS_DEBUG__?: unknown }).__WIZARD_CHESS_DEBUG__ = stats;
+      this.updateAutoQuality(this.currentFps, elapsed);
 
       // Only touch DOM if the optional Developer Performance Overlay is enabled
       if (this.prefs.showPerfOverlay) {

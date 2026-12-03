@@ -21,6 +21,8 @@ export class WizardBoard {
   private readonly activeHighlights: THREE.Mesh[] = [];
   private readonly highlightMaterials: Record<HighlightKind, THREE.MeshBasicMaterial>;
   private readonly torches: TorchItem[] = [];
+  private readonly fallbackEnvGroup = new THREE.Group();
+  private fallbackBrazierMeshes: THREE.InstancedMesh[] = [];
   private boardHintsVisible = true;
 
   constructor(private readonly mats: WizardMaterials) {
@@ -39,71 +41,37 @@ export class WizardBoard {
   }
 
   private buildCathedralHall(): void {
-    // Flagstone cathedral chamber floor
-    const floorGeo = new THREE.CylinderGeometry(28, 28, 0.5, 48);
+    // Lightweight fallback floor & dais shown only during initial async GLB load,
+    // then hidden as soon as the full Forbidden Cathedral architecture mounts.
+    const floorGeo = new THREE.CylinderGeometry(28, 28, 0.5, 32);
     const floor = new THREE.Mesh(floorGeo, this.mats.floorStone);
-    floor.position.y = -0.82;
+    floor.position.y = -1.14;
     floor.receiveShadow = true;
     floor.raycast = NOOP_RAYCAST;
-    this.group.add(floor);
+    this.fallbackEnvGroup.add(floor);
 
-    // Stone dais under the chessboard
-    const daisGeo = new THREE.BoxGeometry(BOARD_SIZE + 3.4, 0.34, BOARD_SIZE + 3.4);
+    const daisGeo = new THREE.BoxGeometry(BOARD_SIZE + 3.0, 0.34, BOARD_SIZE + 3.0);
     const dais = new THREE.Mesh(daisGeo, this.mats.boardFrame);
-    dais.position.y = -0.4;
+    dais.position.y = -0.42;
     dais.receiveShadow = true;
-    dais.castShadow = true;
     dais.raycast = NOOP_RAYCAST;
-    this.group.add(dais);
+    this.fallbackEnvGroup.add(dais);
 
-    // Gothic perimeter colonnade pillars batched into 3 InstancedMeshes (3 draw calls instead of 30)
-    const pillarR = 13.5;
-    const pillarCount = 10;
-    const baseGeo = new THREE.CylinderGeometry(0.95, 1.15, 0.9, 8);
-    const shaftGeo = new THREE.CylinderGeometry(0.68, 0.78, 9.5, 12);
-    const capGeo = new THREE.CylinderGeometry(1.08, 0.74, 0.75, 8);
+    this.group.add(this.fallbackEnvGroup);
+  }
 
-    const bases = new THREE.InstancedMesh(baseGeo, this.mats.cathedralStone, pillarCount);
-    const shafts = new THREE.InstancedMesh(shaftGeo, this.mats.cathedralStone, pillarCount);
-    const caps = new THREE.InstancedMesh(capGeo, this.mats.cathedralStone, pillarCount);
-    bases.receiveShadow = true;
-    shafts.receiveShadow = true;
-    bases.raycast = NOOP_RAYCAST;
-    shafts.raycast = NOOP_RAYCAST;
-    caps.raycast = NOOP_RAYCAST;
+  public setCathedralEnvironmentActive(active: boolean): void {
+    this.fallbackEnvGroup.visible = !active;
+  }
 
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < pillarCount; i++) {
-      const a = (i / pillarCount) * Math.PI * 2 + 0.31;
-      const px = Math.cos(a) * pillarR;
-      const pz = Math.sin(a) * pillarR;
-
-      dummy.position.set(px, -0.15, pz);
-      dummy.updateMatrix();
-      bases.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(px, 4.9, pz);
-      dummy.updateMatrix();
-      shafts.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(px, 9.8, pz);
-      dummy.updateMatrix();
-      caps.setMatrixAt(i, dummy.matrix);
+  public setCornerBraziersReplaced(replaced: boolean): void {
+    for (const m of this.fallbackBrazierMeshes) {
+      m.visible = !replaced;
     }
-    bases.instanceMatrix.needsUpdate = true;
-    shafts.instanceMatrix.needsUpdate = true;
-    caps.instanceMatrix.needsUpdate = true;
-    this.group.add(bases, shafts, caps);
-
-    // Subtle gothic outer chamber wall ring (for warm ambient depth without pitch-black void)
-    const wallGeo = new THREE.CylinderGeometry(21, 21, 13, 24, 1, true);
-    const wallMat = this.mats.cathedralStone.clone();
-    wallMat.side = THREE.BackSide;
-    wallMat.color.setHex(0x887968);
-    const wall = new THREE.Mesh(wallGeo, wallMat);
-    wall.position.y = 5.4;
-    wall.raycast = NOOP_RAYCAST;
-    this.group.add(wall);
+    for (const t of this.torches) {
+      t.flame.position.y = replaced ? 1.18 : 1.44;
+      t.light.position.y = replaced ? 1.72 : 2.02;
+    }
   }
 
   private buildBoardBase(): void {
@@ -261,6 +229,7 @@ export class WizardBoard {
     pillars.instanceMatrix.needsUpdate = true;
     bowls.instanceMatrix.needsUpdate = true;
     this.group.add(pillars, bowls);
+    this.fallbackBrazierMeshes.push(pillars, bowls);
   }
 
   public setTorchShadowsEnabled(_enabled: boolean): void {
