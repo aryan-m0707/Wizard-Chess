@@ -212,7 +212,6 @@ export class WizardChessGame {
   private capturedBlackEl = document.getElementById('captured-black')!;
   private advWhiteEl = document.getElementById('adv-white')!;
   private advBlackEl = document.getElementById('adv-black')!;
-  private combatFeedEl = document.getElementById('combat-feed')!;
   private movesListEl = document.getElementById('moves-list')!;
   private moveTotalEl = document.getElementById('move-total')!;
   private promoModalEl = document.getElementById('promotion-modal')!;
@@ -304,6 +303,7 @@ export class WizardChessGame {
     this.resetClocks();
     this.syncSettingsUIFromState();
     this.updateHUD();
+    this.openNewMatchModal();
     void this.initAssetsAndStart();
     this.animateLoop();
   }
@@ -810,11 +810,6 @@ export class WizardChessGame {
     document.getElementById('btn-toggle-history')!.addEventListener('click', (e) => {
       const panel = document.getElementById('panel-history')!;
       const collapsed = panel.classList.toggle('is-collapsed');
-      (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
-    });
-    document.getElementById('btn-toggle-combat')!.addEventListener('click', (e) => {
-      const section = document.getElementById('combat-section')!;
-      const collapsed = section.classList.toggle('is-collapsed');
       (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
     });
 
@@ -1553,7 +1548,6 @@ export class WizardChessGame {
     this.lastMoveSquares = null;
     this.capturedWhite = [];
     this.capturedBlack = [];
-    this.combatFeedEl.innerHTML = '';
     this.syncBoardFromChess();
     this.clearSelection();
     this.updateHUD();
@@ -1714,14 +1708,8 @@ export class WizardChessGame {
     this.gameOverModalEl.classList.remove('hidden');
   }
 
-  private logCombat(msg: string, isCapture: boolean): void {
-    const div = document.createElement('div');
-    div.className = `feed-item${isCapture ? ' capture' : ''}`;
-    div.textContent = msg;
-    this.combatFeedEl.prepend(div);
-    while (this.combatFeedEl.children.length > 14) {
-      this.combatFeedEl.lastChild?.remove();
-    }
+  private logCombat(_msg: string, _isCapture: boolean): void {
+    // Combat log UI removed
   }
 
   private renderCapturedTokens(pieces: PieceType[], colorClass: 'white-piece' | 'black-piece'): string {
