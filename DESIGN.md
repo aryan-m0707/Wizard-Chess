@@ -45,3 +45,13 @@
 - Press feedback: `transform: scale(0.97)` (`110ms` `--ease-out`).
 - Modal/Drawer entrance: `opacity: 0; transform: scale(0.97) translateY(4px)` -> settled in `200ms` `--ease-out` (exit `150ms`).
 - **Cinematic Auto-Minimize**: During captures, spell casting, and Attack Showcase previews, `#app[data-cinematic-hud="true"]` smoothly fades out side wings, top actions, and footer hint (`opacity: 0`), leaving only a minimal unobtrusive battle caption at top-center, then restores cleanly when the animation finishes.
+
+## 6. The Forbidden Cathedral Environment & Scalability
+- **Architectural Framing**: The enchanted chessboard rests atop a stepped octagonal slate-and-charcoal-marble Sanctuary Dais bordered by an inlaid antique bronze compass ring, inside a 3D Gothic nave (`cathedral_floor`, 14 clustered `pier_compound` bays, 10 recessed side-aisle `cathedral_bay` arcades with diamond-leaded stained-glass lancets, 5 quadripartite `vault_bay` ceilings, North `forbidden_apse` with altar and `forbidden_gate`, and South `south_choir` closure).
+- **Lighting & Atmosphere**: Cold blue moonlight directional key (`#aecbff`) + Poly Haven `rostock_arches_512.hdr` PMREM reflections balanced against warm antique brazier/candelabra amber point fills (`#ff9244`), subtle volumetric moonlight shafts, drifting ground mist outside board bounds, floating dust motes, ember sparks, and restrained cyan/amber rune energy pulses.
+- **Graphics Scalability (`Auto` | `Low` | `Medium` | `High`)**:
+  - **Auto**: Probes WebGL renderer string, hardware concurrency, and memory on activation, then adapts effective tier (`high` / `medium` / `low`) via hysteresis (`< 28 FPS` for 2s steps down; `>= 54 FPS` for 5s steps up).
+  - **High**: Full architecture + props, `2048x2048` moonlight shadows, volumetric shafts, mist, 130 dust motes, 48 embers, wisps, and selective bloom.
+  - **Medium**: Full props, `1024x1024` shadows, reduced particles (60 dust / 24 embers), bloom bypassed.
+  - **Low**: Core cathedral shell + baked `cathedral_floor_lightmap.jpg` + Blender vertex AO, shadows off, particles/shafts/banners/chandeliers hidden, `0.85x` resolution scale.
+- **Environmental Audio**: Four seamless CC0 OGG loops (`cathedral_ambience.ogg`, `cathedral_wind.ogg`, `hearth_crackle.ogg`, `arcane_hum.ogg`) decoded on first user interaction and mixed through `WizardAudio`'s `ambientGain` and `musicGain` buses.

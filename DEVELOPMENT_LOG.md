@@ -9,6 +9,17 @@
 
 ## Milestone History
 
+### 2026-12-03 — The Forbidden Cathedral Environment Overhaul
+- **Blender 5.3 Modular Architecture & CC0 Asset Pipeline (`scripts/blender/`)**:
+  - Added `prepare_environment_media.py` to pack 512×512 CC0 PBR textures (`R=AO, G=Roughness, B=Metalness`), supersampled diamond-leaded stained-glass textures, Elder-Futhark rune inscription maps, a baked cathedral floor lightmap (`uv1`), and 4 seamless crossfaded OpenGameArt CC0 OGG ambient loops.
+  - Added `process_external_assets.py` to decimate, ground, clean, and export 7 CC0 Poly Haven props (`guardian_statue.glb`, `forbidden_gate.glb`, `chandelier_ornate.glb`, `chandelier_lantern.glb`, `altar_candelabra.glb`, `altar_chalice.glb`, `lion_medallion.glb`) plus `rostock_arches_512.hdr` IBL.
+  - Added `build_cathedral_architecture.py` to generate 10 vertex-AO-shaded Gothic modular GLBs (`cathedral_floor`, `sanctuary_dais`, `pier_compound`, `cathedral_bay`, `vault_bay`, `forbidden_apse`, `south_choir`, `gothic_brazier`, `hanging_banner`, `rune_stele`) with pointed arches, clustered piers, ribbed vaults, sanctuary stairs, altar, and sealed portal.
+- **Three.js Environment, Lighting, Audio & Scalability (`src/game/cathedral.ts`, `board.ts`, `audio.ts`, `WizardChessGame.ts`, `index.html`)**:
+  - Built `ForbiddenCathedral` using `InstancedMesh` batching (adding only ~50 draw calls on High: `326 -> 376`), volumetric Fresnel moonlight shafts, drifting ground mist, dust motes, brazier embers, swaying banners, arcane wisps, and `NOOP_RAYCAST` isolation.
+  - Upgraded nighttime lighting with Poly Haven `rostock_arches_512.hdr` PMREM IBL, cold blue moonlight key (`2048px` shadows), and warm amber candelabra/brazier contrast while preserving all 32 chess pieces' silhouettes and legibility.
+  - Added `Auto` adaptive graphics tier (`detectHardwareTier()` + FPS hysteresis) alongside `Low` / `Medium` / `High` scalability tiers, camera chamber bounds clamping, and 4 CC0 environmental audio layers in `WizardAudio`.
+  - Verified `npm run build`, 0 console/network errors, Front/Diagonal/Overhead/Reverse/Low-Angle/Mobile `390x844` views, Queen Attack Showcase, and live `1. e4 d5 2. exd5` drag-and-drop capture + Undo gameplay.
+
 ### 2026-12-03 — Deep Three.js Performance Optimization & Git Integration
 - **Rendering & Draw-Call Optimization**:
   - Added global material deduplication by canonical name in `src/game/assetLoader.ts` (reducing GPU textures from `46` to `28`).

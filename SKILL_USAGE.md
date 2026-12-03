@@ -36,3 +36,20 @@
 | **Low Preset (Idle)** | — | 29 FPS (34.3 ms) · 537 calls · 295.1k tris · `172g / 46t` | **195 calls · 295.1k tris · `162g / 28t`** | **-63.7% calls** vs. checkpoint |
 | **Queen Showcase (Mid-Combat)** | — | 27 FPS · 233 calls · 51.2k tris · `257g / 46t` (+85g spike) | **101 calls · 41.5k tris · `165g / 28t`** (+3g only) | **-56.7% calls** · **-96.5% mid-combat geometry spike** |
 | **Pawn Capture (`1. e4 d5 2. exd5`)** | — | — | **358 calls mid-explosion → 329 calls settled** (`44 FPS`, `22.5 ms`) | Zero lingering draw-call inflation or shader hitches |
+
+## Forbidden Cathedral Phase — Additional Domain Skills & Telemetry
+- **`game-art-direction`**: Calibrated dark-fantasy Gothic palette (`#070a12` nocturnal backdrop, `#aecbff` cold moonlight vs. `#b98d3c` antique gold & `#ff9244` torchlight), keeping all 32 chess pieces visually dominant.
+- **`3d-environment-design` & `game-level-design`**: Built true 3D Gothic nave, side aisles, North Sanctum Apse (`forbidden_apse.glb` + `forbidden_gate.glb`), and South Choir closure (`south_choir.glb`) with `OrbitControls` chamber bounds clamping (`maxDistance = 17.2`) and verified clear sightlines across Front, Diagonal, Overhead, Reverse, and `390x844` Mobile views.
+- **`blender-asset-pipeline`**: Created `scripts/blender/prepare_environment_media.py`, `scripts/blender/process_external_assets.py`, and `scripts/blender/build_cathedral_architecture.py` in Blender 5.3 (`bpy`) to decimate CC0 Poly Haven props (`700–3,710` tris), bake vertex AO (`COLOR_0`), and export 17 modular GLBs to `public/assets/models/environment/`.
+- **`pbr-materials-lighting` & `threejs-game-graphics`**: Packed CC0 Poly Haven & ambientCG maps into shared 512×512 ORM textures (`R=AO, G=Roughness, B=Metalness`), generated a baked floor lightmap (`uv1`), loaded Poly Haven `rostock_arches_512.hdr` PMREM IBL, and added Fresnel additive volumetric moonlight shafts, ground mist, wisps, dust motes, and embers.
+- **`webgl-performance`**: Batched repeated architectural modules via `InstancedMesh` (`326 → 376` draw calls on High, `352` on Medium, `214` on Low) and added `Auto` adaptive hardware/FPS scaling.
+- **`game-audio-design`**: Integrated 4 seamless CC0 OpenGameArt OGG loops (`cathedral_ambience.ogg`, `cathedral_wind.ogg`, `hearth_crackle.ogg`, `arcane_hum.ogg`) into `WizardAudio`'s `ambientGain` and `musicGain` buses.
+- **`visual-quality-audit` & `chess-game-testing`**: Verified `npm run build`, 0 console/network errors across 50 requests, Front/Diagonal/Overhead/Reverse/Low-Angle/Mobile `390x844` views, Queen Attack Showcase, and `1. e4 d5 2. exd5` drag-and-drop capture + Undo gameplay.
+
+| Scenario | Pre-Cathedral (`f10c7ef`) | Forbidden Cathedral (After) | Notes |
+|---|---|---|---|
+| **High Preset (Idle)** | `43–59 FPS` · `326–328 calls` · `581.2k tris` · `162g / 28t` | **`30–48 FPS` (`20.8–33.3 ms`) · `376 calls` · `665.9k tris` · `197g / 64t`** | Full 3D cathedral, 2048px shadows, shafts, mist, wisps, bloom |
+| **Medium Preset (Idle)** | `52–54 FPS` · `312 calls` · `581.1k tris` | **`29–30 FPS` (`34.4 ms`) · `352 calls` · `665.0k tris` · `197g / 64t`** | 1024px shadows, full props, reduced particles, bloom bypassed |
+| **Low Preset (Idle)** | `51–60 FPS` · `195 calls` · `295.1k tris` | **`30 FPS` (`33.4 ms`) · `214 calls` · `337.8k tris` · `197g / 64t`** | Baked floor lightmap + vertex AO, shadows/bloom/extra props off |
+| **Auto Preset (Idle)** | — | **`30 FPS` (`33.3 ms`) · `352 calls` · `665.0k tris`** | Adaptive hardware + FPS hysteresis (`Medium` selected on host) |
+| **Low-Angle Panorama (High)** | — | **`30–54 FPS` (`18.5–33.3 ms`) · `397 calls` · `675.2k tris` · `211g / 76t`** | Full North Sanctum, Guardians, Altar, Gate, Lancets, and Steles |
