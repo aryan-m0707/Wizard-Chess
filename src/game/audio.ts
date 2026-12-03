@@ -24,10 +24,10 @@ const COMBAT_CUE_URLS: Record<CombatCueKey, string> = {
   pawn_slash: '/assets/audio/pawn_slash.ogg',
   knight_leap: '/assets/audio/knight_leap.ogg',
   rook_slam: '/assets/audio/rook_slam.ogg',
-  bishop_charge: '/assets/audio/bishop_charge.ogg',
-  bishop_strike: '/assets/audio/bishop_strike.ogg',
-  queen_cast: '/assets/audio/queen_cast.ogg',
-  queen_beam: '/assets/audio/queen_beam.ogg',
+  bishop_charge: '/assets/audio/queen_cast.ogg',
+  bishop_strike: '/assets/audio/queen_beam.ogg',
+  queen_cast: '/assets/audio/bishop_charge.ogg',
+  queen_beam: '/assets/audio/bishop_strike.ogg',
   king_cleave: '/assets/audio/king_cleave.ogg',
 };
 
