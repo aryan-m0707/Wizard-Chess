@@ -17,6 +17,7 @@ export type CombatCueKey =
   | 'bishop_strike'
   | 'queen_cast'
   | 'queen_beam'
+  | 'queen_full'
   | 'king_cleave';
 
 const COMBAT_CUE_URLS: Record<CombatCueKey, string> = {
@@ -28,6 +29,7 @@ const COMBAT_CUE_URLS: Record<CombatCueKey, string> = {
   bishop_strike: '/assets/audio/queen_beam.ogg',
   queen_cast: '/assets/audio/bishop_charge.ogg',
   queen_beam: '/assets/audio/bishop_strike.ogg',
+  queen_full: '/assets/audio/queen_full.ogg',
   king_cleave: '/assets/audio/king_cleave.ogg',
 };
 

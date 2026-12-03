@@ -687,7 +687,8 @@ export class PieceAnimator {
     _yaw: number,
     onShatter: () => void
   ): Promise<void> {
-    if (!this.audio.playCombatCue('queen_cast', { rate: this.cueRate(), channel: 'combat_charge' })) {
+    const usedSampledQueen = this.audio.playCombatCue('queen_full', { rate: this.cueRate(), channel: 'combat_strike' });
+    if (!usedSampledQueen) {
       this.audio.playCelestialCast();
     }
     const isWhite = attacker.color === 'w';
@@ -752,8 +753,7 @@ export class PieceAnimator {
     });
 
     // 3. Powerful column of celestial energy descends from the overhead vortex
-    const usedSampledBeam = this.audio.playCombatCue('queen_beam', { rate: this.cueRate(), channel: 'combat_strike' });
-    if (!usedSampledBeam) {
+    if (!usedSampledQueen) {
       this.audio.playCelestialBeam();
     }
     this.vfx.spawnCelestialColumn(targetPos, celestialHex, 4.5, 0.58, 0.74, celestialCore);
@@ -804,7 +804,7 @@ export class PieceAnimator {
     });
 
     // 4. Celestial disintegration into stone fragments & lingering magical dust
-    if (usedSampledBeam) {
+    if (usedSampledQueen) {
       this.audio.playShatter();
     } else {
       this.audio.playAttackImpact('q');
