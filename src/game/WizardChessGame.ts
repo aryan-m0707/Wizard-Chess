@@ -59,6 +59,7 @@ interface PersistedPreferences {
   boardHints: boolean;
   reducedMotion: boolean;
   timeControlSec: number;
+  timeIncrementSec: number;
 }
 
 const PREFS_STORAGE_KEY = 'wizards_chess_prefs_v2';
@@ -124,6 +125,7 @@ export class WizardChessGame {
     boardHints: true,
     reducedMotion: false,
     timeControlSec: 300,
+    timeIncrementSec: 0,
   };
 
   private whiteTimeMs = 300_000;
@@ -215,6 +217,7 @@ export class WizardChessGame {
   private moveTotalEl = document.getElementById('move-total')!;
   private promoModalEl = document.getElementById('promotion-modal')!;
   private settingsModalEl = document.getElementById('settings-modal')!;
+  private newMatchModalEl = document.getElementById('new-match-modal')!;
   private gameOverModalEl = document.getElementById('gameover-modal')!;
   private cinematicCaptionEl = document.getElementById('cinematic-caption')!;
   private hudHintEl = document.getElementById('hud-hint')!;
@@ -593,6 +596,16 @@ export class WizardChessGame {
     });
   }
 
+  private setTimeSegmentedActive(groupId: string, timeSec: number, incSec: number): void {
+    const group = document.getElementById(groupId);
+    if (!group) return;
+    group.querySelectorAll('.seg-btn').forEach((btn) => {
+      const t = Number(btn.getAttribute('data-time') ?? 300);
+      const inc = Number(btn.getAttribute('data-inc') ?? 0);
+      btn.classList.toggle('active', t === timeSec && inc === incSec);
+    });
+  }
+
   private setSwitchState(btnId: string, active: boolean): void {
     const btn = document.getElementById(btnId);
     if (!btn) return;
@@ -604,7 +617,7 @@ export class WizardChessGame {
     this.setSegmentedActive('mode-select', 'data-mode', this.gameMode);
     this.setSegmentedActive('difficulty-select', 'data-diff', String(this.aiDifficulty));
     this.setSegmentedActive('side-select', 'data-side', this.humanColor);
-    this.setSegmentedActive('time-select', 'data-time', String(this.prefs.timeControlSec));
+    this.setTimeSegmentedActive('time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
     document.getElementById('ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
     document.getElementById('side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
 
@@ -754,13 +767,25 @@ export class WizardChessGame {
     });
 
     // Top HUD buttons
-    document.getElementById('btn-new-game')!.addEventListener('click', () => this.resetMatch());
+    document.getElementById('btn-new-game')!.addEventListener('click', () => this.openNewMatchModal());
     document.getElementById('btn-play-again')!.addEventListener('click', () => {
       this.gameOverModalEl.classList.add('hidden');
-      this.resetMatch();
+      this.openNewMatchModal();
     });
     document.getElementById('btn-inspect-board')!.addEventListener('click', () => {
       this.gameOverModalEl.classList.add('hidden');
+    });
+
+    document.getElementById('btn-close-new-match')!.addEventListener('click', () => {
+      this.newMatchModalEl.classList.add('hidden');
+    });
+    document.getElementById('btn-cancel-new-match')!.addEventListener('click', () => {
+      this.newMatchModalEl.classList.add('hidden');
+    });
+    this.newMatchModalEl.addEventListener('click', (e) => {
+      if (e.target === this.newMatchModalEl) {
+        this.newMatchModalEl.classList.add('hidden');
+      }
     });
 
     document.getElementById('btn-undo')!.addEventListener('click', () => this.undoMove());
@@ -871,13 +896,43 @@ export class WizardChessGame {
       const mode = (document.querySelector('#mode-select .seg-btn.active')?.getAttribute('data-mode') || 'ai') as GameMode;
       const diff = Number(document.querySelector('#difficulty-select .seg-btn.active')?.getAttribute('data-diff') || 2) as 1 | 2 | 3;
       const side = (document.querySelector('#side-select .seg-btn.active')?.getAttribute('data-side') || 'w') as PieceColor;
-      const timeRaw = Number(document.querySelector('#time-select .seg-btn.active')?.getAttribute('data-time') ?? 300);
+      const activeTimeBtn = document.querySelector('#time-select .seg-btn.active');
+      const timeRaw = Number(activeTimeBtn?.getAttribute('data-time') ?? 300);
+      const incRaw = Number(activeTimeBtn?.getAttribute('data-inc') ?? 0);
       this.gameMode = mode;
       this.aiDifficulty = diff;
       this.humanColor = side;
       this.prefs.timeControlSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
+      this.prefs.timeIncrementSec = this.prefs.timeControlSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
       this.savePreferences();
       this.settingsModalEl.classList.add('hidden');
+      this.resetMatch();
+    });
+
+    // New Match Setup Modal controls
+    bindSegmented('nm-mode-select', (btn) => {
+      const mode = btn.dataset.mode;
+      document.getElementById('nm-ai-options')!.classList.toggle('hidden', mode !== 'ai');
+      document.getElementById('nm-side-options')!.classList.toggle('hidden', mode !== 'ai');
+    });
+    bindSegmented('nm-difficulty-select', () => {});
+    bindSegmented('nm-side-select', () => {});
+    bindSegmented('nm-time-select', () => {});
+
+    document.getElementById('btn-confirm-new-match')!.addEventListener('click', () => {
+      const mode = (document.querySelector('#nm-mode-select .seg-btn.active')?.getAttribute('data-mode') || 'ai') as GameMode;
+      const diff = Number(document.querySelector('#nm-difficulty-select .seg-btn.active')?.getAttribute('data-diff') || 2) as 1 | 2 | 3;
+      const side = (document.querySelector('#nm-side-select .seg-btn.active')?.getAttribute('data-side') || 'w') as PieceColor;
+      const activeTimeBtn = document.querySelector('#nm-time-select .seg-btn.active');
+      const timeRaw = Number(activeTimeBtn?.getAttribute('data-time') ?? 300);
+      const incRaw = Number(activeTimeBtn?.getAttribute('data-inc') ?? 0);
+      this.gameMode = mode;
+      this.aiDifficulty = diff;
+      this.humanColor = side;
+      this.prefs.timeControlSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
+      this.prefs.timeIncrementSec = this.prefs.timeControlSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
+      this.savePreferences();
+      this.newMatchModalEl.classList.add('hidden');
       this.resetMatch();
     });
 
@@ -986,14 +1041,16 @@ export class WizardChessGame {
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
-        if (!this.settingsModalEl.classList.contains('hidden')) {
+        if (!this.newMatchModalEl.classList.contains('hidden')) {
+          this.newMatchModalEl.classList.add('hidden');
+        } else if (!this.settingsModalEl.classList.contains('hidden')) {
           this.settingsModalEl.classList.add('hidden');
         } else if (!this.gameOverModalEl.classList.contains('hidden')) {
           this.gameOverModalEl.classList.add('hidden');
         }
         return;
       }
-      if (!this.settingsModalEl.classList.contains('hidden')) return;
+      if (!this.settingsModalEl.classList.contains('hidden') || !this.newMatchModalEl.classList.contains('hidden')) return;
       const k = e.key.toLowerCase();
       if (k === 'u') this.undoMove();
       else if (k === 'v') this.cycleCameraView();
@@ -1301,6 +1358,11 @@ export class WizardChessGame {
       return;
     }
     this.clockSnapshots.push(prevClocks);
+    if (this.prefs.timeControlSec > 0 && this.prefs.timeIncrementSec > 0) {
+      const incMs = this.prefs.timeIncrementSec * 1000;
+      if (move.color === 'w') this.whiteTimeMs += incMs;
+      else this.blackTimeMs += incMs;
+    }
     this.syncClockVisuals();
 
     const attacker = this.pieceRigs.get(fromSq);
@@ -1504,6 +1566,16 @@ export class WizardChessGame {
     }
   }
 
+  private openNewMatchModal(): void {
+    this.setSegmentedActive('nm-mode-select', 'data-mode', this.gameMode);
+    this.setSegmentedActive('nm-difficulty-select', 'data-diff', String(this.aiDifficulty));
+    this.setSegmentedActive('nm-side-select', 'data-side', this.humanColor);
+    this.setTimeSegmentedActive('nm-time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
+    document.getElementById('nm-ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
+    document.getElementById('nm-side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
+    this.newMatchModalEl.classList.remove('hidden');
+  }
+
   private resetClocks(): void {
     const initialMs = Math.max(0, this.prefs.timeControlSec) * 1000;
     this.whiteTimeMs = initialMs;
@@ -1519,6 +1591,7 @@ export class WizardChessGame {
     if (this.clockExpired || this.chess.isGameOver()) return false;
     if (this.isAnimating || document.hidden) return false;
     if (!this.settingsModalEl.classList.contains('hidden')) return false;
+    if (!this.newMatchModalEl.classList.contains('hidden')) return false;
     if (!this.promoModalEl.classList.contains('hidden')) return false;
     if (!this.gameOverModalEl.classList.contains('hidden')) return false;
     return true;

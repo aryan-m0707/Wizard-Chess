@@ -323,11 +323,15 @@
 
               <div class="setting-row" id="time-options">
                 <span class="setting-label">Time Control</span>
-                <div class="seg-group" id="time-select">
-                  <button class="seg-btn" data-time="180">3 min</button>
-                  <button class="seg-btn active" data-time="300">5 min</button>
-                  <button class="seg-btn" data-time="600">10 min</button>
-                  <button class="seg-btn" data-time="0">Unlimited</button>
+                <div class="seg-group seg-grid-4" id="time-select">
+                  <button class="seg-btn" data-time="180" data-inc="0">3+0</button>
+                  <button class="seg-btn" data-time="180" data-inc="2">3+2</button>
+                  <button class="seg-btn active" data-time="300" data-inc="0">5+0</button>
+                  <button class="seg-btn" data-time="300" data-inc="5">5+5</button>
+                  <button class="seg-btn" data-time="600" data-inc="0">10+0</button>
+                  <button class="seg-btn" data-time="600" data-inc="5">10+5</button>
+                  <button class="seg-btn" data-time="900" data-inc="10">15+10</button>
+                  <button class="seg-btn" data-time="0" data-inc="0">Unlimited</button>
                 </div>
               </div>
 
@@ -540,6 +544,71 @@
                     <small>Dual-Blade Cleave</small>
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- New Match Setup Modal -->
+      <div class="modal-backdrop hidden" id="new-match-modal" role="dialog" aria-modal="true" aria-labelledby="new-match-title">
+        <div class="modal-card modal-new-match">
+          <div class="modal-head-row">
+            <div>
+              <h2 id="new-match-title">Prepare New Match</h2>
+              <p class="modal-sub">Choose your time control, opponent, and faction before entering the board.</p>
+            </div>
+            <button class="icon-close-btn" id="btn-close-new-match" aria-label="Close Match Setup">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="settings-body">
+            <div class="tab-panel active">
+              <div class="setting-row">
+                <span class="setting-label">Opponent</span>
+                <div class="seg-group" id="nm-mode-select">
+                  <button class="seg-btn active" data-mode="ai">Vs. Wizard AI</button>
+                  <button class="seg-btn" data-mode="local">2 Players (Local)</button>
+                </div>
+              </div>
+
+              <div class="setting-row" id="nm-ai-options">
+                <span class="setting-label">AI Strength</span>
+                <div class="seg-group" id="nm-difficulty-select">
+                  <button class="seg-btn" data-diff="1">Apprentice</button>
+                  <button class="seg-btn active" data-diff="2">Adept</button>
+                  <button class="seg-btn" data-diff="3">Grandmaster</button>
+                </div>
+              </div>
+
+              <div class="setting-row" id="nm-side-options">
+                <span class="setting-label">Play As</span>
+                <div class="seg-group" id="nm-side-select">
+                  <button class="seg-btn active" data-side="w">Marble (White)</button>
+                  <button class="seg-btn" data-side="b">Obsidian (Black)</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Time Control</span>
+                <div class="seg-group seg-grid-4" id="nm-time-select">
+                  <button class="seg-btn" data-time="180" data-inc="0">3+0</button>
+                  <button class="seg-btn" data-time="180" data-inc="2">3+2</button>
+                  <button class="seg-btn active" data-time="300" data-inc="0">5+0</button>
+                  <button class="seg-btn" data-time="300" data-inc="5">5+5</button>
+                  <button class="seg-btn" data-time="600" data-inc="0">10+0</button>
+                  <button class="seg-btn" data-time="600" data-inc="5">10+5</button>
+                  <button class="seg-btn" data-time="900" data-inc="10">15+10</button>
+                  <button class="seg-btn" data-time="0" data-inc="0">Unlimited</button>
+                </div>
+              </div>
+
+              <div class="tab-footer-note">
+                <button class="hud-btn" id="btn-cancel-new-match">Cancel</button>
+                <button class="hud-btn hud-btn-primary" id="btn-confirm-new-match">Begin Match</button>
               </div>
             </div>
           </div>

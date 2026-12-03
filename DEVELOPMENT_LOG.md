@@ -23,6 +23,8 @@
   - Verified `npm run build` (`tsc && vite build`), 0 console errors, desktop `1440x900` (zoom-in, zoom-out, Preset 2 top-down, `1. e4 d5 2. exd5` capture, Undo, New Match) and mobile `390x844` (full side brazier + clock visibility) with saved screenshots in `docs/screenshots/brazier-clocks-*.png`.
 - **Cinematic Attack Framing Fix (`src/game/WizardChessGame.ts`)**:
   - Extracted `computeCinematicCapturePose()` used by both `performMove()` and `previewAttack()` to center on the attacker-target midpoint, orient laterally across the attack trajectory, and compute frustum-aware zoom distance (`6.2`–`15.5`) so long-range Queen and Bishop spells fit both attacker and target cleanly in frame (`docs/screenshots/queen-attack-framing.png`, `docs/screenshots/bishop-attack-framing.png`).
+- **New Match Setup Modal & Fischer Increments (`index.html`, `src/style.css`, `src/game/WizardChessGame.ts`)**:
+  - Clicking `New Match` (`#btn-new-game`) or `Play Again` (`#btn-play-again`) now opens `#new-match-modal` (`Prepare New Match`) to pick Opponent, AI Strength, Play As (`Marble (White)` / `Obsidian (Black)`), and Time Control (`3+0`, `3+2`, `5+0`, `5+5`, `10+0`, `10+5`, `15+10`, `Unlimited`) with live Fischer increment support (`timeIncrementSec`) and verified screenshots (`docs/screenshots/new-match-modal.png`).
 
 ### 2026-12-03 — The Forbidden Cathedral Environment Overhaul
 - **Blender 5.3 Modular Architecture & CC0 Asset Pipeline (`scripts/blender/`)**:

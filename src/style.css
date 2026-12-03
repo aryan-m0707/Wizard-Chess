@@ -869,6 +869,16 @@ input:focus-visible {
   color: var(--gold-bright);
 }
 
+.seg-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+
+.modal-new-match {
+  width: min(92vw, 520px);
+}
+
 /* Switch Control */
 .switch-btn {
   position: relative;
