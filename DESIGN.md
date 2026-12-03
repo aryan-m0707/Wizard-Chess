@@ -1,0 +1,47 @@
+# DESIGN.md — Wizard's Chess 3D Interface & HUD Specification
+
+## 1. Visual Identity & Creative Direction
+- **Surface Mode**: *Operate / Real-time 3D Game HUD* — dark-fantasy strategy aesthetic inspired by the restrained iron-and-brass discipline of *Elden Ring*, *Dark Souls*, and *Baldur's Gate 3*.
+- **Design Thesis**: The 3D gothic arena and enchanted stone statues are the centerpiece. The HUD uses razor-thin antique brass borders, charcoal-obsidian stone plates, carved corner notches, and crisp serif/sans hierarchy so the interface feels forged for the chamber rather than overlaid as a web dashboard.
+
+## 2. Color Tokens
+| Token | Hex / Value | Role |
+|---|---|---|
+| `--bg-abyss` | `#0b0d12` | Deep canvas backdrop |
+| `--surface-slate` | `rgba(14, 16, 22, 0.88)` | Primary HUD plate surface (high legibility without heavy blur) |
+| `--surface-elevated` | `rgba(21, 24, 33, 0.96)` | Modals, settings drawer, active hover plates |
+| `--surface-recessed` | `rgba(8, 10, 14, 0.76)` | Recessed lists, slider wells, inactive segment tracks |
+| `--gold-antique` | `#c59b49` | Hairline ornamentation, active indicators, key rules |
+| `--gold-bright` | `#e4c37b` | High-emphasis titles, active tab labels, primary triggers |
+| `--gold-dim` | `rgba(197, 155, 73, 0.28)` | Restrained outer hairlines & notched borders |
+| `--ink-primary` | `#ebe4d6` | Warm parchment primary text |
+| `--ink-secondary` | `#9c9485` | Muted labels, move numbers, secondary metadata |
+| `--crimson` | `#c94444` | Check warnings, capture indicators |
+| `--arcane` | `#5ec2e6` | Subtle Marble arcane accent |
+| `--emerald` | `#55b88e` | Positive material advantage |
+
+## 3. Typography
+- **Display Voice**: `Cinzel` (`500`, `600`, `700`) — used strictly for game title, modal headings, turn banner, and checkmate crest.
+- **UI & Data Voice**: `Inter` (`400`, `500`, `600`) with `font-variant-numeric: tabular-nums` for move coordinates, material advantage, audio percentages, and FPS metrics.
+- **Hierarchy Rules**: No `all-caps` eyebrow kickers above headings; use clear size/weight contrast and hairline gold rules to separate sections.
+
+## 4. Layout & Control Architecture
+- **Top HUD Rail (<= 48px high)**:
+  - **Left**: Compact Crest (custom SVG crown/rook sigil) + `Wizard's Chess` title.
+  - **Center**: Turn Crest Indicator (Marble Ivory / Obsidian Basalt emblem + turn status + pulsing `CHECK` sigil when in check).
+  - **Right**: Essential gameplay actions only — `Undo` (`U`), `View` (`V`), `Mute` (`M`), `Fullscreen`, `Settings` (Gear), and `New Match`.
+- **Left Wing (Collapsible)**:
+  - *Fallen & Advantage*: Only displays captured piece rows when pieces have been captured (compact SVG/chess glyph tokens + tabular `+N` material delta). No empty dead boxes at match start.
+  - *Combat Log*: Compact collapsible scroll feed with hairline horizontal dividers (no one-sided left borders).
+- **Right Wing (Collapsible)**:
+  - *Chronicle*: Collapsible algebraic move table (`1. e4 e5`) with tabular numerals. On tablet/mobile (`<= 1024px`), accessible via compact drawer toggles so no info is lost.
+- **Unified Chamber Settings Modal (4 Tabs)**:
+  1. **Match**: Game Mode (Vs. AI / 2 Players), AI Strength, Play As side, Apply & New Match.
+  2. **Graphics**: Master Quality Preset (Low/Medium/High), Shadow Quality (Off/Low/Med/High), Particle Effects (Low/Med/High), Bloom Intensity slider, Render Resolution scale, Developer Perf Overlay toggle.
+  3. **Audio**: Master Mute toggle, Master Volume, Music Drone Volume, Combat SFX Volume, Ambient Torch Volume.
+  4. **Camera & Showcase**: Camera Angle Preset selector, Combat Camera Style (Cinematic / Action), Camera Damping/Speed preference, Auto-Hide HUD in Cinematics toggle, and **Wizard Attack Showcase** (6 piece finishers moved out of the primary top bar into this secondary panel).
+
+## 5. Motion & Cinematic HUD Behavior
+- Press feedback: `transform: scale(0.97)` (`110ms` `--ease-out`).
+- Modal/Drawer entrance: `opacity: 0; transform: scale(0.97) translateY(4px)` -> settled in `200ms` `--ease-out` (exit `150ms`).
+- **Cinematic Auto-Minimize**: During captures, spell casting, and Attack Showcase previews, `#app[data-cinematic-hud="true"]` smoothly fades out side wings, top actions, and footer hint (`opacity: 0`), leaving only a minimal unobtrusive battle caption at top-center, then restores cleanly when the animation finishes.

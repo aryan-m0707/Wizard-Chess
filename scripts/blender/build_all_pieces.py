@@ -235,12 +235,20 @@ def build_pbr_materials(faction, normal_tex_path):
     bsdf_sc.inputs["Metallic"].default_value = 0.25
     bsdf_sc.inputs["Roughness"].default_value = 0.48
 
-    mat_celestial = bpy.data.materials.new(f"{prefix}CelestialBlue")
-    bsdf_c = mat_celestial.node_tree.nodes.get("Principled BSDF")
-    bsdf_c.inputs["Base Color"].default_value = (0.28, 0.82, 1.0, 1.0)
-    bsdf_c.inputs["Emission Color"].default_value = (0.18, 0.72, 1.0, 1.0)
-    bsdf_c.inputs["Emission Strength"].default_value = 3.6
-    bsdf_c.inputs["Roughness"].default_value = 0.12
+    if faction == "w":
+        mat_celestial = bpy.data.materials.new("WhiteCelestialBlue")
+        bsdf_c = mat_celestial.node_tree.nodes.get("Principled BSDF")
+        bsdf_c.inputs["Base Color"].default_value = (0.28, 0.82, 1.0, 1.0)
+        bsdf_c.inputs["Emission Color"].default_value = (0.18, 0.72, 1.0, 1.0)
+        bsdf_c.inputs["Emission Strength"].default_value = 3.6
+        bsdf_c.inputs["Roughness"].default_value = 0.12
+    else:
+        mat_celestial = bpy.data.materials.new("BlackCelestialAmber")
+        bsdf_c = mat_celestial.node_tree.nodes.get("Principled BSDF")
+        bsdf_c.inputs["Base Color"].default_value = (1.0, 0.78, 0.24, 1.0)
+        bsdf_c.inputs["Emission Color"].default_value = (1.0, 0.56, 0.08, 1.0)
+        bsdf_c.inputs["Emission Strength"].default_value = 3.5
+        bsdf_c.inputs["Roughness"].default_value = 0.12
 
     return mat_stone, mat_gold, mat_steel, mat_glow, mat_scabbard, mat_celestial
 
@@ -468,54 +476,64 @@ def join_objects(objs, name):
 
 
 def build_sword_assembly(name_prefix, mat_steel, mat_gold, mat_glow, parent, loc=(0, 0, 0), rot=(0, 0, 0)):
-    """Build a detailed warrior arming sword with gold-accented pommel/grip/crossguard and steel rune blade."""
+    """Build a bold, brutal dark-fantasy warrior broadsword with spiked quillons, ricasso fangs, and rune fuller."""
     sword_root = bpy.data.objects.new(name_prefix, None)
     sword_root.parent = parent
     sword_root.location = loc
     sword_root.rotation_euler = rot
     bpy.context.scene.collection.objects.link(sword_root)
 
-    # Origin (0,0,0) is at the grip center so hand sockets hold the handle cleanly!
-    # Blade extends along -Z (0 .. -0.92), handle extends +Z (0 .. +0.26)
+    # Origin (0,0,0) at grip center: broader, longer, more menacing blade (-Z: 0..-1.22), handle (+Z: 0..+0.26)
     add_primitive_mesh(
         f"{name_prefix}_Blade",
         lambda bm: bmesh.ops.create_cone(
-            bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.068, radius2=0.012, depth=0.92
+            bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.105, radius2=0.016, depth=1.18
         ),
-        mat_steel, parent=sword_root, loc=(0.0, 0.0, -0.54), rot=(math.radians(180), 0, math.radians(45)),
+        mat_steel, parent=sword_root, loc=(0.0, 0.0, -0.68), rot=(math.radians(180), 0, math.radians(45)),
     )
+    # Razor serrated ricasso fangs above the guard for a fierce war-blade silhouette
+    for sx, yaw in [(-0.085, 0.45), (0.085, -0.45)]:
+        add_primitive_mesh(
+            f"{name_prefix}_RicassoFang_{'L' if sx < 0 else 'R'}",
+            lambda bm: bmesh.ops.create_cone(
+                bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.042, radius2=0.008, depth=0.18
+            ),
+            mat_steel, parent=sword_root, loc=(sx, 0.0, -0.24), rot=(0, yaw, math.radians(45)),
+        )
     add_primitive_mesh(
         f"{name_prefix}_Fuller",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.022, 0.030, 0.56, 1.0))),
-        mat_glow, parent=sword_root, loc=(0.0, 0.0, -0.46),
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.030, 0.036, 0.78, 1.0))),
+        mat_glow, parent=sword_root, loc=(0.0, 0.0, -0.58),
     )
     add_primitive_mesh(
         f"{name_prefix}_Guard",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.30, 0.055, 0.048, 1.0))),
-        mat_gold, parent=sword_root, loc=(0.0, 0.0, -0.08),
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.40, 0.068, 0.060, 1.0))),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, -0.09),
     )
-    # Winged crossguard tips
-    for sx in (-0.15, 0.15):
+    # Clawed forward-curving spiked guard quillons
+    for sx, tilt in [(-0.20, 0.55), (0.20, -0.55)]:
         add_primitive_mesh(
-            f"{name_prefix}_GuardTip_{'L' if sx < 0 else 'R'}",
-            lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.036),
-            mat_gold, parent=sword_root, loc=(sx, 0.0, -0.095),
+            f"{name_prefix}_GuardHorn_{'L' if sx < 0 else 'R'}",
+            lambda bm: bmesh.ops.create_cone(
+                bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.042, radius2=0.010, depth=0.18
+            ),
+            mat_gold, parent=sword_root, loc=(sx, 0.0, -0.15), rot=(math.radians(180), tilt, 0),
         )
     add_primitive_mesh(
         f"{name_prefix}_Grip",
         lambda bm: bmesh.ops.create_cone(
-            bm, cap_ends=True, cap_tris=False, segments=10, radius1=0.028, radius2=0.030, depth=0.22
+            bm, cap_ends=True, cap_tris=False, segments=10, radius1=0.034, radius2=0.036, depth=0.25
         ),
-        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.04),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.05),
     )
     add_primitive_mesh(
         f"{name_prefix}_Pommel",
-        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.052),
-        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.17),
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.068),
+        mat_gold, parent=sword_root, loc=(0.0, 0.0, 0.20),
     )
     tip = bpy.data.objects.new(f"{name_prefix}_Tip", None)
     tip.parent = sword_root
-    tip.location = (0.0, 0.0, -0.98)
+    tip.location = (0.0, 0.0, -1.26)
     bpy.context.scene.collection.objects.link(tip)
     return sword_root
 
@@ -581,47 +599,43 @@ def build_pawn(faction, geoms):
             mat_glow, parent=head, loc=(ex, -0.132, 0.195),
         )
 
-    # --- Crossed Scabbards on Back (+Y behind Shield) ---
-    # Shield back surface peaks around y = +0.78 (local to Body), z = 0.11..1.09
-    scab_z = 0.64
-    scab_y = 0.79
+    # --- Crossed Scabbards on Back (+Y behind Shield) sized for bigger brutal war-blades ---
+    scab_z = 0.72
+    scab_y = 0.80
     scab_tilt_x = math.radians(-14)  # hug back slope
 
     for side, sign, tilt_y in [("L", -1, math.radians(-33)), ("R", 1, math.radians(33))]:
-        # Offset y slightly by 0.03 between L and R so crossed scabbards layer cleanly without Z-fighting
-        sy = scab_y + (0.025 if sign > 0 else -0.015)
+        # Offset y slightly between L and R so crossed scabbards layer cleanly without Z-fighting
+        sy = scab_y + (0.028 if sign > 0 else -0.018)
         scab_grp = bpy.data.objects.new(f"Scabbard{side}", None)
         scab_grp.parent = body
         scab_grp.location = (0.0, sy, scab_z)
         scab_grp.rotation_euler = (scab_tilt_x, tilt_y, 0.0)
         bpy.context.scene.collection.objects.link(scab_grp)
 
-        # Sheath body (hollowed look: blade section sits inside, gold throat & chape)
+        # Heavy wide sheath body housing the broader blades cleanly
         add_primitive_mesh(
             f"Scabbard{side}_Tube",
-            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.12, 0.065, 0.94, 1.0))),
-            mat_scabbard, parent=scab_grp, loc=(0.0, 0.0, -0.02),
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.16, 0.078, 1.14, 1.0))),
+            mat_scabbard, parent=scab_grp, loc=(0.0, 0.0, -0.04),
         )
         add_primitive_mesh(
             f"Scabbard{side}_Throat",
-            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.14, 0.08, 0.075, 1.0))),
-            mat_gold, parent=scab_grp, loc=(0.0, 0.0, 0.44),
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.19, 0.095, 0.09, 1.0))),
+            mat_gold, parent=scab_grp, loc=(0.0, 0.0, 0.53),
         )
         add_primitive_mesh(
             f"Scabbard{side}_Chape",
             lambda bm: bmesh.ops.create_cone(
-                bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.055, radius2=0.015, depth=0.14
+                bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.072, radius2=0.018, depth=0.18
             ),
-            mat_gold, parent=scab_grp, loc=(0.0, 0.0, -0.54), rot=(math.radians(180), 0, math.radians(45)),
+            mat_gold, parent=scab_grp, loc=(0.0, 0.0, -0.67), rot=(math.radians(180), 0, math.radians(45)),
         )
 
-        # SheathSocket sits at top of scabbard so sword handle rises cleanly above shoulder!
-        # Wait: when tilt_y = -33 deg (L), local +Z points UP-LEFT (-X, +Z) in Blender!
-        # Wait: in Blender Y-rotation by -33 deg rotates +Z toward -X (+sin(-33) < 0? Actually Rx/Ry: Ry(+theta) sends +Z -> +X! Let's check:
-        # Ry(theta) * (0,0,1) = (sin(theta), 0, cos(theta)). So theta=-33 deg sends +Z to (-0.54, 0, +0.84) = UP-LEFT!)
+        # SheathSocket sits at top of scabbard so sword handle & quillons rise boldly above shoulders
         sheath_sock = bpy.data.objects.new(f"SheathSocket{side}", None)
         sheath_sock.parent = scab_grp
-        sheath_sock.location = (0.0, 0.0, 0.56)
+        sheath_sock.location = (0.0, 0.0, 0.66)
         bpy.context.scene.collection.objects.link(sheath_sock)
 
         # Build the actual Sword parented to SheathSocket (sheathed by default!)
@@ -668,114 +682,201 @@ def build_pawn(faction, geoms):
 
 def build_rook(faction, geoms):
     objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'r', geoms)
-    # Rook islands: [0]=tower+base (6630, z:0..4.11), [1]=shield (962, z:4.3..4.65), [2]=knight (813, z:3.84..5.78), [3]=sword (234)
+    # Identify the 4 raw Collada islands accurately:
+    # [0]=tower (~8413), [1]=turret guardian (~1320), [2]=front gauntlets/belt (~1238), [3]=kite shield (~303, x:0.42..1.41)
     objs.sort(key=lambda o: -len(o.data.vertices))
     tower_full = objs[0]
-    shield = objs[1]
-    knight_full = objs[2]
-    sword = objs[3] if len(objs) > 3 else None
+    turret_main = objs[1]
+    turret_front = objs[2] if len(objs) > 2 else None
+    kite_shield = objs[3] if len(objs) > 3 else None
 
     decimate_object(tower_full, 2800)
-    decimate_object(shield, 750)
-    decimate_object(knight_full, 1200)
-    if sword:
-        decimate_object(sword, 500)
+    decimate_object(turret_main, 1600)
+    if turret_front:
+        decimate_object(turret_front, 800)
+    if kite_shield:
+        decimate_object(kite_shield, 500)
 
-    # Split tower base pedestal vs upper shaft+battlements, and rescale tower shaft Z moderately
-    # so Rook base stays sturdy (~0.88 wide) while total height is ~1.58 (shorter than Queen/King!).
+    # Compress tower shaft Z gently (4.11 -> 3.05) while keeping base sturdy
     for v in tower_full.data.vertices:
         if v.co.z > 1.0:
-            # Compress tower middle shaft height gently (4.11 -> 3.05) while keeping base intact
             v.co.z = 1.0 + (v.co.z - 1.0) * 0.66
     tower_full.data.update()
 
-    # Shift knight, shield, sword down by same tower compression offset (-1.06)
+    # Shift upper pieces down by tower compression (-1.06)
     dz = -1.06
-    for o in [shield, knight_full] + ([sword] if sword else []):
+    upper_parts = [turret_main] + ([turret_front] if turret_front else []) + ([kite_shield] if kite_shield else [])
+    for o in upper_parts:
         for v in o.data.vertices:
             v.co.z += dz
         o.data.update()
 
-    # Gold rings on tower base, mid-corbel, and battlement merlons
+    # Gold rings on tower base, mid-corbel, and battlement ring
     bisect_clean_gold_bands(tower_full, [(0.24, 0.34), (0.62, 0.72), (2.40, 2.52), (2.90, 3.06)], 0, 1, max_nz=0.80)
-    bisect_shield_cross_and_rim(shield, 0, 1, front_normal_sign=-1)
 
-    # Split knight_full into Body (torso) and Head (helmet >= 3.30 after -1.06 shift)
-    body, head = split_object_by_face_pred(knight_full, lambda p: p.center.z >= 3.30, "Body", "Head")
+    # Join turret_main + turret_front cleanly (do NOT slice across the shield face so there are zero jagged seams)
+    turret_joined = join_objects([turret_main] + ([turret_front] if turret_front else []), "TurretJoined")
+    for p in turret_joined.data.polygons:
+        p.material_index = 0
+
+    # Separate Head (helmet >= 4.02 after -1.06 shift) vs Body (intact armored torso)
+    body, head = split_object_by_face_pred(turret_joined, lambda p: p.center.z >= 4.02, "Body", "Head")
     if head is None:
         head = body
     else:
-        bisect_clean_gold_bands(head, [(3.56, 3.68)], 0, 1, max_nz=0.90)
+        for p in head.data.polygons:
+            p.material_index = 0
+        bisect_clean_gold_bands(head, [(4.35, 4.48)], 0, 1, max_nz=0.90)
 
     for p in body.data.polygons:
         p.material_index = 0
-    bisect_clean_gold_bands(body, [(2.90, 3.02)], 0, 1, max_nz=0.85)
+    bisect_clean_gold_bands(body, [(3.50, 3.64)], 0, 1, max_nz=0.85)
 
-    if sword:
-        for p in sword.data.polygons:
-            p.material_index = 0
+    if kite_shield:
+        for p in kite_shield.data.polygons:
+            p.material_index = 0  # Clean solid marble/obsidian fortress shield body
 
     root = bpy.data.objects.new("RookRoot", None)
     bpy.context.scene.collection.objects.link(root)
 
-    # Pedestal = lower tower; Body = turret knight
+    # Pedestal = fortress tower with 4 heavy corner buttresses, overhanging cornice & 8 crenellated merlons
     tower_full.name = "Pedestal"
     tower_full.parent = root
 
+    for i in range(4):
+        ang = (i / 4) * 2 * math.pi + math.pi / 4
+        bx, by = math.cos(ang) * 0.78, math.sin(ang) * 0.78
+        add_primitive_mesh(
+            f"RookButtress_{i}",
+            lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.16, radius2=0.11, depth=1.95),
+            mat_stone, parent=tower_full, loc=(bx, by, 1.56),
+        )
+        add_primitive_mesh(
+            f"RookButtressCap_{i}",
+            lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.135, radius2=0.05, depth=0.18),
+            mat_gold, parent=tower_full, loc=(bx, by, 2.58),
+        )
+
+    add_primitive_mesh(
+        "RookCornice",
+        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=12, radius1=0.72, radius2=0.88, depth=0.28),
+        mat_stone, parent=tower_full, loc=(0, 0, 2.74),
+    )
+    add_primitive_mesh(
+        "RookCorniceGold",
+        lambda bm: make_torus_bmesh(bm, 0.85, 0.038, 28, 8),
+        mat_gold, parent=tower_full, loc=(0, 0, 2.86),
+    )
+
+    for i in range(8):
+        ang = (i / 8) * 2 * math.pi + math.pi / 8
+        mx, my = math.cos(ang) * 0.80, math.sin(ang) * 0.80
+        add_primitive_mesh(
+            f"RookMerlon_{i}",
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.26, 0.22, 0.34, 1.0))),
+            mat_stone, parent=tower_full, loc=(mx, my, 3.04), rot=(0, 0, ang),
+        )
+        add_primitive_mesh(
+            f"RookMerlonCap_{i}",
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.29, 0.25, 0.07, 1.0))),
+            mat_gold, parent=tower_full, loc=(mx, my, 3.22), rot=(0, 0, ang),
+        )
+
     body.name = "Body"
     body.parent = root
-    set_pivot_bottom_center(body)
+    bx0, by0, bz0 = set_pivot_bottom_center(body)
+
+    # Heavy Fortress Guardian Pauldrons & Gorget seated accurately on Body shoulders
+    b_zs = [v.co.z for v in body.data.vertices]
+    b_top = max(b_zs) if b_zs else 1.0
+    add_primitive_mesh(
+        "RookGorget",
+        lambda bm: make_torus_bmesh(bm, 0.32, 0.044, 24, 8),
+        mat_gold, parent=body, loc=(0.0, -0.02, b_top * 0.92),
+    )
+    for side_lbl, sx, srot in [("L", -0.46, 0.25), ("R", 0.40, -0.25)]:
+        rp = add_primitive_mesh(
+            f"RookPauldron{side_lbl}",
+            lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.19),
+            mat_stone, parent=body, loc=(sx, -0.02, b_top * 0.84),
+        )
+        rp.scale = (1.1, 0.9, 0.72)
+        add_primitive_mesh(
+            f"RookPauldronTrim{side_lbl}",
+            lambda bm: make_torus_bmesh(bm, 0.18, 0.024, 18, 6),
+            mat_gold, parent=body, loc=(sx, -0.02, b_top * 0.80), rot=(math.radians(84), srot, 0),
+        )
 
     if head is not body:
         head.name = "Head"
         head.parent = body
         hx, hy, hz = set_pivot_bottom_center(head)
-        head.location = (hx - body.location.x, hy - body.location.y, hz - body.location.z)
+        head.location = (hx - bx0, hy - by0, hz - bz0)
         h_zs = [v.co.z for v in head.data.vertices]
-        # Glowing visor slit + gold helm crest
+        h_max = max(h_zs) if h_zs else 0.6
         add_primitive_mesh(
             "RookVisor",
-            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.18, 0.08, 0.035, 1.0))),
-            mat_glow, parent=head, loc=(0.0, -0.18, max(h_zs) * 0.42),
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.18, 0.08, 0.036, 1.0))),
+            mat_glow, parent=head, loc=(0.0, -0.22, h_max * 0.48),
         )
         add_primitive_mesh(
             "RookCrest",
-            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.06, 0.24, 0.12, 1.0))),
-            mat_gold, parent=head, loc=(0.0, 0.0, max(h_zs) + 0.02),
+            lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.08, 0.26, 0.14, 1.0))),
+            mat_gold, parent=head, loc=(0.0, 0.0, h_max + 0.04),
         )
 
+    # Fortress Kite Shield mounted cleanly on LeftArm with centered gold Fortress Cross & Boss
     left_arm = bpy.data.objects.new("LeftArm", None)
     left_arm.parent = body
-    left_arm.location = (-0.3, -0.2, 0.2)
+    left_arm.location = (0.45, -0.40, b_top * 0.56)
     bpy.context.scene.collection.objects.link(left_arm)
-    for v in shield.data.vertices:
-        v.co.x -= (body.location.x - 0.3)
-        v.co.y -= (body.location.y - 0.2)
-        v.co.z -= (body.location.z + 0.2)
-    shield.name = "RookShield"
-    shield.parent = left_arm
+
+    if kite_shield:
+        for v in kite_shield.data.vertices:
+            v.co.x -= (bx0 + 0.45)
+            v.co.y -= (by0 - 0.40)
+            v.co.z -= (bz0 + b_top * 0.56)
+        kite_shield.name = "RookShield"
+        kite_shield.parent = left_arm
+        for p in kite_shield.data.polygons:
+            p.material_index = 0
+        s_verts = [v.co for v in kite_shield.data.vertices]
+        scx = (min(v.x for v in s_verts) + max(v.x for v in s_verts)) * 0.5
+        scy = min(v.y for v in s_verts)
+        scz = (min(v.z for v in s_verts) + max(v.z for v in s_verts)) * 0.5 + 0.08
+    else:
+        scx, scy, scz = 0.0, -0.10, 0.0
+
+    add_primitive_mesh(
+        "RookShieldBoss",
+        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=8, radius1=0.14, radius2=0.05, depth=0.10),
+        mat_gold, parent=left_arm,
+        loc=(scx, scy - 0.02, scz),
+        rot=(math.radians(90), 0, 0),
+    )
+    add_primitive_mesh(
+        "RookShieldCrossV",
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.08, 0.05, 0.92, 1.0))),
+        mat_gold, parent=left_arm, loc=(scx, scy - 0.015, scz - 0.04),
+    )
+    add_primitive_mesh(
+        "RookShieldCrossH",
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.72, 0.05, 0.08, 1.0))),
+        mat_gold, parent=left_arm, loc=(scx, scy - 0.015, scz + 0.08),
+    )
 
     right_arm = bpy.data.objects.new("RightArm", None)
     right_arm.parent = body
-    right_arm.location = (0.35, -0.1, 0.25)
+    right_arm.location = (-0.42, -0.15, b_top * 0.62)
     bpy.context.scene.collection.objects.link(right_arm)
-    if sword:
-        for v in sword.data.vertices:
-            v.co.x -= (body.location.x + 0.35)
-            v.co.y -= (body.location.y - 0.1)
-            v.co.z -= (body.location.z + 0.25)
-        sword.name = "RookSword"
-        sword.parent = right_arm
-        sword.data.materials[0] = mat_steel
-        for p in sword.data.polygons:
-            p.material_index = 1 if p.center.y > -0.15 else 0
+
     eff = bpy.data.objects.new("EffectOrigin", None)
-    eff.parent = right_arm
-    eff.location = (0.4, -0.4, 0.4)
+    eff.parent = left_arm
+    eff.location = (scx, scy - 0.12, scz)
     bpy.context.scene.collection.objects.link(eff)
 
-    # Tower scale: X/Y=0.43 (base ~0.85), Z=0.35 (height ~1.65)
-    root.scale = (0.43, 0.43, 0.35)
+    # Tower scale: sturdy wide fortress silhouette (height ~1.62)
+    root.scale = (0.45, 0.45, 0.36)
     return root
 
 
@@ -833,13 +934,52 @@ def build_knight(faction, geoms):
     steed_neck.location = (0, -0.35, 1.55)
     bpy.context.scene.collection.objects.link(steed_neck)
 
+    # Rider raised flail weapon head (index 2: spiked mace ball near rider's right hand)
+    right_arm = bpy.data.objects.new("RightArm", None)
+    right_arm.parent = steed
+    right_arm.location = (-0.30, 0.30, 2.75)
+    bpy.context.scene.collection.objects.link(right_arm)
+
+    prefix = "White" if faction == "w" else "Black"
+    mat_knight_glow = bpy.data.materials.new(f"{prefix}KnightWeaponGlow")
+    bsdf_k = mat_knight_glow.node_tree.nodes.get("Principled BSDF")
+    k_glow = (0.34, 0.84, 1.0, 1.0) if faction == "w" else (1.0, 0.68, 0.18, 1.0)
+    bsdf_k.inputs["Base Color"].default_value = k_glow
+    bsdf_k.inputs["Emission Color"].default_value = k_glow
+    bsdf_k.inputs["Emission Strength"].default_value = 1.45
+    bsdf_k.inputs["Roughness"].default_value = 0.22
+
+    flail_loc = (-0.25, 0.36, 0.72)
     if len(upper_objs) > 2:
-        h_neck = upper_objs[2]
-        h_neck.name = "HorseNeckHead"
-        h_neck.parent = steed_neck
-        for v in h_neck.data.vertices:
-            v.co.y += 0.35
-            v.co.z -= (0.77 + 1.55)
+        flail = upper_objs[2]
+        flail.name = "KnightMace"
+        flail.parent = right_arm
+        for v in flail.data.vertices:
+            v.co.x += 0.30
+            v.co.y -= 0.30
+            v.co.z -= (0.77 + 2.75)
+        for p in flail.data.polygons:
+            p.material_index = 1  # Gold spiked flail ball!
+        fvs = [v.co for v in flail.data.vertices]
+        if fvs:
+            flail_loc = (
+                sum(v.x for v in fvs) / len(fvs),
+                sum(v.y for v in fvs) / len(fvs),
+                sum(v.z for v in fvs) / len(fvs),
+            )
+
+    # Subtle enchanted glow core & delicate rune ring nested inside the spiked flail head
+    add_primitive_mesh(
+        "KnightMaceGlowCore",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.086),
+        mat_knight_glow, parent=right_arm, loc=flail_loc,
+    )
+    add_primitive_mesh(
+        "KnightMaceRuneRing",
+        lambda bm: make_torus_bmesh(bm, 0.165, 0.014, 24, 8),
+        mat_knight_glow, parent=right_arm, loc=flail_loc, rot=(math.radians(58), math.radians(24), 0),
+    )
+
     if len(upper_objs) > 6:
         snout = upper_objs[6]
         snout.name = "HorseChamfron"
@@ -874,24 +1014,19 @@ def build_knight(faction, geoms):
             mat_glow, parent=r_head, loc=(0, -0.16, 0.25),
         )
 
-    # Mace / Weapon Arm (index 3)
-    right_arm = bpy.data.objects.new("RightArm", None)
-    right_arm.parent = steed
-    right_arm.location = (0.35, 0.45, 3.15)
-    bpy.context.scene.collection.objects.link(right_arm)
+    # Horse chest reins / harness (index 3) attached cleanly to steed
     if len(upper_objs) > 3:
-        mace = upper_objs[3]
-        mace.name = "KnightMace"
-        mace.parent = right_arm
-        for v in mace.data.vertices:
-            v.co.x -= 0.35
-            v.co.y -= 0.45
-            v.co.z -= (0.77 + 3.15)
-        for p in mace.data.polygons:
-            p.material_index = 1  # Gold spiked flail
+        reins = upper_objs[3]
+        reins.name = "HorseChestReins"
+        reins.parent = steed
+        for v in reins.data.vertices:
+            v.co.z -= 0.77
+        for p in reins.data.polygons:
+            p.material_index = 1  # Gold bridle & breastplate trim
+
     eff = bpy.data.objects.new("EffectOrigin", None)
     eff.parent = right_arm
-    eff.location = (0.2, 0.2, 0.5)
+    eff.location = flail_loc
     bpy.context.scene.collection.objects.link(eff)
 
     # Scale: Pedestal ~0.84 wide, total height ~1.70
@@ -1133,7 +1268,7 @@ def build_queen(faction, geoms):
 
 
 def build_king(faction, geoms):
-    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, _cel) = import_piece_islands(faction, 'k', geoms)
+    objs, (mat_stone, mat_gold, mat_steel, mat_glow, _scab, mat_celestial) = import_piece_islands(faction, 'k', geoms)
     pedestal_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) < 0.95]
     upper_objs = [o for o in objs if max(v.co.z for v in o.data.vertices) >= 0.95]
 
@@ -1173,10 +1308,39 @@ def build_king(faction, geoms):
     body.location = (0, 0, body_z0 + ped_dz)
     body.parent = root
 
+    # Regal Royal Collar & Armored Shoulder Pauldrons + Sovereign Breastplate Crest
     add_primitive_mesh(
         "KingCollar",
-        lambda bm: make_torus_bmesh(bm, 0.45, 0.048, 28, 10),
-        mat_gold, parent=body, loc=(0, 0.0, 3.65),
+        lambda bm: make_torus_bmesh(bm, 0.47, 0.056, 30, 10),
+        mat_gold, parent=body, loc=(0, -0.02, 3.68),
+    )
+    for side_lbl, sx, tilt_y in [("L", -0.60, 0.28), ("R", 0.60, -0.28)]:
+        p_cap = add_primitive_mesh(
+            f"KingPauldron{side_lbl}",
+            lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.24),
+            mat_stone, parent=body, loc=(sx, -0.05, 3.55),
+        )
+        p_cap.scale = (1.15, 0.95, 0.72)
+        add_primitive_mesh(
+            f"KingPauldronTrim{side_lbl}",
+            lambda bm: make_torus_bmesh(bm, 0.23, 0.032, 22, 8),
+            mat_gold, parent=body, loc=(sx, -0.05, 3.50), rot=(math.radians(82), tilt_y, 0),
+        )
+        add_primitive_mesh(
+            f"KingPauldronCrest{side_lbl}",
+            lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=6, radius1=0.055, radius2=0.012, depth=0.18),
+            mat_gold, parent=body, loc=(sx * 1.05, -0.05, 3.74), rot=(0, tilt_y * 1.2, 0),
+        )
+
+    add_primitive_mesh(
+        "KingChestCrest",
+        lambda bm: bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=8, radius1=0.22, radius2=0.14, depth=0.09),
+        mat_gold, parent=body, loc=(0, -0.42, 3.06), rot=(math.radians(84), 0, 0),
+    )
+    add_primitive_mesh(
+        "KingChestGem",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.068),
+        mat_glow, parent=body, loc=(0, -0.47, 3.06),
     )
 
     head.name = "Head"
@@ -1185,21 +1349,88 @@ def build_king(faction, geoms):
     head.location = (hx, hy, hz - body_z0)
     h_zs = [v.co.z for v in head.data.vertices]
 
-    # Royal Cross Finial & Crown Ring seated FLUSH on King Greathelm
+    # Ornate Multi-Tiered Gothic Imperial Sovereign Crown + Jewelled Diadem & Monde Cross
+    crown_z = max(h_zs) - 0.16
     add_primitive_mesh(
-        "KingCrownRing",
-        lambda bm: make_torus_bmesh(bm, 0.21, 0.042, 24, 8),
-        mat_gold, parent=head, loc=(0, 0.02, max(h_zs) - 0.25),
+        "KingCrownBase",
+        lambda bm: make_torus_bmesh(bm, 0.245, 0.048, 32, 10),
+        mat_gold, parent=head, loc=(0, 0.01, crown_z),
+    )
+    add_primitive_mesh(
+        "KingCrownUpperRim",
+        lambda bm: make_torus_bmesh(bm, 0.265, 0.025, 32, 8),
+        mat_gold, parent=head, loc=(0, 0.01, crown_z + 0.08),
+    )
+    # 8 alternating sovereign fleur-de-lis / diamond crown peaks
+    for i in range(8):
+        a = (i / 8) * 2 * math.pi
+        is_major = (i % 2 == 0)
+        spire_h = 0.30 if is_major else 0.19
+        spire_r = 0.064 if is_major else 0.046
+        px = math.cos(a) * 0.255
+        py = 0.01 + math.sin(a) * 0.255
+        add_primitive_mesh(
+            f"KingCrownPeak_{i}",
+            lambda bm, r=spire_r, d=spire_h: bmesh.ops.create_cone(
+                bm, cap_ends=True, cap_tris=False, segments=6, radius1=r, radius2=0.012, depth=d
+            ),
+            mat_gold, parent=head, loc=(px, py, crown_z + 0.07 + spire_h * 0.5),
+            rot=(-math.sin(a) * 0.14, math.cos(a) * 0.14, 0),
+        )
+        if is_major:
+            # Cardinal royal jewel cabochons set flush into crown band
+            add_primitive_mesh(
+                f"KingCrownJewel_{i}",
+                lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.046),
+                mat_glow, parent=head, loc=(math.cos(a) * 0.282, 0.01 + math.sin(a) * 0.282, crown_z + 0.03),
+            )
+
+    # 4 arched imperial diadem bands converging high above a glowing royal power orb
+    for i in range(4):
+        arch_ang = (i / 4) * 2 * math.pi
+        for step_idx in range(4):
+            t_s = (step_idx + 0.5) / 4.0
+            phi_s = t_s * (math.pi * 0.48)
+            r_arch = 0.258 * math.cos(phi_s)
+            z_arch = crown_z + 0.16 + 0.34 * math.sin(phi_s)
+            pitch = (math.pi * 0.5 - phi_s) * 0.88
+            add_primitive_mesh(
+                f"KingArch_{i}_{step_idx}",
+                lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.055, 0.042, 0.125, 1.0))),
+                mat_gold, parent=head,
+                loc=(math.cos(arch_ang) * r_arch, 0.01 + math.sin(arch_ang) * r_arch, z_arch),
+                rot=(0, pitch, arch_ang),
+            )
+
+    # Radiant Royal Crown Energy Orb & Spinning Arcane Crown Halo (White=Blue/Cyan, Black=Gold/Amber)
+    orb_z = crown_z + 0.32
+    add_primitive_mesh(
+        "KingCrownOrb",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.135),
+        mat_celestial, parent=head, loc=(0, 0.01, orb_z),
+    )
+    add_primitive_mesh(
+        "KingCrownRingA",
+        lambda bm: make_torus_bmesh(bm, 0.195, 0.016, 28, 8),
+        mat_celestial, parent=head, loc=(0, 0.01, orb_z), rot=(math.radians(62), math.radians(22), 0),
+    )
+
+    # Royal Monde Orb & flared Cross Pattee Finial above the arch apex
+    apex_z = crown_z + 0.53
+    add_primitive_mesh(
+        "KingMondeOrb",
+        lambda bm: bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.078),
+        mat_gold, parent=head, loc=(0, 0.01, apex_z),
     )
     add_primitive_mesh(
         "KingCrossV",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.08, 0.08, 0.34, 1.0))),
-        mat_gold, parent=head, loc=(0, 0.02, max(h_zs) + 0.06),
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.056, 0.050, 0.26, 1.0))),
+        mat_gold, parent=head, loc=(0, 0.01, apex_z + 0.15),
     )
     add_primitive_mesh(
         "KingCrossH",
-        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.26, 0.08, 0.08, 1.0))),
-        mat_gold, parent=head, loc=(0, 0.02, max(h_zs) + 0.10),
+        lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.20, 0.050, 0.056, 1.0))),
+        mat_gold, parent=head, loc=(0, 0.01, apex_z + 0.19),
     )
     add_primitive_mesh(
         "KingVisorGlow",
@@ -1207,7 +1438,7 @@ def build_king(faction, geoms):
         mat_glow, parent=head, loc=(0, -0.26, max(h_zs) * 0.48),
     )
 
-    # Greatsword in RightArm
+    # Greatsword in RightArm (KingSwordRune parented to KingGreatsword so sword drops cleanly intact on checkmate!)
     right_arm = bpy.data.objects.new("RightArm", None)
     right_arm.parent = body
     right_arm.location = (0.0, -0.52, 2.9)
@@ -1221,7 +1452,7 @@ def build_king(faction, geoms):
     add_primitive_mesh(
         "KingSwordRune",
         lambda bm: bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Diagonal((0.025, 0.06, 1.6, 1.0))),
-        mat_glow, parent=right_arm, loc=(0, -0.04, -1.2),
+        mat_glow, parent=sword, loc=(0, -0.04, -1.2),
     )
     eff = bpy.data.objects.new("EffectOrigin", None)
     eff.parent = right_arm

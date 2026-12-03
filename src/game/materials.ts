@@ -157,74 +157,74 @@ function makeArcaneBorderTextures(): { map: THREE.CanvasTexture; emissiveMap: TH
     ctx.stroke();
   }
 
-  // Concentric gold border lines
+  // Concentric gold border lines aligned cleanly to visible apron band (outer 18..28px, inner trim at ~92px)
   const drawBorderRect = (c: CanvasRenderingContext2D, pad: number, lw: number, col: string) => {
     c.strokeStyle = col;
     c.lineWidth = lw;
     c.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
   };
-  drawBorderRect(ctx, 18, 4, '#d9ab4e');
-  drawBorderRect(ctx, 28, 2, '#9c752b');
-  drawBorderRect(ctx, 118, 3, '#d9ab4e');
-  drawBorderRect(ectx, 18, 2.5, '#664810');
-  drawBorderRect(ectx, 118, 2, '#5a3f0c');
+  drawBorderRect(ctx, 16, 4, '#d9ab4e');
+  drawBorderRect(ctx, 25, 2, '#9c752b');
+  drawBorderRect(ctx, 94, 3, '#d9ab4e');
+  drawBorderRect(ectx, 16, 2.2, '#4d360c');
+  drawBorderRect(ectx, 94, 1.8, '#4d360c');
 
-  // Draw crisp runic glyphs along all 4 sides in the border band (between 36 and 110 px from edge)
-  const drawRune = (c: CanvasRenderingContext2D, cx: number, cy: number, r: number, idx: number, col: string) => {
+  // Subtle corner diamond ornaments & square delimiter ticks matching 8x8 world grid
+  // Apron = BOARD_SIZE (9.6) + 2.35 = 11.95; 1 square = 1.2 / 11.95 of texture
+  const apronWorldSize = 9.6 + 2.35;
+  const boardStartPx = size * (1.175 / apronWorldSize);
+  const sqPx = size * (1.2 / apronWorldSize);
+  const coordBandCenter = 58;
+
+  // Fine square boundary ticks along the border
+  ctx.strokeStyle = 'rgba(217, 171, 78, 0.32)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i <= 8; i++) {
+    const p = boardStartPx + i * sqPx;
+    // Top & Bottom ticks
+    ctx.beginPath();
+    ctx.moveTo(p, 84);
+    ctx.lineTo(p, 93);
+    ctx.moveTo(p, size - 84);
+    ctx.lineTo(p, size - 93);
+    ctx.stroke();
+    // Left & Right ticks
+    ctx.beginPath();
+    ctx.moveTo(84, p);
+    ctx.lineTo(93, p);
+    ctx.moveTo(size - 84, p);
+    ctx.lineTo(size - 93, p);
+    ctx.stroke();
+  }
+
+  // Standard chess notation: a..h (left to right) & 8..1 (top to bottom = rank 8 down to rank 1)
+  const files = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  const ranks = ['8', '7', '6', '5', '4', '3', '2', '1'];
+
+  const drawCoord = (c: CanvasRenderingContext2D, text: string, x: number, y: number, col: string) => {
     c.save();
-    c.translate(cx, cy);
-    c.strokeStyle = col;
-    c.lineWidth = 3.2;
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    c.beginPath();
-    const kind = idx % 8;
-    if (kind === 0) {
-      c.moveTo(-r * 0.5, -r); c.lineTo(r * 0.5, r);
-      c.moveTo(r * 0.5, -r); c.lineTo(-r * 0.5, r);
-    } else if (kind === 1) {
-      c.moveTo(0, -r); c.lineTo(0, r);
-      c.moveTo(0, -r); c.lineTo(r * 0.65, -r * 0.35); c.lineTo(0, 0);
-      c.moveTo(0, 0); c.lineTo(r * 0.65, r * 0.55);
-    } else if (kind === 2) {
-      c.moveTo(-r * 0.5, -r); c.lineTo(0, 0); c.lineTo(r * 0.5, -r);
-      c.moveTo(0, 0); c.lineTo(0, r);
-    } else if (kind === 3) {
-      c.moveTo(-r * 0.45, -r); c.lineTo(r * 0.45, -r * 0.2); c.lineTo(-r * 0.45, r * 0.4); c.lineTo(r * 0.45, r);
-    } else if (kind === 4) {
-      c.moveTo(0, -r); c.lineTo(0, r);
-      c.moveTo(-r * 0.55, -r * 0.35); c.lineTo(r * 0.55, r * 0.35);
-      c.moveTo(-r * 0.55, r * 0.35); c.lineTo(r * 0.55, -r * 0.35);
-    } else if (kind === 5) {
-      c.moveTo(-r * 0.45, r); c.lineTo(-r * 0.45, -r); c.lineTo(r * 0.5, -r * 0.35); c.lineTo(-r * 0.45, r * 0.2);
-    } else if (kind === 6) {
-      c.moveTo(0, -r); c.lineTo(r * 0.55, 0); c.lineTo(0, r); c.lineTo(-r * 0.55, 0); c.closePath();
-    } else {
-      c.moveTo(-r * 0.5, -r); c.lineTo(-r * 0.5, r);
-      c.moveTo(r * 0.5, -r); c.lineTo(r * 0.5, r);
-      c.moveTo(-r * 0.5, -r * 0.25); c.lineTo(r * 0.5, r * 0.25);
-    }
-    c.stroke();
+    c.font = '700 38px Cinzel, Georgia, "Times New Roman", serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = col;
+    c.fillText(text, x, y);
     c.restore();
   };
 
-  const margin = 72;
-  const count = 13;
-  const span = size - margin * 2;
-  for (let i = 0; i < count; i++) {
-    const t = margin + (i / (count - 1)) * span;
-    // Top & Bottom
-    drawRune(ctx, t, margin, 22, i, '#e4b85b');
-    drawRune(ectx, t, margin, 22, i, '#b88228');
-    drawRune(ctx, t, size - margin, 22, i + 3, '#e4b85b');
-    drawRune(ectx, t, size - margin, 22, i + 3, '#b88228');
-    // Left & Right
-    if (i > 0 && i < count - 1) {
-      drawRune(ctx, margin, t, 22, i + 5, '#e4b85b');
-      drawRune(ectx, margin, t, 22, i + 5, '#b88228');
-      drawRune(ctx, size - margin, t, 22, i + 7, '#e4b85b');
-      drawRune(ectx, size - margin, t, 22, i + 7, '#b88228');
-    }
+  for (let i = 0; i < 8; i++) {
+    const centerPos = boardStartPx + (i + 0.5) * sqPx;
+    const fChar = files[i].toLowerCase();
+    const rChar = ranks[i];
+    // File letters (a..h) along bottom and top edges
+    drawCoord(ctx, fChar, centerPos, size - coordBandCenter, '#edd28b');
+    drawCoord(ectx, fChar, centerPos, size - coordBandCenter, '#6f5018');
+    drawCoord(ctx, fChar, centerPos, coordBandCenter, '#d8b467');
+    drawCoord(ectx, fChar, centerPos, coordBandCenter, '#583f12');
+    // Rank numbers (8..1 top-to-bottom) along left and right edges
+    drawCoord(ctx, rChar, coordBandCenter, centerPos, '#edd28b');
+    drawCoord(ectx, rChar, coordBandCenter, centerPos, '#6f5018');
+    drawCoord(ctx, rChar, size - coordBandCenter, centerPos, '#d8b467');
+    drawCoord(ectx, rChar, size - coordBandCenter, centerPos, '#583f12');
   }
 
   const map = new THREE.CanvasTexture(colorCanvas);

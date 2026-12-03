@@ -25,6 +25,8 @@ function easeOutBack(t: number): number {
 }
 
 export class PieceAnimator {
+  public speedMultiplier = 1.0;
+
   constructor(
     private readonly vfx: WizardVFX,
     private readonly audio: WizardAudio
@@ -33,12 +35,13 @@ export class PieceAnimator {
   private async runTimed(duration: number, onUpdate: (t: number, dt: number) => void): Promise<void> {
     let elapsed = 0;
     let last = performance.now();
-    while (elapsed < duration) {
+    const effDuration = Math.max(0.01, duration / this.speedMultiplier);
+    while (elapsed < effDuration) {
       const now = await sleepFrame();
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       elapsed += dt;
-      onUpdate(Math.min(1, elapsed / duration), dt);
+      onUpdate(Math.min(1, elapsed / effDuration), dt * this.speedMultiplier);
     }
     onUpdate(1, 0);
   }
@@ -50,9 +53,17 @@ export class PieceAnimator {
     });
   }
 
-  public async walkTo(rig: PieceRig, startPos: THREE.Vector3, endPos: THREE.Vector3): Promise<void> {
+  public async walkTo(
+    rig: PieceRig,
+    startPos: THREE.Vector3,
+    endPos: THREE.Vector3,
+    setIdleOnEnd = true
+  ): Promise<void> {
     const dist = startPos.distanceTo(endPos);
-    if (dist < 0.01) return;
+    if (dist < 0.01) {
+      if (setIdleOnEnd) rig.animState = 'idle';
+      return;
+    }
 
     rig.animState = 'moving';
     const targetYaw = Math.atan2(endPos.x - startPos.x, endPos.z - startPos.z);
@@ -60,7 +71,7 @@ export class PieceAnimator {
 
     if (rig.type === 'n') {
       await this.gallopLeap(rig, startPos, endPos, 0.7);
-      rig.animState = 'idle';
+      if (setIdleOnEnd) rig.animState = 'idle';
       return;
     }
 
@@ -70,6 +81,13 @@ export class PieceAnimator {
     const stepFreq = heavy ? 8.5 : 12.0;
     let nextStepPhase = Math.PI * 0.5;
 
+    const bRest = rig.restPoses.get(rig.body);
+    const bBaseY = bRest ? bRest.pos.y : 0;
+    const bBaseZ = bRest ? bRest.pos.z : 0;
+    const bBaseRotX = bRest ? bRest.rot.x : 0;
+    const bBaseRotY = bRest ? bRest.rot.y : 0;
+    const bBaseRotZ = bRest ? bRest.rot.z : 0;
+
     await this.runTimed(duration, (t) => {
       const e = easeInOutQuad(t);
       rig.root.position.lerpVectors(startPos, endPos, e);
@@ -77,8 +95,11 @@ export class PieceAnimator {
       const phase = t * duration * stepFreq;
       const swing = Math.sin(phase);
       const bob = Math.abs(Math.sin(phase)) * (heavy ? 0.06 : 0.085);
-      rig.body.position.y = bob;
-      rig.body.rotation.z = Math.cos(phase) * 0.035;
+      rig.body.position.y = bBaseY + bob;
+      rig.body.position.z = THREE.MathUtils.lerp(rig.body.position.z, bBaseZ, Math.min(1, t * 6));
+      rig.body.rotation.x = THREE.MathUtils.lerp(rig.body.rotation.x, bBaseRotX, Math.min(1, t * 6));
+      rig.body.rotation.y = THREE.MathUtils.lerp(rig.body.rotation.y, bBaseRotY, Math.min(1, t * 6));
+      rig.body.rotation.z = bBaseRotZ + Math.cos(phase) * 0.035;
 
       if (rig.torso) {
         const tBase = rig.restPoses.get(rig.torso);
@@ -115,8 +136,29 @@ export class PieceAnimator {
       }
     });
 
+    // Smooth settle back to neutral stance so transition to continuous idle breathing never snaps
+    const settleStart = new Map<THREE.Object3D, { pos: THREE.Vector3; rot: THREE.Euler }>();
+    rig.restPoses.forEach((_, obj) => {
+      if (obj === rig.root) return;
+      settleStart.set(obj, { pos: obj.position.clone(), rot: obj.rotation.clone() });
+    });
+    await this.runTimed(0.11, (t) => {
+      const e = easeInOutQuad(t);
+      rig.restPoses.forEach((rest, obj) => {
+        if (obj === rig.root) return;
+        const s = settleStart.get(obj);
+        if (!s) return;
+        obj.position.lerpVectors(s.pos, rest.pos, e);
+        obj.rotation.x = THREE.MathUtils.lerp(s.rot.x, rest.rot.x, e);
+        obj.rotation.y = THREE.MathUtils.lerp(s.rot.y, rest.rot.y, e);
+        obj.rotation.z = THREE.MathUtils.lerp(s.rot.z, rest.rot.z, e);
+      });
+    });
+
     resetRestPoses(rig);
-    rig.animState = 'idle';
+    if (setIdleOnEnd) {
+      rig.animState = 'idle';
+    }
   }
 
   private async gallopLeap(
@@ -179,22 +221,13 @@ export class PieceAnimator {
 
     if (attacker.type === 'n') {
       await this.knightCaptureFinisher(attacker, victim, startPos, targetPos, accentHex, onShatterVictim);
+      resetRestPoses(attacker);
     } else {
-      // Bishop & Queen attack directly from their current square before advancing;
-      // melee pieces (Pawn, Rook, King) march to close combat range first.
-      if (!isCaster) {
-        const standoffDist = Math.min(dist * 0.45, 0.98);
-        const combatPos = targetPos.clone().addScaledVector(dirNorm, -standoffDist);
-        if (combatPos.distanceTo(startPos) > 0.22) {
-          await this.walkTo(attacker, startPos, combatPos);
-          attacker.animState = 'attacking';
-          await this.rotateTowards(attacker, attackYaw, 0.08);
-        }
-      }
-
+      // Every piece attacks cleanly from its own square, destroys the enemy, then peacefully advances to targetPos.
       switch (attacker.type) {
         case 'p':
           await this.pawnFinisher(attacker, victim, targetPos, onShatterVictim);
+          await this.sheathePawnSwords(attacker);
           break;
         case 'r':
           await this.rookFinisher(attacker, victim, targetPos, accentHex, onShatterVictim);
@@ -210,19 +243,17 @@ export class PieceAnimator {
           break;
       }
 
-      // Advance smoothly onto the destroyed enemy's square
-      await this.walkTo(attacker, attacker.root.position.clone(), targetPos);
-
-      // Dual-wielding Pawn cleanly sheathes both blades back into crossed scabbards after combat
-      if (attacker.type === 'p') {
-        await this.sheathePawnSwords(attacker);
-      }
+      // Peacefully march from origin square onto the captured square (keeping animState='moving' until home turn finishes)
+      await this.walkTo(attacker, attacker.root.position.clone(), targetPos, false);
     }
 
     victim.animState = 'defeat';
     const homeYaw = attacker.color === 'w' ? Math.PI : 0;
     await this.rotateTowards(attacker, homeYaw, 0.22);
+    attacker.root.position.copy(targetPos);
     resetRestPoses(attacker);
+    attacker.root.visible = true;
+    attacker.body.visible = true;
     attacker.animState = 'idle';
   }
 
@@ -450,33 +481,93 @@ export class PieceAnimator {
     accentHex: number,
     onShatter: () => void
   ): Promise<void> {
+    // Advance close to the victim's square before delivering the melee shield bash & slam
+    const startPos = attacker.root.position.clone();
+    const toTarget = targetPos.clone().sub(startPos);
+    const dist = toTarget.length();
+    if (dist > 1.35) {
+      const dirNorm = toTarget.normalize();
+      const approachPos = targetPos.clone().addScaledVector(dirNorm, -1.05);
+      await this.walkTo(attacker, startPos, approachPos, false);
+      attacker.animState = 'attacking';
+      await this.rotateTowards(attacker, Math.atan2(dirNorm.x, dirNorm.z), 0.1);
+    }
+
     this.audio.playAttackWindup('r');
-    const earthHex = attacker.color === 'w' ? 0xffbb44 : 0xff3b1f;
+    const impactHex = attacker.color === 'w' ? 0xd9a84e : 0xff7b29;
+    const bBase = attacker.restPoses.get(attacker.body);
+    const lBase = attacker.leftArm ? attacker.restPoses.get(attacker.leftArm) : undefined;
+    const rBase = attacker.rightArm ? attacker.restPoses.get(attacker.rightArm) : undefined;
+    const baseBy = bBase ? bBase.pos.y : 0;
+    const baseBz = bBase ? bBase.pos.z : 0;
 
-    // 1. Tower lifts slightly, turret knight raises greatsword + shield skyward
-    await this.runTimed(0.38, (t) => {
+    // 1. Brace heavy tower shield in front & coil fortress weight backward
+    await this.runTimed(0.32, (t) => {
+      const e = easeInOutQuad(t);
+      attacker.body.position.z = baseBz - 0.14 * e;
+      attacker.body.rotation.x = -0.14 * e;
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.y = lBase.rot.y + 0.55 * e;
+        attacker.leftArm.rotation.x = lBase.rot.x - 0.18 * e;
+      }
+      if (attacker.rightArm && rBase) {
+        attacker.rightArm.rotation.x = rBase.rot.x + 0.35 * e;
+      }
+    });
+
+    // 2. Heavy Shield Bash ram forward!
+    this.vfx.spawnDustPuff(attacker.root.position.clone().setY(0.1), 8, 1.3);
+    await this.runTimed(0.16, (t) => {
+      const e = Math.min(1, t * 1.15);
+      attacker.body.position.z = THREE.MathUtils.lerp(baseBz - 0.14, baseBz + 0.24, e);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(-0.14, 0.24, e);
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.y = THREE.MathUtils.lerp(lBase.rot.y + 0.55, lBase.rot.y + 0.85, e);
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(lBase.rot.x - 0.18, lBase.rot.x + 0.28, e);
+      }
+    });
+
+    // Shield bash jolts target backward with sparks & dust
+    this.vfx.spawnImpactFlash(targetPos.clone().setY(0.85), impactHex, 10, 0.28);
+    this.vfx.spawnSparks(targetPos.clone().setY(0.85), impactHex, 14, 2.8);
+    this.vfx.spawnDustPuff(targetPos, 10, 1.5);
+    this.vfx.addShake(0.22);
+    victim.body.position.z -= 0.16;
+    victim.body.rotation.x = -0.22;
+
+    // 3. Fortress rises slightly then slams straight down with immense stone weight!
+    await this.runTimed(0.24, (t) => {
       const e = easeOutBack(t);
-      attacker.body.position.y = 0.24 * e;
-      if (attacker.rightArm) attacker.rightArm.rotation.x = -2.35 * e;
-      if (attacker.leftArm) attacker.leftArm.rotation.x = -0.9 * e;
+      attacker.body.position.y = baseBy + 0.32 * e;
+      attacker.body.position.z = THREE.MathUtils.lerp(baseBz + 0.24, baseBz + 0.12, t);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(0.24, -0.1, t);
     });
 
-    // 2. Seismic fortress slam
-    await this.runTimed(0.14, (t) => {
-      attacker.body.position.y = THREE.MathUtils.lerp(0.24, -0.04, t);
-      if (attacker.rightArm) attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.35, 0.7, t);
-      if (attacker.leftArm) attacker.leftArm.rotation.x = THREE.MathUtils.lerp(-0.9, 0.3, t);
+    await this.runTimed(0.12, (t) => {
+      attacker.body.position.y = THREE.MathUtils.lerp(baseBy + 0.32, baseBy - 0.06, t);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(-0.1, 0.16, t);
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(lBase.rot.x + 0.28, lBase.rot.x - 0.05, t);
+      }
     });
 
+    // 4. Physical seismic crush — stone debris, shockwave, heavy dust clouds (no arcane magic circles)
     this.audio.playAttackImpact('r');
-    this.vfx.spawnImpactFlash(targetPos.clone().setY(0.8), earthHex, 15, 0.4);
-    this.vfx.spawnMagicCircle(targetPos, earthHex, 0.85, 0.65);
-    this.vfx.spawnShockwave(targetPos, earthHex, 3.5, 0.64);
-    this.vfx.spawnShockwave(targetPos, accentHex, 2.4, 0.48);
-    this.vfx.spawnDebrisExplosion(targetPos, victim.color, 40, 1.38);
-    this.vfx.addShake(0.38);
+    this.vfx.spawnImpactFlash(targetPos.clone().setY(0.65), impactHex, 14, 0.36);
+    this.vfx.spawnShockwave(targetPos, impactHex, 3.6, 0.56);
+    this.vfx.spawnShockwave(targetPos, accentHex, 2.4, 0.44);
+    this.vfx.spawnDustPuff(targetPos, 18, 2.2);
+    this.vfx.spawnDustPuff(attacker.root.position.clone().setY(0.1), 10, 1.6);
+    this.vfx.spawnDebrisExplosion(targetPos, victim.color, 44, 1.42);
+    this.vfx.addShake(0.42);
     onShatter();
-    await this.runTimed(0.28, () => {});
+
+    await this.runTimed(0.28, (t) => {
+      const e = easeInOutQuad(t);
+      attacker.body.position.y = THREE.MathUtils.lerp(baseBy - 0.06, baseBy, e);
+      attacker.body.position.z = THREE.MathUtils.lerp(baseBz + 0.12, baseBz, e);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(0.16, bBase ? bBase.rot.x : 0, e);
+    });
   }
 
   /**
@@ -555,8 +646,10 @@ export class PieceAnimator {
     onShatter: () => void
   ): Promise<void> {
     this.audio.playCelestialCast();
-    const celestialHex = 0x2cb8ff;
-    const celestialBright = 0x7ae2ff;
+    const isWhite = attacker.color === 'w';
+    const celestialHex = isWhite ? 0x2cb8ff : 0xffaa2b;
+    const celestialBright = isWhite ? 0x7ae2ff : 0xffe07a;
+    const celestialCore = isWhite ? 0xe6f8ff : 0xfff3c4;
 
     const rBase = attacker.rightArm ? attacker.restPoses.get(attacker.rightArm) : undefined;
     const lBase = attacker.leftArm ? attacker.restPoses.get(attacker.leftArm) : undefined;
@@ -601,7 +694,7 @@ export class PieceAnimator {
     });
 
     // 2. Mysterious celestial sky vortex forms high above the targeted enemy
-    this.vfx.spawnCelestialVortex(targetPos, celestialHex, 1.45, 1.28);
+    this.vfx.spawnCelestialVortex(targetPos, celestialHex, 1.45, 1.28, celestialBright);
     this.vfx.spawnMagicCircle(targetPos, celestialHex, 0.92, 1.15);
     this.vfx.spawnCelestialMotes(targetPos, celestialBright, 14, 0.72, true);
 
@@ -616,20 +709,36 @@ export class PieceAnimator {
 
     // 3. Powerful column of celestial energy descends from the overhead vortex
     this.audio.playCelestialBeam();
-    this.vfx.spawnCelestialColumn(targetPos, celestialHex, 4.5, 0.58, 0.74);
+    this.vfx.spawnCelestialColumn(targetPos, celestialHex, 4.5, 0.58, 0.74, celestialCore);
     this.vfx.spawnImpactFlash(targetPos.clone().setY(1.2), celestialBright, 13, 0.52);
     this.vfx.addShake(0.18);
 
-    // Surround enemy with glowing blue arcane cracks before disintegration
-    const victimMats: THREE.MeshStandardMaterial[] = [];
-    const victimSavedEmissive: Array<{ col: number; intensity: number }> = [];
+    // Clone victim materials locally so glowing cracks affect ONLY the captured piece (never shared board materials!)
+    const victimClonedMats: THREE.MeshStandardMaterial[] = [];
+    const clonedMap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     victim.root.traverse((obj) => {
       const m = obj as THREE.Mesh;
       if (!m.isMesh || m.userData.isHitbox) return;
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat && mat.isMeshStandardMaterial && !victimMats.includes(mat)) {
-        victimMats.push(mat);
-        victimSavedEmissive.push({ col: mat.emissive.getHex(), intensity: mat.emissiveIntensity });
+      const orig = m.material;
+      if (Array.isArray(orig)) {
+        m.material = orig.map((om) => {
+          if (!om || !(om as THREE.MeshStandardMaterial).isMeshStandardMaterial) return om;
+          let cloned = clonedMap.get(om);
+          if (!cloned) {
+            cloned = (om as THREE.MeshStandardMaterial).clone();
+            clonedMap.set(om, cloned);
+            victimClonedMats.push(cloned);
+          }
+          return cloned;
+        });
+      } else if (orig && (orig as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+        let cloned = clonedMap.get(orig);
+        if (!cloned) {
+          cloned = (orig as THREE.MeshStandardMaterial).clone();
+          clonedMap.set(orig, cloned);
+          victimClonedMats.push(cloned);
+        }
+        m.material = cloned;
       }
     });
 
@@ -641,19 +750,13 @@ export class PieceAnimator {
       victim.body.position.x = (Math.random() - 0.5) * 0.14;
       victim.body.position.z = (Math.random() - 0.5) * 0.14;
       victim.body.position.y = 0.16 + Math.sin(t * Math.PI * 6) * 0.04;
-      victimMats.forEach((mat) => {
+      victimClonedMats.forEach((mat) => {
         mat.emissive.setHex(celestialHex);
         mat.emissiveIntensity = 1.6 * t;
       });
     });
 
-    // Restore victim's shared material emissives immediately before shatter
-    victimMats.forEach((mat, i) => {
-      mat.emissive.setHex(victimSavedEmissive[i].col);
-      mat.emissiveIntensity = victimSavedEmissive[i].intensity;
-    });
-
-    // 4. Celestial disintegration into stone fragments & lingering blue magical dust
+    // 4. Celestial disintegration into stone fragments & lingering magical dust
     this.audio.playAttackImpact('q');
     this.vfx.spawnImpactFlash(targetPos.clone().setY(0.95), celestialBright, 15, 0.48);
     this.vfx.spawnShockwave(targetPos, celestialHex, 3.4, 0.65);
@@ -662,6 +765,7 @@ export class PieceAnimator {
     this.vfx.spawnCelestialMotes(targetPos, celestialBright, 24, 1.1, false);
     this.vfx.addShake(0.28);
     onShatter();
+    victimClonedMats.forEach((mat) => mat.dispose());
 
     // 5. Gradually lower staff & fade celestial intensity before Queen advances
     await this.runTimed(0.32, (t, dt) => {
@@ -692,16 +796,28 @@ export class PieceAnimator {
     onShatter: () => void
   ): Promise<void> {
     this.audio.playAttackWindup('k');
-    const royalHex = attacker.color === 'w' ? 0xffd269 : 0xff3e29;
+    const royalHex = attacker.color === 'w' ? 0xffd269 : 0xff5a29;
+    const bBase = attacker.restPoses.get(attacker.body);
+    const rBase = attacker.rightArm ? attacker.restPoses.get(attacker.rightArm) : undefined;
+    const lBase = attacker.leftArm ? attacker.restPoses.get(attacker.leftArm) : undefined;
+    const bodyBaseY = bBase ? bBase.pos.y : 0;
+    const bodyBaseRotY = bBase ? bBase.rot.y : 0;
+    const swordMid = attacker.root.position.clone().lerp(targetPos, 0.58).setY(0.95);
 
-    this.vfx.spawnMagicCircle(targetPos, royalHex, 0.92, 0.9);
-
-    // 1. Draw colossal greatsword skyward with sparks
+    // 1. King grips greatsword firmly, bends/leans to the side in heavy royal preparation
     await this.runTimed(0.42, (t) => {
-      const e = easeOutBack(t);
-      if (attacker.rightArm) attacker.rightArm.rotation.x = -2.45 * e;
-      if (attacker.leftArm) attacker.leftArm.rotation.x = -0.65 * e;
-      attacker.body.rotation.x = -0.15 * e;
+      const e = easeInOutQuad(t);
+      if (attacker.rightArm && rBase) {
+        attacker.rightArm.rotation.x = rBase.rot.x - 1.35 * e;
+        attacker.rightArm.rotation.z = rBase.rot.z - 0.48 * e;
+      }
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.x = lBase.rot.x - 0.95 * e;
+        attacker.leftArm.rotation.z = lBase.rot.z + 0.36 * e;
+      }
+      attacker.body.rotation.y = bodyBaseRotY - 0.36 * e;
+      attacker.body.rotation.z = -0.22 * e;
+      attacker.body.rotation.x = -0.10 * e;
       if (Math.random() < 0.45 && attacker.effectOrigin) {
         const p = new THREE.Vector3();
         attacker.effectOrigin.getWorldPosition(p);
@@ -709,22 +825,194 @@ export class PieceAnimator {
       }
     });
 
-    // 2. Monarch's judgment greatsword execution
-    await this.runTimed(0.15, (t) => {
-      if (attacker.rightArm) {
-        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(-2.45, 0.9, t);
+    // 2. Explosive 180-degree crushing spin/slash attack with full armored authority
+    let trailSpawned = false;
+    let shattered = false;
+    await this.runTimed(0.34, (t) => {
+      const swing = t * t * (3 - 2 * t);
+      attacker.body.rotation.y = THREE.MathUtils.lerp(bodyBaseRotY - 0.36, bodyBaseRotY + Math.PI, swing);
+      attacker.body.rotation.z = THREE.MathUtils.lerp(-0.22, 0.16, swing);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(-0.10, 0.24, swing);
+      attacker.body.position.y = bodyBaseY + Math.sin(t * Math.PI) * 0.14;
+
+      if (attacker.rightArm && rBase) {
+        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(rBase.rot.x - 1.35, rBase.rot.x - 0.55, swing);
+        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(rBase.rot.z - 0.48, rBase.rot.z + 0.88, swing);
       }
-      attacker.body.rotation.x = THREE.MathUtils.lerp(-0.15, 0.34, t);
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(lBase.rot.x - 0.95, lBase.rot.x - 0.25, swing);
+      }
+
+      if (!trailSpawned && t >= 0.35) {
+        trailSpawned = true;
+        this.vfx.spawnSwordTrail(swordMid, yaw, -0.28, royalHex, 0.34);
+        this.vfx.spawnSwordTrail(swordMid.clone().setY(1.15), yaw + 0.4, 0.22, 0xffedb0, 0.28);
+      }
+
+      if (!shattered && t >= 0.72) {
+        shattered = true;
+        this.audio.playAttackImpact('k');
+        this.vfx.spawnImpactFlash(targetPos.clone().setY(1.0), royalHex, 18, 0.46);
+        this.vfx.spawnSlashArc(targetPos, yaw, royalHex, 0.25);
+        this.vfx.spawnShockwave(targetPos, royalHex, 3.8, 0.65);
+        this.vfx.spawnDustPuff(targetPos, 14, 1.8);
+        this.vfx.spawnDebrisExplosion(targetPos, victim.color, 44, 1.45);
+        this.vfx.addShake(0.42);
+        onShatter();
+      }
     });
 
-    this.audio.playAttackImpact('k');
-    this.vfx.spawnImpactFlash(targetPos.clone().setY(1.0), royalHex, 16, 0.45);
-    this.vfx.spawnLightPillar(targetPos, royalHex, 5.0, 0.65, 0.55);
-    this.vfx.spawnSlashArc(targetPos, yaw, royalHex, 0.55);
-    this.vfx.spawnShockwave(targetPos, royalHex, 3.5, 0.65);
-    this.vfx.spawnDebrisExplosion(targetPos, victim.color, 42, 1.4);
-    this.vfx.addShake(0.38);
-    onShatter();
-    await this.runTimed(0.3, () => {});
+    // 3. Heavy follow-through pause then authoritative turn back forward
+    await this.runTimed(0.16, () => {});
+    await this.runTimed(0.24, (t) => {
+      const e = easeInOutQuad(t);
+      attacker.body.rotation.y = THREE.MathUtils.lerp(bodyBaseRotY + Math.PI, bodyBaseRotY, e);
+      attacker.body.rotation.z = THREE.MathUtils.lerp(0.16, bBase ? bBase.rot.z : 0, e);
+      attacker.body.rotation.x = THREE.MathUtils.lerp(0.24, bBase ? bBase.rot.x : 0, e);
+      if (attacker.rightArm && rBase) {
+        attacker.rightArm.rotation.x = THREE.MathUtils.lerp(rBase.rot.x - 0.55, rBase.rot.x, e);
+        attacker.rightArm.rotation.z = THREE.MathUtils.lerp(rBase.rot.z + 0.88, rBase.rot.z, e);
+      }
+      if (attacker.leftArm && lBase) {
+        attacker.leftArm.rotation.x = THREE.MathUtils.lerp(lBase.rot.x - 0.25, lBase.rot.x, e);
+        attacker.leftArm.rotation.z = THREE.MathUtils.lerp(lBase.rot.z + 0.36, lBase.rot.z, e);
+      }
+    });
+  }
+
+  /**
+   * Dramatic Royal Checkmate Defeat:
+   * 1. Defeated King staggers and loses grip; greatsword detaches & clatters onto the stone board.
+   * 2. Crown's royal power orb dims and the King collapses gracefully backward/sideways onto the arena.
+   */
+  public async kingCheckmateDefeat(king: PieceRig): Promise<void> {
+    king.animState = 'defeat';
+    const kingPos = king.root.position.clone();
+    const royalHex = king.color === 'w' ? 0x62d8ff : 0xffaa2b;
+
+    const torsoTarget: THREE.Object3D = king.torso ?? king.body;
+    const tBase = king.restPoses.get(torsoTarget) ?? {
+      pos: torsoTarget.position.clone(),
+      rot: torsoTarget.rotation.clone(),
+      scale: torsoTarget.scale.clone(),
+    };
+    const rBase = king.rightArm ? king.restPoses.get(king.rightArm) : undefined;
+    const hBase = king.head ? king.restPoses.get(king.head) : undefined;
+
+    const emissiveOrig = new Map<THREE.MeshStandardMaterial, number>();
+    const clonedKingMats = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    king.glowMeshes?.forEach((m) => {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat && typeof mat.emissiveIntensity === 'number') {
+        let cloned = clonedKingMats.get(mat);
+        if (!cloned) {
+          cloned = mat.clone();
+          clonedKingMats.set(mat, cloned);
+          emissiveOrig.set(cloned, cloned.emissiveIntensity);
+        }
+        m.material = cloned;
+      }
+    });
+
+    // 1. Royal stagger — King recoils slightly, head bows, grip loosens
+    this.audio.playAttackWindup('k');
+    await this.runTimed(0.32, (t) => {
+      const e = easeInOutQuad(t);
+      torsoTarget.rotation.x = tBase.rot.x - 0.08 * e;
+      torsoTarget.rotation.z = tBase.rot.z + 0.06 * e;
+      if (king.head && hBase) {
+        king.head.rotation.x = hBase.rot.x + 0.24 * e;
+      }
+      if (king.rightArm && rBase) {
+        king.rightArm.rotation.x = rBase.rot.x + 0.22 * e;
+      }
+      emissiveOrig.forEach((base, mat) => {
+        mat.emissiveIntensity = base * (1 - 0.35 * e + Math.sin(t * 28) * 0.22);
+      });
+    });
+
+    // 2. Greatsword slips free from King's hand and clatters onto the stone tile clear of the pedestal
+    const sword = king.kingSword;
+    if (sword) {
+      king.root.attach(sword);
+      const swStartPos = sword.position.clone();
+      const swStartRot = sword.rotation.clone();
+      const swEndPos = new THREE.Vector3(swStartPos.x + 0.52, 0.06, swStartPos.z + 0.54);
+      const swEndRotX = swStartRot.x - Math.PI * 0.48;
+      const swEndRotY = swStartRot.y + 0.48;
+      const swEndRotZ = swStartRot.z + 0.18;
+      let swordLanded = false;
+
+      await this.runTimed(0.44, (t) => {
+        const dropT = Math.min(1, t / 0.72);
+        const grav = dropT * dropT;
+        const bounce = t > 0.72 ? Math.sin(((t - 0.72) / 0.28) * Math.PI) * 0.055 : 0;
+
+        sword.position.x = THREE.MathUtils.lerp(swStartPos.x, swEndPos.x, dropT);
+        sword.position.z = THREE.MathUtils.lerp(swStartPos.z, swEndPos.z, dropT);
+        sword.position.y = THREE.MathUtils.lerp(swStartPos.y, swEndPos.y, grav) + bounce;
+
+        sword.rotation.x = THREE.MathUtils.lerp(swStartRot.x, swEndRotX, grav);
+        sword.rotation.y = THREE.MathUtils.lerp(swStartRot.y, swEndRotY, dropT);
+        sword.rotation.z = THREE.MathUtils.lerp(swStartRot.z, swEndRotZ, dropT);
+
+        if (!swordLanded && t >= 0.72) {
+          swordLanded = true;
+          this.audio.playSwordDrop();
+          const dropWorld = new THREE.Vector3();
+          sword.getWorldPosition(dropWorld);
+          dropWorld.y = 0.08;
+          this.vfx.spawnSparks(dropWorld, royalHex, 10, 2.4);
+          this.vfx.spawnDustPuff(dropWorld, 6, 0.9);
+        }
+      });
+    }
+
+    // Brief poignant pause after disarming before the monarch falls
+    await this.runTimed(0.14, () => {});
+
+    // 3. Dramatic royal collapse backward / diagonally opposite while pedestal stays grounded
+    const startTiltX = torsoTarget.rotation.x;
+    const startTiltZ = torsoTarget.rotation.z;
+    const endTiltX = tBase.rot.x - 1.40; // ~80 deg backward fall resting atop stone board
+    const endTiltZ = tBase.rot.z - 0.22; // slight dignified opposite-side cant
+    let collapsedImpact = false;
+
+    await this.runTimed(0.84, (t) => {
+      // Accelerating fall with heavy cushioned final settle
+      let fallP: number;
+      if (t < 0.78) {
+        const nt = t / 0.78;
+        fallP = nt * nt * nt;
+      } else {
+        const bt = (t - 0.78) / 0.22;
+        fallP = 1 - Math.sin(bt * Math.PI) * 0.045;
+      }
+
+      torsoTarget.rotation.x = THREE.MathUtils.lerp(startTiltX, endTiltX, fallP);
+      torsoTarget.rotation.z = THREE.MathUtils.lerp(startTiltZ, endTiltZ, fallP);
+      torsoTarget.position.y = tBase.pos.y - 0.04 * fallP;
+
+      if (king.rightArm && rBase) {
+        king.rightArm.rotation.x = THREE.MathUtils.lerp(rBase.rot.x + 0.22, rBase.rot.x - 0.35, fallP);
+      }
+      if (king.head && hBase) {
+        king.head.rotation.x = THREE.MathUtils.lerp(hBase.rot.x + 0.24, hBase.rot.x - 0.12, fallP);
+      }
+
+      // Crown magical orb dims away as King falls
+      emissiveOrig.forEach((base, mat) => {
+        mat.emissiveIntensity = Math.max(0.12, base * (0.65 * (1 - fallP) + 0.08));
+      });
+
+      if (!collapsedImpact && t >= 0.78) {
+        collapsedImpact = true;
+        this.audio.playKingCollapse();
+        this.vfx.spawnShockwave(kingPos, royalHex, 2.6, 0.58);
+        this.vfx.spawnDustPuff(kingPos.clone().add(new THREE.Vector3(0, 0.1, -0.45)), 16, 1.9);
+        this.vfx.spawnSparks(kingPos.clone().setY(0.35), royalHex, 14, 2.6);
+        this.vfx.addShake(0.28);
+      }
+    });
   }
 }

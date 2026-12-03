@@ -7,230 +7,552 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;800&family=Inter:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Inter:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
   </head>
   <body>
-    <div id="app">
+    <div id="app" data-cinematic-hud="false" data-reduced-motion="false">
       <canvas id="chess-canvas"></canvas>
 
-      <!-- Top Bar -->
-      <header class="hud-topbar">
-        <div class="brand">
-          <span class="brand-crest" aria-hidden="true">♔</span>
-          <div>
-            <h1>WIZARD'S CHESS</h1>
-            <p class="subtitle">Enchanted Stone Arena</p>
-          </div>
+      <!-- Top HUD Rail -->
+      <header class="hud-bar">
+        <div class="hud-brand">
+          <svg class="brand-emblem" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+            <path
+              d="M5 22h18M7 19l1.2-9.5L11.5 13 14 6.5 16.5 13l3.3-3.5L21 19H7Z"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linejoin="round"
+            />
+            <circle cx="14" cy="4.5" r="1.3" fill="currentColor" />
+            <path d="M6.5 24.5h15" stroke="currentColor" stroke-width="1.2" opacity="0.65" />
+          </svg>
+          <span class="brand-title">Wizard’s Chess</span>
         </div>
 
-        <div class="turn-pill" id="turn-pill">
-          <span class="turn-dot" id="turn-dot"></span>
-          <span id="turn-text">White's Turn</span>
-          <span class="check-badge hidden" id="check-badge">CHECK</span>
+        <div class="hud-turn" id="turn-banner" aria-live="polite">
+          <span class="turn-crest" id="turn-dot" aria-hidden="true"></span>
+          <span class="turn-label" id="turn-text">Marble to Move</span>
+          <span class="turn-counter" id="turn-counter">Turn 1</span>
+          <span class="check-sigil hidden" id="check-badge">Check</span>
         </div>
 
-        <div class="topbar-actions">
-          <button class="btn-icon" id="btn-showcase" title="Preview Piece Attack Effects">
-            <span class="btn-label">Attack Showcase</span>
+        <nav class="hud-actions" aria-label="Match controls">
+          <button class="hud-btn" id="btn-undo" title="Undo Move (U)" aria-label="Undo Move">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M7.5 5.5 3.5 9.5l4 4M4 9.5h8.5a4.5 4.5 0 1 1 0 9H10"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-text">Undo</span>
           </button>
-          <button class="btn-icon" id="btn-cinematic" title="Switch between Cinematic Zoom and Action Full-Board Camera">
-            <span class="btn-label">Style: <strong id="cinematic-state">Cinematic</strong></span>
+
+          <button class="hud-btn" id="btn-camera" title="Cycle Camera Angle (V)" aria-label="Cycle Camera Angle">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5Z"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+              <circle cx="10" cy="10" r="2.2" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+            <span class="btn-text">View</span>
           </button>
-          <button class="btn-icon" id="btn-camera" title="Cycle Camera Angle">
-            <span class="btn-label">View</span>
+
+          <button class="hud-btn" id="btn-sound" title="Toggle Audio Mute (M)" aria-label="Toggle Audio Mute">
+            <svg class="ui-icon" id="icon-sound-on" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 8v4h3.2L11 15.5V4.5L6.7 8H3.5Z"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M14 7.2a4.2 4.2 0 0 1 0 5.6M16.2 5.2a7 7 0 0 1 0 9.6"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <svg class="ui-icon hidden" id="icon-sound-off" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 8v4h3.2L11 15.5V4.5L6.7 8H3.5ZM14 8l4 4m0-4-4 4"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-text" id="sound-label">Audio</span>
           </button>
-          <button class="btn-icon" id="btn-quality" title="Cycle Graphics Quality (Low / Medium / High)">
-            <span class="btn-label">GFX: <strong id="quality-label">High</strong></span>
+
+          <button class="hud-btn" id="btn-fullscreen" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M3.5 7V3.5H7M13 3.5h3.5V7M16.5 13v3.5H13M7 16.5H3.5V13"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
-          <button class="btn-icon" id="btn-sound" title="Toggle Sound">
-            <span class="btn-label" id="sound-label">Sound: ON</span>
+
+          <button class="hud-btn" id="btn-settings" title="Chamber Settings & Showcase (,)" aria-label="Open Settings">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="2.6" stroke="currentColor" stroke-width="1.5" />
+              <path
+                d="M10 2.8v1.6m0 11.2v1.6M4.9 4.9l1.1 1.1m8 8 1.1 1.1M2.8 10h1.6m11.2 0h1.6M4.9 15.1 6 14m8-8 1.1-1.1"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="btn-text">Settings</span>
           </button>
-          <button class="btn-icon" id="btn-settings" title="Game Mode & Difficulty">
-            <span class="btn-label">Mode</span>
+
+          <button class="hud-btn hud-btn-primary" id="btn-new-game" title="Start New Match">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path
+                d="M4.5 15.5 15 5m0 0h-4.5M15 5v4.5M5.5 7l7.5 7.5"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-text">New Match</span>
           </button>
-          <button class="btn-icon" id="btn-undo" title="Undo Move">
-            <span class="btn-label">Undo</span>
-          </button>
-          <button class="btn-primary" id="btn-new-game">New Match</button>
-        </div>
+        </nav>
       </header>
 
-      <!-- Captured Pieces & Advantage (Left Floating Card) -->
-      <aside class="hud-panel hud-left">
-        <div class="panel-section">
-          <div class="panel-title">
-            <span>Obsidian Fallen</span>
-            <span class="advantage" id="adv-white"></span>
+      <!-- Cinematic Combat Banner (Shown only during capture / spell cinematics) -->
+      <div class="cinematic-banner" id="cinematic-banner" aria-hidden="true">
+        <span class="cinematic-caption" id="cinematic-caption">Arcane Clash</span>
+      </div>
+
+      <!-- Compact Drawer Toggles for Tablet / Mobile -->
+      <div class="drawer-toggles">
+        <button class="drawer-toggle-btn" id="btn-toggle-ledger-drawer" aria-label="Toggle Battle Log">
+          <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4 5h12M4 10h12M4 15h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span>Ledger</span>
+        </button>
+        <button class="drawer-toggle-btn" id="btn-toggle-chronicle-drawer" aria-label="Toggle Move Chronicle">
+          <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path
+              d="M5 3.5h10v13H5v-13Zm3 3.5h4M8 10h4M8 13h2.5"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>Chronicle</span>
+        </button>
+      </div>
+
+      <!-- Left Wing: Fallen Material & Combat Log -->
+      <aside class="hud-wing hud-left" id="panel-ledger" aria-label="Battle Ledger">
+        <section class="wing-section hidden" id="fallen-section">
+          <div class="wing-header">
+            <span class="wing-title">Fallen</span>
           </div>
-          <div class="captured-row" id="captured-black"></div>
-        </div>
-        <div class="panel-divider"></div>
-        <div class="panel-section">
-          <div class="panel-title">
-            <span>Marble Fallen</span>
-            <span class="advantage" id="adv-black"></span>
+          <div class="fallen-group hidden" id="fallen-black-group">
+            <div class="fallen-meta">
+              <span class="fallen-faction">Obsidian</span>
+              <span class="advantage" id="adv-white"></span>
+            </div>
+            <div class="captured-row" id="captured-black"></div>
           </div>
-          <div class="captured-row" id="captured-white"></div>
-        </div>
-        <div class="panel-divider"></div>
-        <div class="panel-section">
-          <div class="panel-title"><span>Combat Log</span></div>
+          <div class="fallen-group hidden" id="fallen-white-group">
+            <div class="fallen-meta">
+              <span class="fallen-faction">Marble</span>
+              <span class="advantage" id="adv-black"></span>
+            </div>
+            <div class="captured-row" id="captured-white"></div>
+          </div>
+        </section>
+
+        <section class="wing-section" id="combat-section">
+          <div class="wing-header">
+            <span class="wing-title">Combat Log</span>
+            <button class="wing-collapse-btn" id="btn-toggle-combat" title="Collapse Combat Log" aria-expanded="true">
+              <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
           <div class="combat-feed" id="combat-feed">
             <div class="feed-item muted">Select a marble piece to command it.</div>
           </div>
+        </section>
+      </aside>
+
+      <!-- Right Wing: Move Chronicle -->
+      <aside class="hud-wing hud-right" id="panel-history" aria-label="Move Chronicle">
+        <div class="wing-header">
+          <span class="wing-title">Chronicle</span>
+          <div class="wing-header-right">
+            <span class="move-total" id="move-total">0 moves</span>
+            <button class="wing-collapse-btn" id="btn-toggle-history" title="Collapse Chronicle" aria-expanded="true">
+              <svg class="chevron-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="moves-list" id="moves-list">
+          <div class="empty-chronicle">Awaiting opening move</div>
         </div>
       </aside>
 
-      <!-- Move History & Quick Controls (Right Floating Card) -->
-      <aside class="hud-panel hud-right" id="panel-history">
-        <div class="panel-title">
-          <span>Chronicle</span>
-          <button class="btn-mini" id="btn-toggle-history" title="Collapse">−</button>
-        </div>
-        <div class="moves-list" id="moves-list"></div>
+      <!-- Optional Developer Performance Overlay (Hidden by default) -->
+      <aside class="perf-overlay hidden" id="perf-overlay" aria-label="Performance Diagnostics">
+        <div class="perf-row"><span>FPS</span><strong id="perf-fps">--</strong></div>
+        <div class="perf-row"><span>Frame</span><strong id="perf-ms">-- ms</strong></div>
+        <div class="perf-row"><span>Calls</span><strong id="perf-calls">--</strong></div>
+        <div class="perf-row"><span>Tris</span><strong id="perf-tris">--</strong></div>
+        <div class="perf-row"><span>Mem</span><strong id="perf-mem">--</strong></div>
       </aside>
 
-      <!-- Bottom Hints -->
-      <footer class="hud-footer">
-        <span>Grab &amp; drop a piece (or click) to move · Drag empty board to orbit · Scroll to zoom</span>
-        <span class="perf-pill" id="perf-readout">-- FPS</span>
+      <!-- Minimal Bottom Controls Whisper -->
+      <footer class="hud-hint" id="hud-hint">
+        <span>Drag or click piece to move</span>
+        <span class="hint-sep" aria-hidden="true">/</span>
+        <span>Drag board to orbit</span>
+        <span class="hint-sep" aria-hidden="true">/</span>
+        <span>Scroll to zoom</span>
       </footer>
 
       <!-- Pawn Promotion Modal -->
-      <div class="modal-backdrop hidden" id="promotion-modal">
-        <div class="modal-card">
-          <h2>Ascend Your Pawn</h2>
-          <p>Choose the enchanted form this warrior shall take:</p>
+      <div class="modal-backdrop hidden" id="promotion-modal" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+        <div class="modal-card modal-compact">
+          <div class="modal-head">
+            <h2 id="promo-title">Ascend Your Pawn</h2>
+            <p>Select the enchanted form this warrior shall assume.</p>
+          </div>
           <div class="promo-grid">
-            <button class="promo-btn" data-piece="q">
-              <span class="promo-glyph">♕</span>
+            <button class="choice-tile promo-btn" data-piece="q">
+              <svg class="piece-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M6 25h20M8 21l-2-9 5 4 5-8 5 8 5-4-2 9H8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <circle cx="16" cy="5.5" r="1.6" fill="currentColor" />
+              </svg>
               <span>Queen</span>
             </button>
-            <button class="promo-btn" data-piece="r">
-              <span class="promo-glyph">♖</span>
+            <button class="choice-tile promo-btn" data-piece="r">
+              <svg class="piece-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M7 25h18M9 21V11H7V6h4v2.5h3V6h4v2.5h3V6h4v5h-2v10H9Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </svg>
               <span>Rook</span>
             </button>
-            <button class="promo-btn" data-piece="b">
-              <span class="promo-glyph">♗</span>
+            <button class="choice-tile promo-btn" data-piece="b">
+              <svg class="piece-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M8 25h16M11 21c-.5-4.5 1.5-9.5 5-13 3.5 3.5 5.5 8.5 5 13H11Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                <circle cx="16" cy="5.5" r="1.5" fill="currentColor" />
+                <path d="M14 14l4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
               <span>Bishop</span>
             </button>
-            <button class="promo-btn" data-piece="n">
-              <span class="promo-glyph">♘</span>
+            <button class="choice-tile promo-btn" data-piece="n">
+              <svg class="piece-svg" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M8 25h16M10 21c0-4 2-6.5 4-8.5l-3.5-1.5 2-4.5 5-1.5 3 2.5c2 2.5 2.5 7 1.5 13.5H10Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+              </svg>
               <span>Knight</span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Mode & Settings Modal (shown before match starts so player picks Cinematic vs Action) -->
-      <div class="modal-backdrop" id="settings-modal">
-        <div class="modal-card">
-          <h2>Chamber Rules</h2>
-          <p class="modal-sub">Choose your camera style and opponent before entering the arena.</p>
-          <div class="form-group">
-            <label>Camera Style</label>
-            <div class="segmented" id="style-select">
-              <button class="seg-btn style-card active" data-style="cinematic">
-                <span>Cinematic</span>
-                <small>Zooms in on captures</small>
-              </button>
-              <button class="seg-btn style-card" data-style="action">
-                <span>Action</span>
-                <small>Steady full-board view</small>
-              </button>
+      <!-- Unified Tabbed Chamber Settings Modal -->
+      <div class="modal-backdrop hidden" id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card modal-settings">
+          <div class="modal-head-row">
+            <div>
+              <h2 id="settings-title">Chamber Settings</h2>
+              <p class="modal-sub">Configure match rules, visual fidelity, audio channels, and camera behavior.</p>
             </div>
+            <button class="icon-close-btn" id="btn-close-settings" aria-label="Close Settings">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
           </div>
-          <div class="form-group">
-            <label>Opponent</label>
-            <div class="segmented" id="mode-select">
-              <button class="seg-btn active" data-mode="ai">Vs. Wizard AI</button>
-              <button class="seg-btn" data-mode="local">2 Players (Local)</button>
-            </div>
-          </div>
-          <div class="form-group" id="ai-options">
-            <label>AI Strength</label>
-            <div class="segmented" id="difficulty-select">
-              <button class="seg-btn" data-diff="1">Apprentice</button>
-              <button class="seg-btn active" data-diff="2">Adept</button>
-              <button class="seg-btn" data-diff="3">Grandmaster</button>
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Graphics Quality</label>
-            <div class="segmented" id="quality-select">
-              <button class="seg-btn" data-quality="low">Low</button>
-              <button class="seg-btn" data-quality="medium">Medium</button>
-              <button class="seg-btn active" data-quality="high">High</button>
-            </div>
-          </div>
-          <div class="form-group" id="side-options">
-            <label>Play As</label>
-            <div class="segmented" id="side-select">
-              <button class="seg-btn active" data-side="w">Marble (White)</button>
-              <button class="seg-btn" data-side="b">Obsidian (Black)</button>
-            </div>
-          </div>
-          <div class="modal-actions">
-            <button class="btn-icon" id="btn-close-settings">Cancel</button>
-            <button class="btn-primary" id="btn-apply-settings">Start Match</button>
-          </div>
-        </div>
-      </div>
 
-      <!-- Attack Showcase Modal -->
-      <div class="modal-backdrop hidden" id="showcase-modal">
-        <div class="modal-card showcase-card">
-          <h2>Wizard Attack Showcase</h2>
-          <p>Preview each warrior's signature movement &amp; destruction effect without altering your match:</p>
-          <div class="showcase-grid">
-            <button class="promo-btn showcase-btn" data-attack="b">
-              <span class="promo-glyph">♗</span>
-              <span>Bishop</span>
-              <small>Lightning Smite</small>
-            </button>
-            <button class="promo-btn showcase-btn" data-attack="q">
-              <span class="promo-glyph">♕</span>
-              <span>Queen</span>
-              <small>Celestial Judgment</small>
-            </button>
-            <button class="promo-btn showcase-btn" data-attack="r">
-              <span class="promo-glyph">♖</span>
-              <span>Rook</span>
-              <small>Siege Smash</small>
-            </button>
-            <button class="promo-btn showcase-btn" data-attack="n">
-              <span class="promo-glyph">♘</span>
-              <span>Knight</span>
-              <small>Meteor Leap</small>
-            </button>
-            <button class="promo-btn showcase-btn" data-attack="k">
-              <span class="promo-glyph">♔</span>
-              <span>King</span>
-              <small>Royal Cleave</small>
-            </button>
-            <button class="promo-btn showcase-btn" data-attack="p">
-              <span class="promo-glyph">♙</span>
-              <span>Pawn</span>
-              <small>Dual-Blade Cleave</small>
-            </button>
+          <div class="settings-tabs" role="tablist" aria-label="Settings Categories">
+            <button class="tab-btn active" role="tab" aria-selected="true" data-tab="match">Match</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="graphics">Graphics</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="audio">Audio</button>
+            <button class="tab-btn" role="tab" aria-selected="false" data-tab="camera">Camera &amp; Showcase</button>
           </div>
-          <div class="modal-actions">
-            <button class="btn-icon" id="btn-close-showcase">Close</button>
+
+          <div class="settings-body">
+            <!-- Tab 1: Match -->
+            <div class="tab-panel active" data-panel="match">
+              <div class="setting-row">
+                <span class="setting-label">Opponent</span>
+                <div class="seg-group" id="mode-select">
+                  <button class="seg-btn active" data-mode="ai">Vs. Wizard AI</button>
+                  <button class="seg-btn" data-mode="local">2 Players (Local)</button>
+                </div>
+              </div>
+
+              <div class="setting-row" id="ai-options">
+                <span class="setting-label">AI Strength</span>
+                <div class="seg-group" id="difficulty-select">
+                  <button class="seg-btn" data-diff="1">Apprentice</button>
+                  <button class="seg-btn active" data-diff="2">Adept</button>
+                  <button class="seg-btn" data-diff="3">Grandmaster</button>
+                </div>
+              </div>
+
+              <div class="setting-row" id="side-options">
+                <span class="setting-label">Play As</span>
+                <div class="seg-group" id="side-select">
+                  <button class="seg-btn active" data-side="w">Marble (White)</button>
+                  <button class="seg-btn" data-side="b">Obsidian (Black)</button>
+                </div>
+              </div>
+
+              <div class="tab-footer-note">
+                <span>Changing opponent, difficulty, or faction starts a fresh match.</span>
+                <button class="hud-btn hud-btn-primary" id="btn-apply-settings">Apply &amp; Start Match</button>
+              </div>
+            </div>
+
+            <!-- Tab 2: Graphics -->
+            <div class="tab-panel" data-panel="graphics">
+              <div class="setting-row">
+                <span class="setting-label">Quality Preset</span>
+                <div class="seg-group" id="quality-select">
+                  <button class="seg-btn" data-quality="low">Low</button>
+                  <button class="seg-btn" data-quality="medium">Medium</button>
+                  <button class="seg-btn active" data-quality="high">High</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Shadow Quality</span>
+                <div class="seg-group" id="shadow-select">
+                  <button class="seg-btn" data-shadow="off">Off</button>
+                  <button class="seg-btn" data-shadow="low">Low</button>
+                  <button class="seg-btn" data-shadow="medium">Medium</button>
+                  <button class="seg-btn active" data-shadow="high">High</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Particle Effects</span>
+                <div class="seg-group" id="particle-select">
+                  <button class="seg-btn" data-particles="low">Low</button>
+                  <button class="seg-btn" data-particles="medium">Medium</button>
+                  <button class="seg-btn active" data-particles="high">High</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Render Resolution</span>
+                <div class="seg-group" id="res-select">
+                  <button class="seg-btn" data-res="0.65">65%</button>
+                  <button class="seg-btn" data-res="0.85">85%</button>
+                  <button class="seg-btn active" data-res="1">100%</button>
+                </div>
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="slider-meta">
+                  <label class="setting-label" for="slider-bloom">Bloom Intensity</label>
+                  <span class="slider-value" id="val-bloom">55%</span>
+                </div>
+                <input class="brass-slider" id="slider-bloom" type="range" min="0" max="100" value="55" />
+              </div>
+
+              <div class="setting-row setting-switch-row">
+                <div>
+                  <span class="setting-label">Developer Performance Overlay</span>
+                  <small class="setting-help">Display real-time FPS, frame time, and draw call diagnostics</small>
+                </div>
+                <button class="switch-btn" id="toggle-perf-overlay" role="switch" aria-checked="false">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Tab 3: Audio -->
+            <div class="tab-panel" data-panel="audio">
+              <div class="setting-row setting-switch-row">
+                <div>
+                  <span class="setting-label">Mute All Audio</span>
+                  <small class="setting-help">Silence master output across all channels</small>
+                </div>
+                <button class="switch-btn" id="toggle-mute-audio" role="switch" aria-checked="false">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="slider-meta">
+                  <label class="setting-label" for="slider-master-vol">Master Volume</label>
+                  <span class="slider-value" id="val-master-vol">85%</span>
+                </div>
+                <input class="brass-slider" id="slider-master-vol" type="range" min="0" max="100" value="85" />
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="slider-meta">
+                  <label class="setting-label" for="slider-music-vol">Music Volume</label>
+                  <span class="slider-value" id="val-music-vol">40%</span>
+                </div>
+                <input class="brass-slider" id="slider-music-vol" type="range" min="0" max="100" value="40" />
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="slider-meta">
+                  <label class="setting-label" for="slider-sfx-vol">Combat Sound Effects</label>
+                  <span class="slider-value" id="val-sfx-vol">90%</span>
+                </div>
+                <input class="brass-slider" id="slider-sfx-vol" type="range" min="0" max="100" value="90" />
+              </div>
+
+              <div class="setting-row setting-slider-row">
+                <div class="slider-meta">
+                  <label class="setting-label" for="slider-ambient-vol">Ambient Chamber Sound</label>
+                  <span class="slider-value" id="val-ambient-vol">45%</span>
+                </div>
+                <input class="brass-slider" id="slider-ambient-vol" type="range" min="0" max="100" value="45" />
+              </div>
+            </div>
+
+            <!-- Tab 4: Camera, Gameplay & Attack Showcase -->
+            <div class="tab-panel" data-panel="camera">
+              <div class="setting-row">
+                <span class="setting-label">Camera Angle</span>
+                <div class="seg-group" id="camera-view-select">
+                  <button class="seg-btn active" data-cam="0">Front</button>
+                  <button class="seg-btn" data-cam="1">Diagonal</button>
+                  <button class="seg-btn" data-cam="2">Overhead</button>
+                  <button class="seg-btn" data-cam="3">Reverse</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Combat Style</span>
+                <div class="seg-group" id="style-select">
+                  <button class="seg-btn active" data-style="cinematic">Cinematic Zoom</button>
+                  <button class="seg-btn" data-style="action">Steady Full-Board</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Animation Pace</span>
+                <div class="seg-group" id="pace-select">
+                  <button class="seg-btn active" data-pace="cinematic">Cinematic (1.0×)</button>
+                  <button class="seg-btn" data-pace="fast">Fast (1.75×)</button>
+                </div>
+              </div>
+
+              <div class="setting-row">
+                <span class="setting-label">Orbit Camera Feel</span>
+                <div class="seg-group" id="orbit-feel-select">
+                  <button class="seg-btn active" data-orbit="smooth">Smooth</button>
+                  <button class="seg-btn" data-orbit="snappy">Snappy</button>
+                </div>
+              </div>
+
+              <div class="setting-row setting-switch-row">
+                <div>
+                  <span class="setting-label">Minimize HUD During Cinematics</span>
+                  <small class="setting-help">Fade periphery panels during captures and spell finishers</small>
+                </div>
+                <button class="switch-btn active" id="toggle-cinematic-hud" role="switch" aria-checked="true">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="setting-row setting-switch-row">
+                <div>
+                  <span class="setting-label">Legal Move Rings &amp; Guides</span>
+                  <small class="setting-help">Show target square highlights and control hint</small>
+                </div>
+                <button class="switch-btn active" id="toggle-board-hints" role="switch" aria-checked="true">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="setting-row setting-switch-row">
+                <div>
+                  <span class="setting-label">Reduced Motion</span>
+                  <small class="setting-help">Disable camera shake and shorten UI transitions</small>
+                </div>
+                <button class="switch-btn" id="toggle-reduced-motion" role="switch" aria-checked="false">
+                  <span class="switch-thumb"></span>
+                </button>
+              </div>
+
+              <div class="showcase-divider"></div>
+              <div class="showcase-block">
+                <div class="showcase-head">
+                  <span class="setting-label">Attack Showcase</span>
+                  <small class="setting-help">Preview each piece’s signature combat finisher without altering match state</small>
+                </div>
+                <div class="showcase-grid">
+                  <button class="choice-tile showcase-btn" data-attack="b">
+                    <span>Bishop</span>
+                    <small>Lightning Smite</small>
+                  </button>
+                  <button class="choice-tile showcase-btn" data-attack="q">
+                    <span>Queen</span>
+                    <small>Celestial Judgment</small>
+                  </button>
+                  <button class="choice-tile showcase-btn" data-attack="r">
+                    <span>Rook</span>
+                    <small>Fortress Slam</small>
+                  </button>
+                  <button class="choice-tile showcase-btn" data-attack="n">
+                    <span>Knight</span>
+                    <small>Meteor Leap</small>
+                  </button>
+                  <button class="choice-tile showcase-btn" data-attack="k">
+                    <span>King</span>
+                    <small>Royal Spin Cleave</small>
+                  </button>
+                  <button class="choice-tile showcase-btn" data-attack="p">
+                    <span>Pawn</span>
+                    <small>Dual-Blade Cleave</small>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- Game Over Banner -->
-      <div class="modal-backdrop hidden" id="gameover-modal">
-        <div class="modal-card gameover-card">
-          <div class="gameover-crest" id="gameover-crest">♔</div>
-          <h2 id="gameover-title">Checkmate!</h2>
+      <div class="modal-backdrop hidden" id="gameover-modal" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="modal-card modal-compact gameover-card">
+          <div class="gameover-emblem" id="gameover-crest" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path
+                d="M8 31h24M10 26l2-13 5 4.5L20 9l3 8.5 5-4.5 2 13H10Z"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linejoin="round"
+              />
+              <circle cx="20" cy="6" r="2" fill="currentColor" />
+            </svg>
+          </div>
+          <h2 id="gameover-title">Checkmate</h2>
           <p id="gameover-desc">The Marble King claims the chamber.</p>
-          <div class="modal-actions">
-            <button class="btn-icon" id="btn-inspect-board">Inspect Board</button>
-            <button class="btn-primary" id="btn-play-again">Play Again</button>
+          <div class="modal-actions center">
+            <button class="hud-btn" id="btn-inspect-board">Inspect Board</button>
+            <button class="hud-btn hud-btn-primary" id="btn-play-again">Play Again</button>
           </div>
         </div>
       </div>

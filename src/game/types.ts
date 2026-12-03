@@ -51,10 +51,10 @@ export const PIECE_VALUES: Record<PieceType, number> = {
 export const ATTACK_TITLES: Record<PieceType, string> = {
   p: 'Dual-Blade Cross Cleave',
   n: 'Heroic Leap & Trample Slam',
-  r: 'Twin-Hammer Seismic Crush',
+  r: 'Fortress Shield Bash & Slam',
   b: 'Arcane Lightning Smite',
   q: 'Celestial Vortex Judgment',
-  k: 'Royal Greatsword Execution',
+  k: 'Royal 180° Crushing Spin',
 };
 
 export type PieceAnimState =
@@ -93,10 +93,13 @@ export interface PieceRig {
   sheathSocketR?: THREE.Object3D;
   handSocketL?: THREE.Object3D;
   handSocketR?: THREE.Object3D;
-  // Queen majestic celestial staff parts
+  // Queen majestic celestial staff parts & King crown orb
   staffCrystal?: THREE.Object3D;
   staffRingA?: THREE.Object3D;
   staffRingB?: THREE.Object3D;
+  kingSword?: THREE.Object3D;
+  crownOrb?: THREE.Object3D;
+  crownRing?: THREE.Object3D;
   // Emissive meshes for subtle magic pulse
   glowMeshes?: THREE.Mesh[];
   // Stored rest transforms to reset cleanly after animations

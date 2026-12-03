@@ -1,155 +1,5 @@
 [
   {
-    "pieceType": "r",
-    "faction": "white",
-    "modelPath": "/assets/models/chess/w_r.glb",
-    "blendPath": "assets-edited/w_r.blend",
-    "triangles": 7051,
-    "glbSizeKB": 942.1,
-    "dimensions": {
-      "width": 1.055,
-      "depth": 0.853,
-      "height": 1.652
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.35
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "LeftArm",
-      "Pedestal",
-      "RightArm"
-    ],
-    "materials": [
-      "WhiteBladeSteel",
-      "WhiteCelestialBlue",
-      "WhiteGoldTrim",
-      "WhiteMagicGlow",
-      "WhiteScabbardDark",
-      "WhiteStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "r",
-    "faction": "black",
-    "modelPath": "/assets/models/chess/b_r.glb",
-    "blendPath": "assets-edited/b_r.blend",
-    "triangles": 7050,
-    "glbSizeKB": 935.1,
-    "dimensions": {
-      "width": 1.055,
-      "depth": 0.853,
-      "height": 1.652
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.35
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "LeftArm",
-      "Pedestal",
-      "RightArm"
-    ],
-    "materials": [
-      "BlackBladeSteel",
-      "BlackCelestialBlue",
-      "BlackGoldTrim",
-      "BlackMagicGlow",
-      "BlackScabbardDark",
-      "BlackStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "n",
-    "faction": "white",
-    "modelPath": "/assets/models/chess/w_n.glb",
-    "blendPath": "assets-edited/w_n.blend",
-    "triangles": 12329,
-    "glbSizeKB": 1155.9,
-    "dimensions": {
-      "width": 0.74,
-      "depth": 1.25,
-      "height": 1.656
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.37
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "Pedestal",
-      "RightArm",
-      "Steed",
-      "SteedNeck"
-    ],
-    "materials": [
-      "WhiteBladeSteel",
-      "WhiteCelestialBlue",
-      "WhiteGoldTrim",
-      "WhiteMagicGlow",
-      "WhiteScabbardDark",
-      "WhiteStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "n",
-    "faction": "black",
-    "modelPath": "/assets/models/chess/b_n.glb",
-    "blendPath": "assets-edited/b_n.blend",
-    "triangles": 12329,
-    "glbSizeKB": 1148.8,
-    "dimensions": {
-      "width": 0.74,
-      "depth": 1.25,
-      "height": 1.656
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.37
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "Pedestal",
-      "RightArm",
-      "Steed",
-      "SteedNeck"
-    ],
-    "materials": [
-      "BlackBladeSteel",
-      "BlackCelestialBlue",
-      "BlackGoldTrim",
-      "BlackMagicGlow",
-      "BlackScabbardDark",
-      "BlackStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
     "pieceType": "b",
     "faction": "white",
     "modelPath": "/assets/models/chess/w_b.glb",
@@ -222,164 +72,6 @@
     "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
   },
   {
-    "pieceType": "k",
-    "faction": "white",
-    "modelPath": "/assets/models/chess/w_k.glb",
-    "blendPath": "assets-edited/w_k.blend",
-    "triangles": 8075,
-    "glbSizeKB": 955.5,
-    "dimensions": {
-      "width": 0.879,
-      "depth": 0.803,
-      "height": 2.096
-    },
-    "scale": [
-      0.46,
-      0.46,
-      0.365
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "Pedestal",
-      "RightArm"
-    ],
-    "materials": [
-      "WhiteBladeSteel",
-      "WhiteCelestialBlue",
-      "WhiteGoldTrim",
-      "WhiteMagicGlow",
-      "WhiteScabbardDark",
-      "WhiteStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "k",
-    "faction": "black",
-    "modelPath": "/assets/models/chess/b_k.glb",
-    "blendPath": "assets-edited/b_k.blend",
-    "triangles": 8069,
-    "glbSizeKB": 948.1,
-    "dimensions": {
-      "width": 0.879,
-      "depth": 0.803,
-      "height": 2.096
-    },
-    "scale": [
-      0.46,
-      0.46,
-      0.365
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "Head",
-      "Pedestal",
-      "RightArm"
-    ],
-    "materials": [
-      "BlackBladeSteel",
-      "BlackCelestialBlue",
-      "BlackGoldTrim",
-      "BlackMagicGlow",
-      "BlackScabbardDark",
-      "BlackStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "p",
-    "faction": "white",
-    "modelPath": "/assets/models/chess/w_p.glb",
-    "blendPath": "assets-edited/w_p.blend",
-    "triangles": 8032,
-    "glbSizeKB": 970.4,
-    "dimensions": {
-      "width": 0.75,
-      "depth": 0.825,
-      "height": 0.868
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.43
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "HandSocketL",
-      "HandSocketR",
-      "Head",
-      "LeftArm",
-      "Pedestal",
-      "RightArm",
-      "SheathSocketL",
-      "SheathSocketR",
-      "SwordL",
-      "SwordR"
-    ],
-    "materials": [
-      "WhiteBladeSteel",
-      "WhiteCelestialBlue",
-      "WhiteGoldTrim",
-      "WhiteMagicGlow",
-      "WhiteScabbardDark",
-      "WhiteStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
-    "pieceType": "p",
-    "faction": "black",
-    "modelPath": "/assets/models/chess/b_p.glb",
-    "blendPath": "assets-edited/b_p.blend",
-    "triangles": 8035,
-    "glbSizeKB": 963.6,
-    "dimensions": {
-      "width": 0.75,
-      "depth": 0.825,
-      "height": 0.868
-    },
-    "scale": [
-      0.43,
-      0.43,
-      0.43
-    ],
-    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
-    "articulatedNodes": [
-      "Body",
-      "EffectOrigin",
-      "HandSocketL",
-      "HandSocketR",
-      "Head",
-      "LeftArm",
-      "Pedestal",
-      "RightArm",
-      "SheathSocketL",
-      "SheathSocketR",
-      "SwordL",
-      "SwordR"
-    ],
-    "materials": [
-      "BlackBladeSteel",
-      "BlackCelestialBlue",
-      "BlackGoldTrim",
-      "BlackMagicGlow",
-      "BlackScabbardDark",
-      "BlackStone"
-    ],
-    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
-    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
-  },
-  {
     "pieceType": "q",
     "faction": "white",
     "modelPath": "/assets/models/chess/w_q.glb",
@@ -425,7 +117,7 @@
     "modelPath": "/assets/models/chess/b_q.glb",
     "blendPath": "assets-edited/b_q.blend",
     "triangles": 11369,
-    "glbSizeKB": 1041.1,
+    "glbSizeKB": 1041.0,
     "dimensions": {
       "width": 0.995,
       "depth": 0.776,
@@ -450,7 +142,317 @@
     ],
     "materials": [
       "BlackBladeSteel",
-      "BlackCelestialBlue",
+      "BlackCelestialAmber",
+      "BlackGoldTrim",
+      "BlackMagicGlow",
+      "BlackScabbardDark",
+      "BlackStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "n",
+    "faction": "white",
+    "modelPath": "/assets/models/chess/w_n.glb",
+    "blendPath": "assets-edited/w_n.blend",
+    "triangles": 12793,
+    "glbSizeKB": 1166.0,
+    "dimensions": {
+      "width": 0.74,
+      "depth": 1.25,
+      "height": 1.685
+    },
+    "scale": [
+      0.43,
+      0.43,
+      0.37
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "Pedestal",
+      "RightArm",
+      "Steed",
+      "SteedNeck"
+    ],
+    "materials": [
+      "WhiteBladeSteel",
+      "WhiteCelestialBlue",
+      "WhiteGoldTrim",
+      "WhiteKnightWeaponGlow",
+      "WhiteMagicGlow",
+      "WhiteScabbardDark",
+      "WhiteStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "n",
+    "faction": "black",
+    "modelPath": "/assets/models/chess/b_n.glb",
+    "blendPath": "assets-edited/b_n.blend",
+    "triangles": 12793,
+    "glbSizeKB": 1158.9,
+    "dimensions": {
+      "width": 0.74,
+      "depth": 1.25,
+      "height": 1.685
+    },
+    "scale": [
+      0.43,
+      0.43,
+      0.37
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "Pedestal",
+      "RightArm",
+      "Steed",
+      "SteedNeck"
+    ],
+    "materials": [
+      "BlackBladeSteel",
+      "BlackCelestialAmber",
+      "BlackGoldTrim",
+      "BlackKnightWeaponGlow",
+      "BlackMagicGlow",
+      "BlackScabbardDark",
+      "BlackStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "r",
+    "faction": "white",
+    "modelPath": "/assets/models/chess/w_r.glb",
+    "blendPath": "assets-edited/w_r.blend",
+    "triangles": 9467,
+    "glbSizeKB": 1015.3,
+    "dimensions": {
+      "width": 1.107,
+      "depth": 0.892,
+      "height": 1.738
+    },
+    "scale": [
+      0.45,
+      0.45,
+      0.36
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "LeftArm",
+      "Pedestal",
+      "RightArm"
+    ],
+    "materials": [
+      "WhiteBladeSteel",
+      "WhiteCelestialBlue",
+      "WhiteGoldTrim",
+      "WhiteMagicGlow",
+      "WhiteScabbardDark",
+      "WhiteStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "r",
+    "faction": "black",
+    "modelPath": "/assets/models/chess/b_r.glb",
+    "blendPath": "assets-edited/b_r.blend",
+    "triangles": 9472,
+    "glbSizeKB": 1008.3,
+    "dimensions": {
+      "width": 1.107,
+      "depth": 0.892,
+      "height": 1.738
+    },
+    "scale": [
+      0.45,
+      0.45,
+      0.36
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "LeftArm",
+      "Pedestal",
+      "RightArm"
+    ],
+    "materials": [
+      "BlackBladeSteel",
+      "BlackCelestialAmber",
+      "BlackGoldTrim",
+      "BlackMagicGlow",
+      "BlackScabbardDark",
+      "BlackStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "p",
+    "faction": "white",
+    "modelPath": "/assets/models/chess/w_p.glb",
+    "blendPath": "assets-edited/w_p.blend",
+    "triangles": 8080,
+    "glbSizeKB": 974.5,
+    "dimensions": {
+      "width": 0.75,
+      "depth": 0.852,
+      "height": 0.918
+    },
+    "scale": [
+      0.43,
+      0.43,
+      0.43
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "HandSocketL",
+      "HandSocketR",
+      "Head",
+      "LeftArm",
+      "Pedestal",
+      "RightArm",
+      "SheathSocketL",
+      "SheathSocketR",
+      "SwordL",
+      "SwordR"
+    ],
+    "materials": [
+      "WhiteBladeSteel",
+      "WhiteCelestialBlue",
+      "WhiteGoldTrim",
+      "WhiteMagicGlow",
+      "WhiteScabbardDark",
+      "WhiteStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "p",
+    "faction": "black",
+    "modelPath": "/assets/models/chess/b_p.glb",
+    "blendPath": "assets-edited/b_p.blend",
+    "triangles": 8083,
+    "glbSizeKB": 967.6,
+    "dimensions": {
+      "width": 0.75,
+      "depth": 0.853,
+      "height": 0.918
+    },
+    "scale": [
+      0.43,
+      0.43,
+      0.43
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "HandSocketL",
+      "HandSocketR",
+      "Head",
+      "LeftArm",
+      "Pedestal",
+      "RightArm",
+      "SheathSocketL",
+      "SheathSocketR",
+      "SwordL",
+      "SwordR"
+    ],
+    "materials": [
+      "BlackBladeSteel",
+      "BlackCelestialAmber",
+      "BlackGoldTrim",
+      "BlackMagicGlow",
+      "BlackScabbardDark",
+      "BlackStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "k",
+    "faction": "white",
+    "modelPath": "/assets/models/chess/w_k.glb",
+    "blendPath": "assets-edited/w_k.blend",
+    "triangles": 10875,
+    "glbSizeKB": 1028.3,
+    "dimensions": {
+      "width": 0.879,
+      "depth": 0.803,
+      "height": 2.249
+    },
+    "scale": [
+      0.46,
+      0.46,
+      0.365
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "Pedestal",
+      "RightArm"
+    ],
+    "materials": [
+      "WhiteBladeSteel",
+      "WhiteCelestialBlue",
+      "WhiteGoldTrim",
+      "WhiteMagicGlow",
+      "WhiteScabbardDark",
+      "WhiteStone"
+    ],
+    "source": "assets-source/wizards-chess/source/model.zip (model/model.dae)",
+    "license": "User-supplied asset pack (see docs/ASSET_LICENSING.md)"
+  },
+  {
+    "pieceType": "k",
+    "faction": "black",
+    "modelPath": "/assets/models/chess/b_k.glb",
+    "blendPath": "assets-edited/b_k.blend",
+    "triangles": 10869,
+    "glbSizeKB": 1021.0,
+    "dimensions": {
+      "width": 0.879,
+      "depth": 0.803,
+      "height": 2.249
+    },
+    "scale": [
+      0.46,
+      0.46,
+      0.365
+    ],
+    "orientation": "Three.js +Z forward (canonical), Y-up, grounded at y=0",
+    "articulatedNodes": [
+      "Body",
+      "EffectOrigin",
+      "Head",
+      "Pedestal",
+      "RightArm"
+    ],
+    "materials": [
+      "BlackBladeSteel",
+      "BlackCelestialAmber",
       "BlackGoldTrim",
       "BlackMagicGlow",
       "BlackScabbardDark",

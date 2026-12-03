@@ -439,7 +439,13 @@ export class WizardVFX {
   /**
    * Overhead celestial sky vortex for Queen magic attack.
    */
-  public spawnCelestialVortex(pos: THREE.Vector3, colorHex = 0x2cb8ff, radius = 1.45, duration = 1.25): void {
+  public spawnCelestialVortex(
+    pos: THREE.Vector3,
+    colorHex = 0x2cb8ff,
+    radius = 1.45,
+    duration = 1.25,
+    brightHex = 0xa6ebff
+  ): void {
     const g = new THREE.Group();
     g.position.set(pos.x, 4.4, pos.z);
 
@@ -457,7 +463,7 @@ export class WizardVFX {
     const innerGeo = new THREE.RingGeometry(radius * 0.36, radius * 0.56, 6);
     innerGeo.rotateX(-Math.PI / 2);
     const innerMat = new THREE.MeshBasicMaterial({
-      color: 0xa6ebff,
+      color: brightHex,
       transparent: true,
       opacity: 0.95,
       side: THREE.DoubleSide,
@@ -484,7 +490,14 @@ export class WizardVFX {
   /**
    * Descending column of celestial energy from sky vortex down onto the enemy square.
    */
-  public spawnCelestialColumn(pos: THREE.Vector3, colorHex = 0x2cb8ff, height = 4.5, maxRadius = 0.56, duration = 0.72): void {
+  public spawnCelestialColumn(
+    pos: THREE.Vector3,
+    colorHex = 0x2cb8ff,
+    height = 4.5,
+    maxRadius = 0.56,
+    duration = 0.72,
+    coreHex = 0xe6f8ff
+  ): void {
     const g = new THREE.Group();
     g.position.set(pos.x, height, pos.z);
 
@@ -502,7 +515,7 @@ export class WizardVFX {
     const coreGeo = new THREE.CylinderGeometry(maxRadius * 0.26, maxRadius * 0.38, height, 16, 1, true);
     coreGeo.translate(0, -height / 2, 0);
     const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xe6f8ff,
+      color: coreHex,
       transparent: true,
       opacity: 0.98,
       side: THREE.DoubleSide,

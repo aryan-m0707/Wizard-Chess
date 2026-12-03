@@ -1,21 +1,133 @@
 import { PieceType } from './types';
 
+export interface AudioSettings {
+  muted: boolean;
+  masterVolume: number;
+  musicVolume: number;
+  sfxVolume: number;
+  ambientVolume: number;
+}
+
 export class WizardAudio {
   private ctx: AudioContext | null = null;
-  public enabled = true;
+  private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private loopsStarted = false;
 
-  private ensureCtx(): AudioContext | null {
-    if (!this.enabled) return null;
+  public enabled = true;
+  public masterVolume = 0.85;
+  public musicVolume = 0.4;
+  public sfxVolume = 0.9;
+  public ambientVolume = 0.45;
+
+  public applySettings(settings: Partial<AudioSettings>): void {
+    if (typeof settings.muted === 'boolean') this.enabled = !settings.muted;
+    if (typeof settings.masterVolume === 'number') this.masterVolume = Math.max(0, Math.min(1, settings.masterVolume));
+    if (typeof settings.musicVolume === 'number') this.musicVolume = Math.max(0, Math.min(1, settings.musicVolume));
+    if (typeof settings.sfxVolume === 'number') this.sfxVolume = Math.max(0, Math.min(1, settings.sfxVolume));
+    if (typeof settings.ambientVolume === 'number') this.ambientVolume = Math.max(0, Math.min(1, settings.ambientVolume));
+    this.syncGains();
+  }
+
+  public getSettings(): AudioSettings {
+    return {
+      muted: !this.enabled,
+      masterVolume: this.masterVolume,
+      musicVolume: this.musicVolume,
+      sfxVolume: this.sfxVolume,
+      ambientVolume: this.ambientVolume,
+    };
+  }
+
+  public unlock(): void {
+    this.ensureCtx(true);
+  }
+
+  private syncGains(): void {
+    if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain || !this.ambientGain) return;
+    const now = this.ctx.currentTime;
+    const master = this.enabled ? this.masterVolume : 0;
+    this.masterGain.gain.setTargetAtTime(master, now, 0.03);
+    this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
+    this.musicGain.gain.setTargetAtTime(this.musicVolume * 0.22, now, 0.08);
+    this.ambientGain.gain.setTargetAtTime(this.ambientVolume * 0.18, now, 0.08);
+  }
+
+  private ensureCtx(allowWhenMuted = false): AudioContext | null {
+    if (!this.enabled && !allowWhenMuted) return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        this.masterGain = this.ctx.createGain();
+        this.sfxGain = this.ctx.createGain();
+        this.musicGain = this.ctx.createGain();
+        this.ambientGain = this.ctx.createGain();
+
+        this.sfxGain.connect(this.masterGain);
+        this.musicGain.connect(this.masterGain);
+        this.ambientGain.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
+        this.syncGains();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
+    if (this.ctx && !this.loopsStarted) {
+      this.startAtmosphericLoops(this.ctx);
+    }
     return this.ctx;
+  }
+
+  private startAtmosphericLoops(ctx: AudioContext): void {
+    if (!this.musicGain || !this.ambientGain) return;
+    this.loopsStarted = true;
+
+    // Restrained dark-fantasy gothic harmonic pad (D minor 9th drone)
+    const freqs = [73.42, 110.0, 146.83, 174.61];
+    const padFilter = ctx.createBiquadFilter();
+    padFilter.type = 'lowpass';
+    padFilter.frequency.value = 340;
+    padFilter.connect(this.musicGain);
+
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+      osc.frequency.value = f;
+      g.gain.value = 0.22 / (idx + 1);
+      osc.connect(g).connect(padFilter);
+      osc.start();
+    });
+
+    // Subtle cathedral chamber air / hearth rumble loop
+    const noiseLen = Math.floor(ctx.sampleRate * 2.5);
+    const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < noiseLen; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.04 * white) / 1.04;
+      ch[i] = last * 1.8;
+    }
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = noiseBuf;
+    noiseSrc.loop = true;
+
+    const ambFilter = ctx.createBiquadFilter();
+    ambFilter.type = 'bandpass';
+    ambFilter.frequency.value = 180;
+    ambFilter.Q.value = 0.7;
+
+    noiseSrc.connect(ambFilter).connect(this.ambientGain);
+    noiseSrc.start();
+  }
+
+  private get sfxTarget(): AudioNode {
+    return this.sfxGain ?? this.ctx!.destination;
   }
 
   private createNoiseBuffer(ctx: AudioContext, duration: number): AudioBuffer {
@@ -34,7 +146,6 @@ export class WizardAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Dual-blade metallic unsheathe shimmer
     const noise = ctx.createBufferSource();
     noise.buffer = this.createNoiseBuffer(ctx, 0.22);
     const filter = ctx.createBiquadFilter();
@@ -46,7 +157,7 @@ export class WizardAudio {
     gain.gain.setValueAtTime(0.02, now);
     gain.gain.linearRampToValueAtTime(0.11, now + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-    noise.connect(filter).connect(gain).connect(ctx.destination);
+    noise.connect(filter).connect(gain).connect(this.sfxTarget);
     noise.start(now);
 
     [1180, 1460].forEach((freq, idx) => {
@@ -57,7 +168,7 @@ export class WizardAudio {
       osc.frequency.exponentialRampToValueAtTime(freq * 1.12, now + 0.2);
       g.gain.setValueAtTime(0.045, now + idx * 0.03);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      osc.connect(g).connect(ctx.destination);
+      osc.connect(g).connect(this.sfxTarget);
       osc.start(now + idx * 0.03);
       osc.stop(now + 0.26);
     });
@@ -78,7 +189,7 @@ export class WizardAudio {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.13, now + delay);
       gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.16);
-      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.connect(filter).connect(gain).connect(this.sfxTarget);
       noise.start(now + delay);
 
       const clang = ctx.createOscillator();
@@ -88,7 +199,7 @@ export class WizardAudio {
       clang.frequency.exponentialRampToValueAtTime(480, now + delay + 0.18);
       cg.gain.setValueAtTime(0.11, now + delay + 0.04);
       cg.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.2);
-      clang.connect(cg).connect(ctx.destination);
+      clang.connect(cg).connect(this.sfxTarget);
       clang.start(now + delay + 0.04);
       clang.stop(now + delay + 0.21);
     });
@@ -108,7 +219,7 @@ export class WizardAudio {
       g.gain.setValueAtTime(0.005, now);
       g.gain.linearRampToValueAtTime(0.055 / (idx + 1), now + 0.25);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
-      osc.connect(g).connect(ctx.destination);
+      osc.connect(g).connect(this.sfxTarget);
       osc.start(now);
       osc.stop(now + 0.8);
     });
@@ -126,7 +237,7 @@ export class WizardAudio {
     sub.frequency.exponentialRampToValueAtTime(36, now + 0.52);
     sg.gain.setValueAtTime(0.32, now);
     sg.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-    sub.connect(sg).connect(ctx.destination);
+    sub.connect(sg).connect(this.sfxTarget);
     sub.start(now);
     sub.stop(now + 0.56);
 
@@ -137,7 +248,7 @@ export class WizardAudio {
     shimmer.frequency.exponentialRampToValueAtTime(523.25, now + 0.42);
     shg.gain.setValueAtTime(0.14, now);
     shg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-    shimmer.connect(shg).connect(ctx.destination);
+    shimmer.connect(shg).connect(this.sfxTarget);
     shimmer.start(now);
     shimmer.stop(now + 0.46);
   }
@@ -153,7 +264,7 @@ export class WizardAudio {
     osc.frequency.exponentialRampToValueAtTime(780, now + 0.08);
     gain.gain.setValueAtTime(0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.sfxTarget);
     osc.start(now);
     osc.stop(now + 0.15);
   }
@@ -163,7 +274,6 @@ export class WizardAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Stone thud
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'triangle';
@@ -171,11 +281,10 @@ export class WizardAudio {
     osc.frequency.exponentialRampToValueAtTime(36, now + (heavy ? 0.13 : 0.08));
     gain.gain.setValueAtTime(heavy ? 0.18 : 0.1, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.15 : 0.09));
-    osc.connect(gain).connect(ctx.destination);
+    osc.connect(gain).connect(this.sfxTarget);
     osc.start(now);
     osc.stop(now + 0.16);
 
-    // Subtle stone scrape
     const noise = ctx.createBufferSource();
     noise.buffer = this.createNoiseBuffer(ctx, 0.07);
     const filter = ctx.createBiquadFilter();
@@ -184,7 +293,7 @@ export class WizardAudio {
     const nGain = ctx.createGain();
     nGain.gain.setValueAtTime(0.04, now);
     nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
-    noise.connect(filter).connect(nGain).connect(ctx.destination);
+    noise.connect(filter).connect(nGain).connect(this.sfxTarget);
     noise.start(now);
   }
 
@@ -194,7 +303,6 @@ export class WizardAudio {
     const now = ctx.currentTime;
 
     if (type === 'b' || type === 'q') {
-      // Arcane rising hum
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
@@ -206,11 +314,10 @@ export class WizardAudio {
       gain.gain.setValueAtTime(0.01, now);
       gain.gain.linearRampToValueAtTime(0.11, now + 0.25);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-      osc.connect(filter).connect(gain).connect(ctx.destination);
+      osc.connect(filter).connect(gain).connect(this.sfxTarget);
       osc.start(now);
       osc.stop(now + 0.42);
     } else {
-      // Weapon / body whoosh
       const noise = ctx.createBufferSource();
       noise.buffer = this.createNoiseBuffer(ctx, 0.25);
       const filter = ctx.createBiquadFilter();
@@ -221,7 +328,7 @@ export class WizardAudio {
       gain.gain.setValueAtTime(0.02, now);
       gain.gain.linearRampToValueAtTime(0.12, now + 0.14);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-      noise.connect(filter).connect(gain).connect(ctx.destination);
+      noise.connect(filter).connect(gain).connect(this.sfxTarget);
       noise.start(now);
     }
   }
@@ -231,7 +338,6 @@ export class WizardAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Base heavy slam
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = 'sine';
@@ -240,12 +346,11 @@ export class WizardAudio {
     sub.frequency.exponentialRampToValueAtTime(28, now + 0.35);
     subGain.gain.setValueAtTime(0.35, now);
     subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-    sub.connect(subGain).connect(ctx.destination);
+    sub.connect(subGain).connect(this.sfxTarget);
     sub.start(now);
     sub.stop(now + 0.4);
 
     if (type === 'b' || type === 'q') {
-      // Arcane lightning zap
       const zap = ctx.createOscillator();
       const zapGain = ctx.createGain();
       zap.type = 'sawtooth';
@@ -253,11 +358,10 @@ export class WizardAudio {
       zap.frequency.exponentialRampToValueAtTime(140, now + 0.24);
       zapGain.gain.setValueAtTime(0.16, now);
       zapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-      zap.connect(zapGain).connect(ctx.destination);
+      zap.connect(zapGain).connect(this.sfxTarget);
       zap.start(now);
       zap.stop(now + 0.28);
     } else if (type === 'p' || type === 'k') {
-      // Metallic blade ring
       const clang = ctx.createOscillator();
       const clangGain = ctx.createGain();
       clang.type = 'triangle';
@@ -265,7 +369,7 @@ export class WizardAudio {
       clang.frequency.exponentialRampToValueAtTime(340, now + 0.22);
       clangGain.gain.setValueAtTime(0.14, now);
       clangGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-      clang.connect(clangGain).connect(ctx.destination);
+      clang.connect(clangGain).connect(this.sfxTarget);
       clang.start(now);
       clang.stop(now + 0.25);
     }
@@ -278,7 +382,6 @@ export class WizardAudio {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Main stone crack burst
     const burst = ctx.createBufferSource();
     burst.buffer = this.createNoiseBuffer(ctx, 0.45);
     const filter = ctx.createBiquadFilter();
@@ -288,10 +391,9 @@ export class WizardAudio {
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.28, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
-    burst.connect(filter).connect(gain).connect(ctx.destination);
+    burst.connect(filter).connect(gain).connect(this.sfxTarget);
     burst.start(now);
 
-    // Secondary tumbling pebble clicks
     for (let i = 0; i < 6; i++) {
       const delay = 0.08 + i * 0.065 + Math.random() * 0.04;
       const osc = ctx.createOscillator();
@@ -301,7 +403,7 @@ export class WizardAudio {
       osc.frequency.exponentialRampToValueAtTime(110, now + delay + 0.05);
       g.gain.setValueAtTime(0.07 * (1 - i * 0.12), now + delay);
       g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.06);
-      osc.connect(g).connect(ctx.destination);
+      osc.connect(g).connect(this.sfxTarget);
       osc.start(now + delay);
       osc.stop(now + delay + 0.07);
     }
@@ -322,10 +424,70 @@ export class WizardAudio {
       filter.frequency.value = 900;
       g.gain.setValueAtTime(0.06 / (idx + 1), now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
-      osc.connect(filter).connect(g).connect(ctx.destination);
+      osc.connect(filter).connect(g).connect(this.sfxTarget);
       osc.start(now);
       osc.stop(now + 0.56);
     });
+  }
+
+  public playSwordDrop(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    [0, 0.11, 0.19].forEach((delay, idx) => {
+      const freq = [580, 740, 920][idx];
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.42, now + delay + 0.22);
+      g.gain.setValueAtTime(0.16 * Math.pow(0.55, idx), now + delay);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.24);
+      osc.connect(g).connect(this.sfxTarget);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.25);
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = this.createNoiseBuffer(ctx, 0.12);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1800 + idx * 450;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.09 * Math.pow(0.6, idx), now + delay);
+      ng.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.12);
+      noise.connect(filter).connect(ng).connect(this.sfxTarget);
+      noise.start(now + delay);
+    });
+  }
+
+  public playKingCollapse(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(115, now);
+    sub.frequency.exponentialRampToValueAtTime(28, now + 0.48);
+    sg.gain.setValueAtTime(0.36, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+    sub.connect(sg).connect(this.sfxTarget);
+    sub.start(now);
+    sub.stop(now + 0.54);
+
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.createNoiseBuffer(ctx, 0.38);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(480, now);
+    filter.frequency.exponentialRampToValueAtTime(90, now + 0.36);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.24, now);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    rumble.connect(filter).connect(rg).connect(this.sfxTarget);
+    rumble.start(now);
   }
 
   public playGameOver(victory: boolean): void {
@@ -340,7 +502,7 @@ export class WizardAudio {
       osc.frequency.setValueAtTime(f, now + i * 0.14);
       g.gain.setValueAtTime(0.11, now + i * 0.14);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.6);
-      osc.connect(g).connect(ctx.destination);
+      osc.connect(g).connect(this.sfxTarget);
       osc.start(now + i * 0.14);
       osc.stop(now + i * 0.14 + 0.62);
     });

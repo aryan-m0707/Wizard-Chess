@@ -4,6 +4,13 @@ import { WizardMaterials } from './materials';
 import { PieceColor, PieceRig, PieceType } from './types';
 
 const NOOP_RAYCAST = () => {};
+const SHARED_HITBOX_GEO = new THREE.CylinderGeometry(0.35, 0.38, 1, 10);
+const SHARED_HITBOX_MAT = new THREE.MeshBasicMaterial({
+  transparent: true,
+  opacity: 0,
+  colorWrite: false,
+  depthWrite: false,
+});
 
 function computeIdlePhase(square: string): number {
   const f = square.charCodeAt(0) - 97;
@@ -276,10 +283,13 @@ export function createWizardPiece(
     rig.handSocketL = glScene.getObjectByName('HandSocketL') ?? undefined;
     rig.handSocketR = glScene.getObjectByName('HandSocketR') ?? undefined;
 
-    // Queen celestial staff crystal & rotating rings
+    // Queen celestial staff crystal & rotating rings + King crown orb & greatsword
     rig.staffCrystal = glScene.getObjectByName('QueenCrystal') ?? undefined;
     rig.staffRingA = glScene.getObjectByName('QueenStaffRingA') ?? undefined;
     rig.staffRingB = glScene.getObjectByName('QueenStaffRingB') ?? undefined;
+    rig.kingSword = glScene.getObjectByName('KingGreatsword') ?? undefined;
+    rig.crownOrb = glScene.getObjectByName('KingCrownOrb') ?? undefined;
+    rig.crownRing = glScene.getObjectByName('KingCrownRingA') ?? undefined;
 
     // Disable per-triangle raycasting on high-poly visual meshes (use simplified hitbox cylinder!)
     glScene.traverse((child) => {
@@ -318,18 +328,13 @@ export function createWizardPiece(
   root.rotation.y = color === 'w' ? Math.PI : 0;
   enableShadows(root);
 
-  // Invisible raycast hit cylinder (tight enough so tall rank-1 pieces don't block rank-2 pawns)
+  // Invisible raycast hit cylinder (reuses shared geometry & material across all 32 pieces)
   const hitH = Math.min(rig.baseHeight * 0.68, 1.25);
-  const hitMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.35, 0.38, hitH, 10),
-    new THREE.MeshBasicMaterial({
-      transparent: true,
-      opacity: 0,
-      colorWrite: false,
-      depthWrite: false,
-    })
-  );
+  const hitMesh = new THREE.Mesh(SHARED_HITBOX_GEO, SHARED_HITBOX_MAT);
+  hitMesh.scale.set(1, hitH, 1);
   hitMesh.position.y = hitH / 2;
+  hitMesh.castShadow = false;
+  hitMesh.receiveShadow = false;
   hitMesh.userData.isHitbox = true;
   root.add(hitMesh);
 
