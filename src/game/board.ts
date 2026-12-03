@@ -69,8 +69,8 @@ export class WizardBoard {
       m.visible = !replaced;
     }
     for (const t of this.torches) {
-      t.flame.position.y = replaced ? 1.18 : 1.44;
-      t.light.position.y = replaced ? 1.72 : 2.02;
+      t.flame.visible = !replaced;
+      t.light.visible = !replaced;
     }
   }
 

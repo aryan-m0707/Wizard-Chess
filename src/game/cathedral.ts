@@ -47,9 +47,30 @@ interface EmberMote {
 }
 
 interface FlameRig {
-  mesh: THREE.Mesh;
-  baseScale: THREE.Vector3;
+  group: THREE.Group;
+  shaderMat: THREE.ShaderMaterial;
+  halo: THREE.Sprite;
+  light?: THREE.PointLight;
+  baseIntensity: number;
+  currentBoost: number;
   phase: number;
+}
+
+export interface BrazierClockDisplay {
+  sprite: THREE.Sprite;
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  tex: THREE.CanvasTexture;
+  baseY: number;
+  lastKey: string;
+}
+
+export interface ClockVisualState {
+  whiteMs: number;
+  blackMs: number;
+  activeColor: 'w' | 'b';
+  running: boolean;
+  unlimited: boolean;
 }
 
 interface WispRig {
@@ -80,6 +101,90 @@ function makeSoftGlowTexture(size = 128): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+function makeFirePlumeMaterial(seedOffset = 0): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uSeed: { value: seedOffset },
+      uIntensity: { value: 1.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uSeed;
+      uniform float uIntensity;
+      varying vec2 vUv;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise(p);
+          p = p * 2.08 + vec2(1.7, 9.2);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        float t = uTime * 2.4 + uSeed;
+        float y = vUv.y;
+        float x = (vUv.x - 0.5) * 2.0;
+
+        // Organic flame sway & rising turbulence
+        float sway = sin(y * 4.5 - t * 2.3) * 0.14 * y;
+        float n = fbm(vec2(x * 2.6 + sway * 2.0, y * 3.4 - t * 1.45));
+        float n2 = fbm(vec2(x * 4.2 - sway, y * 5.2 - t * 2.1));
+
+        // Tapered teardrop flame envelope
+        float width = mix(0.88, 0.12, pow(y, 0.72));
+        float dist = abs(x - sway + (n - 0.5) * 0.36 * y) / max(0.08, width);
+        float shape = smoothstep(1.05, 0.14, dist) * smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.22, y);
+
+        float body = shape * (0.68 + 0.58 * n + 0.32 * n2) * uIntensity;
+        if (body < 0.04) discard;
+
+        vec3 deepCrimson = vec3(0.76, 0.13, 0.02);
+        vec3 moltenOrange = vec3(1.0, 0.44, 0.07);
+        vec3 whiteGold = vec3(1.0, 0.93, 0.66);
+
+        vec3 col = mix(deepCrimson, moltenOrange, smoothstep(0.18, 0.62, body));
+        col = mix(col, whiteGold, smoothstep(0.68, 1.15, body));
+
+        float alpha = clamp(body * 1.18, 0.0, 0.94);
+        gl_FragColor = vec4(col * (1.15 + 0.25 * uIntensity), alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
 }
 
 function makeVolumetricBeamMaterial(colorHex: number, opacity = 0.075): THREE.ShaderMaterial {
@@ -351,6 +456,15 @@ export class ForbiddenCathedral {
   private readonly wisps: WispRig[] = [];
   private readonly beamMats: THREE.ShaderMaterial[] = [];
   private readonly fogMeshes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; speed: number; phase: number }> = [];
+  private blackClockDisplay: BrazierClockDisplay | null = null;
+  private whiteClockDisplay: BrazierClockDisplay | null = null;
+  private clockState: ClockVisualState = {
+    whiteMs: 300_000,
+    blackMs: 300_000,
+    activeColor: 'w',
+    running: false,
+    unlimited: false,
+  };
 
   private dustInstanced: THREE.InstancedMesh | null = null;
   private readonly dustMotes: DustMote[] = [];
@@ -524,30 +638,39 @@ export class ForbiddenCathedral {
       this.coreGroup.add(gateGlb);
     }
 
-    // 6. Gothic Braziers (4 corner braziers replacing primitive cylinders + 4 sanctuary/choir braziers)
+    // 6. Royal Ceremonial Braziers: 2 flanking side clock braziers at (±6.85, -0.20, 0) + 4 sanctum/choir braziers
     if (brazierGlb) {
-      const coreBraziers: THREE.Matrix4[] = [];
-      for (const sx of [-6.36, 6.36]) {
-        for (const sz of [-6.36, 6.36]) {
-          coreBraziers.push(this.composeTransform(sx, -0.22, sz, 0, 1));
-        }
-      }
-      this.addInstancedModel(this.coreGroup, brazierGlb, coreBraziers, true, true);
+      const sideBraziers: THREE.Matrix4[] = [
+        this.composeTransform(-6.85, -0.2, 0.0, 0, 1.06),
+        this.composeTransform(6.85, -0.2, 0.0, 0, 1.06),
+      ];
+      this.addInstancedModel(this.coreGroup, brazierGlb, sideBraziers, true, true);
       this.onCornerBraziersReady?.();
 
+      // Rich volumetric GLSL fire + dynamic lights on the 2 flanking side clock braziers
+      this.addRichBrazierFire(this.coreGroup, -6.85, 1.12, 0.0, 0.9, 3.1, true, 0.4);
+      this.addRichBrazierFire(this.coreGroup, 6.85, 1.12, 0.0, 0.9, 3.1, true, 2.7);
+
+      // Initialize floating diegetic chess clock displays directly above Left (Black) & Right (White) braziers
+      this.blackClockDisplay = this.createClockDisplay(-6.85, 2.95, 0.0);
+      this.whiteClockDisplay = this.createClockDisplay(6.85, 2.95, 0.0);
+      this.refreshClockDisplays();
+
       const outerBraziers = [
-        this.composeTransform(-6.8, -0.88, -16.2, 0, 1.12),
-        this.composeTransform(6.8, -0.88, -16.2, 0, 1.12),
-        this.composeTransform(-6.8, -0.88, 16.2, 0, 1.12),
-        this.composeTransform(6.8, -0.88, 16.2, 0, 1.12),
+        this.composeTransform(-6.8, -0.88, -16.2, 0, 1.1),
+        this.composeTransform(6.8, -0.88, -16.2, 0, 1.1),
+        this.composeTransform(-6.8, -0.88, 16.2, 0, 1.1),
+        this.composeTransform(6.8, -0.88, 16.2, 0, 1.1),
       ];
       this.addInstancedModel(this.mediumGroup, brazierGlb, outerBraziers, false, true);
-      this.addOuterBrazierFlames([
-        [-6.8, 0.56, -16.2],
-        [6.8, 0.56, -16.2],
-        [-6.8, 0.56, 16.2],
-        [6.8, 0.56, 16.2],
-      ]);
+      [
+        [-6.8, 0.48, -16.2],
+        [6.8, 0.48, -16.2],
+        [-6.8, 0.48, 16.2],
+        [6.8, 0.48, 16.2],
+      ].forEach(([fx, fy, fz], idx) => {
+        this.addRichBrazierFire(this.mediumGroup, fx, fy, fz, 0.85, 0, false, idx * 1.9 + 1.1);
+      });
     }
 
     // 7. Royal Guardian Statues (2 Sanctum Guardians in Core; 4 Nave/Choir Guardians in Medium)
@@ -718,26 +841,215 @@ export class ForbiddenCathedral {
     });
   }
 
-  private addOuterBrazierFlames(positions: Array<[number, number, number]>): void {
-    const flameGeo = new THREE.ConeGeometry(0.18, 0.48, 7);
-    const flameMat = new THREE.MeshBasicMaterial({
-      color: 0xffa63d,
-      transparent: true,
-      opacity: 0.88,
-    });
-    this.mats.disposables.push(flameGeo, flameMat);
+  private addRichBrazierFire(
+    targetGroup: THREE.Group,
+    x: number,
+    y: number,
+    z: number,
+    scale: number,
+    lightBaseIntensity: number,
+    withLight: boolean,
+    seed: number
+  ): void {
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
 
-    positions.forEach(([x, y, z], idx) => {
-      const flame = new THREE.Mesh(flameGeo, flameMat);
-      flame.position.set(x, y, z);
-      flame.raycast = NOOP_RAYCAST;
-      this.mediumGroup.add(flame);
-      this.flames.push({
-        mesh: flame,
-        baseScale: flame.scale.clone(),
-        phase: idx * 1.9 + 0.8,
-      });
+    const plumeGeo = new THREE.PlaneGeometry(0.84 * scale, 1.16 * scale);
+    plumeGeo.translate(0, 0.54 * scale, 0);
+    const shaderMat = makeFirePlumeMaterial(seed);
+    this.mats.disposables.push(plumeGeo, shaderMat);
+
+    // Crossed volumetric flame planes + 45-deg core for cohesive 360-degree silhouette
+    for (const rotY of [0, Math.PI * 0.33, Math.PI * 0.67]) {
+      const m = new THREE.Mesh(plumeGeo, shaderMat);
+      m.rotation.y = rotY;
+      m.raycast = NOOP_RAYCAST;
+      g.add(m);
+    }
+
+    const haloMat = new THREE.SpriteMaterial({
+      map: this.softGlowTex,
+      color: 0xff8a2b,
+      transparent: true,
+      opacity: 0.44,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
+    this.mats.disposables.push(haloMat);
+    const halo = new THREE.Sprite(haloMat);
+    halo.position.set(0, 0.46 * scale, 0);
+    halo.scale.setScalar(1.45 * scale);
+    halo.raycast = NOOP_RAYCAST;
+    g.add(halo);
+
+    let light: THREE.PointLight | undefined;
+    if (withLight) {
+      light = new THREE.PointLight(0xff923c, lightBaseIntensity, 14.5, 1.75);
+      light.position.set(0, 0.88 * scale, 0);
+      light.castShadow = false;
+      g.add(light);
+    }
+
+    targetGroup.add(g);
+    this.flames.push({
+      group: g,
+      shaderMat,
+      halo,
+      light,
+      baseIntensity: lightBaseIntensity,
+      currentBoost: 1.0,
+      phase: seed,
+    });
+  }
+
+  private createClockDisplay(x: number, y: number, z: number): BrazierClockDisplay {
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 176;
+    const ctx = canvas.getContext('2d')!;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+    });
+    this.mats.disposables.push(tex, mat);
+
+    const sprite = new THREE.Sprite(mat);
+    sprite.position.set(x, y, z);
+    sprite.scale.set(2.28, 1.04, 1);
+    sprite.renderOrder = 18;
+    sprite.raycast = NOOP_RAYCAST;
+    this.coreGroup.add(sprite);
+
+    return { sprite, canvas, ctx, tex, baseY: y, lastKey: '' };
+  }
+
+  private formatClockText(ms: number, unlimited: boolean): string {
+    if (unlimited) return '∞';
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }
+
+  private drawClockCanvas(
+    disp: BrazierClockDisplay,
+    side: 'w' | 'b',
+    timeText: string,
+    isActive: boolean,
+    isLowTime: boolean
+  ): void {
+    const key = `${side}|${timeText}|${isActive}|${isLowTime}`;
+    if (disp.lastKey === key) return;
+    disp.lastKey = key;
+
+    const { ctx, canvas } = disp;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle enchanted aura backdrop when active
+    if (isActive) {
+      const aura = ctx.createRadialGradient(w / 2, h / 2, 18, w / 2, h / 2, w * 0.5);
+      aura.addColorStop(0, isLowTime ? 'rgba(225, 65, 65, 0.34)' : side === 'w' ? 'rgba(94, 194, 230, 0.25)' : 'rgba(228, 175, 86, 0.28)');
+      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = aura;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Chamfered dark-iron/obsidian plaque
+    const padX = 24;
+    const padY = 18;
+    const bw = w - padX * 2;
+    const bh = h - padY * 2;
+    const ch = 12;
+
+    ctx.beginPath();
+    ctx.moveTo(padX + ch, padY);
+    ctx.lineTo(padX + bw - ch, padY);
+    ctx.lineTo(padX + bw, padY + ch);
+    ctx.lineTo(padX + bw, padY + bh - ch);
+    ctx.lineTo(padX + bw - ch, padY + bh);
+    ctx.lineTo(padX + ch, padY + bh);
+    ctx.lineTo(padX, padY + bh - ch);
+    ctx.lineTo(padX, padY + ch);
+    ctx.closePath();
+
+    ctx.fillStyle = isActive ? 'rgba(11, 14, 21, 0.98)' : 'rgba(10, 12, 18, 0.94)';
+    ctx.fill();
+
+    // Border & inner hairline
+    ctx.lineWidth = isActive ? 3.2 : 1.8;
+    ctx.strokeStyle = isLowTime
+      ? '#ef6a6a'
+      : isActive
+        ? '#e4c37b'
+        : 'rgba(197, 155, 73, 0.42)';
+    ctx.stroke();
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = isActive ? 'rgba(228, 195, 123, 0.35)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.strokeRect(padX + 8, padY + 8, bw - 16, bh - 16);
+
+    // Top label row: Faction diamond + name
+    const labelY = padY + 34;
+    const crestX = w / 2 - 58;
+    ctx.save();
+    ctx.translate(crestX, labelY);
+    ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = side === 'w' ? '#efe7d6' : '#1b1f2a';
+    ctx.fillRect(-6, -6, 12, 12);
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = side === 'w' ? '#5ec2e6' : '#e4c37b';
+    ctx.strokeRect(-6, -6, 12, 12);
+    ctx.restore();
+
+    ctx.font = '600 20px Cinzel, Georgia, serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isActive ? '#e4c37b' : '#9c9485';
+    ctx.fillText(side === 'w' ? 'WHITE' : 'BLACK', crestX + 18, labelY + 1);
+
+    // Large crisp time readout
+    ctx.font = '700 58px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+    ctx.shadowBlur = 8;
+    ctx.fillStyle = isLowTime
+      ? '#ff6b6b'
+      : isActive
+        ? '#f5efe2'
+        : 'rgba(216, 208, 194, 0.72)';
+    ctx.fillText(timeText, w / 2, padY + 94);
+    ctx.shadowBlur = 0;
+
+    disp.tex.needsUpdate = true;
+  }
+
+  public setClockState(next: ClockVisualState): void {
+    this.clockState = next;
+    this.refreshClockDisplays();
+  }
+
+  private refreshClockDisplays(): void {
+    const { whiteMs, blackMs, activeColor, running, unlimited } = this.clockState;
+    if (this.blackClockDisplay) {
+      const bText = this.formatClockText(blackMs, unlimited);
+      const bLow = !unlimited && blackMs > 0 && blackMs <= 30_000;
+      this.drawClockCanvas(this.blackClockDisplay, 'b', bText, activeColor === 'b' && running, bLow);
+    }
+    if (this.whiteClockDisplay) {
+      const wText = this.formatClockText(whiteMs, unlimited);
+      const wLow = !unlimited && whiteMs > 0 && whiteMs <= 30_000;
+      this.drawClockCanvas(this.whiteClockDisplay, 'w', wText, activeColor === 'w' && running, wLow);
+    }
   }
 
   private setupAtmosphereAndLighting(): void {
@@ -901,10 +1213,9 @@ export class ForbiddenCathedral {
 
     // 6. Floating Brazier Embers (1 InstancedMesh)
     const emberOrigins: Array<[number, number, number]> = [
-      [-6.36, 1.05, -6.36], [6.36, 1.05, -6.36],
-      [-6.36, 1.05, 6.36], [6.36, 1.05, 6.36],
-      [-6.8, 0.52, -16.2], [6.8, 0.52, -16.2],
-      [-6.8, 0.52, 16.2], [6.8, 0.52, 16.2],
+      [-6.85, 1.24, 0.0], [6.85, 1.24, 0.0],
+      [-6.8, 0.58, -16.2], [6.8, 0.58, -16.2],
+      [-6.8, 0.58, 16.2], [6.8, 0.58, 16.2],
     ];
     const emberCount = 48;
     const emberGeo = new THREE.OctahedronGeometry(0.028, 0);
@@ -965,15 +1276,49 @@ export class ForbiddenCathedral {
       this.apseLight.intensity = 3.6 + Math.sin(elapsed * 6.4) * 0.25 + Math.sin(elapsed * 11.2) * 0.14;
     }
 
-    if (this.currentQuality === 'low') return;
-
-    // 2. Outer brazier flame flicker
+    // 2. Volumetric GLSL fire flicker & active-clock surge (runs on all quality tiers for side braziers)
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
+      if (this.currentQuality === 'low' && i >= 2) continue;
+
+      const isActiveSideFlame =
+        this.clockState.running &&
+        ((i === 0 && this.clockState.activeColor === 'b') || (i === 1 && this.clockState.activeColor === 'w'));
+      const targetBoost = i < 2 ? (isActiveSideFlame ? 1.28 : 0.78) : 0.92;
+      f.currentBoost = THREE.MathUtils.lerp(f.currentBoost, targetBoost, Math.min(1, dt * 5.0));
+
       const n = Math.sin(elapsed * 7.1 + f.phase) * 0.14 + Math.sin(elapsed * 13.4 + f.phase * 1.9) * 0.08;
-      f.mesh.scale.set(1 + n * 0.28, 1 + n * 0.65, 1 + n * 0.28);
-      f.mesh.rotation.y = elapsed * 2.3 + f.phase;
+      f.shaderMat.uniforms.uTime.value = elapsed;
+      f.shaderMat.uniforms.uIntensity.value = f.currentBoost * (1.0 + n * 0.45);
+      f.group.scale.set(
+        0.92 + f.currentBoost * 0.12,
+        0.82 + f.currentBoost * 0.28 + n * 0.12,
+        0.92 + f.currentBoost * 0.12
+      );
+      f.halo.material.opacity = THREE.MathUtils.clamp(0.28 + f.currentBoost * 0.18 + n * 0.1, 0.18, 0.65);
+
+      if (f.light) {
+        f.light.intensity = f.baseIntensity * f.currentBoost + n * 1.4;
+      }
     }
+
+    // Gentle floating pulse on the active player's brazier timer crest
+    if (this.blackClockDisplay) {
+      const active = this.clockState.running && this.clockState.activeColor === 'b';
+      const bob = active ? Math.sin(elapsed * 2.4) * 0.04 : 0;
+      const sc = active ? 1.04 + Math.sin(elapsed * 3.0) * 0.02 : 0.96;
+      this.blackClockDisplay.sprite.position.y = this.blackClockDisplay.baseY + bob;
+      this.blackClockDisplay.sprite.scale.set(2.2 * sc, 1.01 * sc, 1);
+    }
+    if (this.whiteClockDisplay) {
+      const active = this.clockState.running && this.clockState.activeColor === 'w';
+      const bob = active ? Math.sin(elapsed * 2.4) * 0.04 : 0;
+      const sc = active ? 1.04 + Math.sin(elapsed * 3.0) * 0.02 : 0.96;
+      this.whiteClockDisplay.sprite.position.y = this.whiteClockDisplay.baseY + bob;
+      this.whiteClockDisplay.sprite.scale.set(2.2 * sc, 1.01 * sc, 1);
+    }
+
+    if (this.currentQuality === 'low') return;
 
     // 3. Gentle banner wind sway
     for (let i = 0; i < this.banners.length; i++) {
