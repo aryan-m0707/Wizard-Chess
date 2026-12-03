@@ -14,8 +14,11 @@
 4. **Verification**:
    - Follow `.agents/skills/chess-game-testing/SKILL.md` and `.agents/skills/visual-quality-audit/SKILL.md`.
    - Always run `npm run build` and inspect live multi-viewport browser renders + real benchmarks after visual or rendering changes.
-5. **Git & Release Workflow**:
+5. **Git & Release Workflow (Automatic & Permanent)**:
    - Remote: `origin` -> `https://github.com/aryan-m0707/Wizard-Chess.git` (Private, default branch `master`).
-   - Create meaningful commits after completed and tested development milestones, and push completed changes to `origin`.
-   - Maintain `DEVELOPMENT_LOG.md` with dates, commit counts, features, bug fixes, and performance improvements.
-   - Never fabricate contributions, alter historical timestamps, force-push, delete existing history, or make the repository public.
+   - **Pre-Modification Checkpoint**: Automatically create a Git checkpoint commit before any major modification or refactor.
+   - **Automatic Commit & Push**: Automatically commit each meaningful completed edit, feature, bug fix, visual improvement, or optimization **after** validation (`npm run build` / browser checks) — do not wait for the user to ask.
+   - **Atomic Conventional Commits**: Do not combine unrelated changes into one large commit; use clear conventional commit messages (`feat:`, `fix:`, `perf:`, `refactor:`, `docs:`, `chore:`).
+   - **Push & Verify**: Automatically push successful commits to `origin master`, verify the push succeeded, and report any failures immediately.
+   - **History & Logging**: Preserve Git author identity and original timestamps; update `DEVELOPMENT_LOG.md` with daily development progress.
+   - **Safety**: Never commit credentials, API keys, broken implementations, or unauthorized assets; never fabricate contributions, create meaningless commits, force-push, delete existing history, or make the repository public.
