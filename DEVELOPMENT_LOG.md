@@ -25,6 +25,10 @@
   - Extracted `computeCinematicCapturePose()` used by both `performMove()` and `previewAttack()` to center on the attacker-target midpoint, orient laterally across the attack trajectory, and compute frustum-aware zoom distance (`6.2`–`15.5`) so long-range Queen and Bishop spells fit both attacker and target cleanly in frame (`docs/screenshots/queen-attack-framing.png`, `docs/screenshots/bishop-attack-framing.png`).
 - **New Match Setup Modal & Fischer Increments (`index.html`, `src/style.css`, `src/game/WizardChessGame.ts`)**:
   - Clicking `New Match` (`#btn-new-game`) or `Play Again` (`#btn-play-again`) now opens `#new-match-modal` (`Prepare New Match`) to pick Opponent, AI Strength, Play As (`Marble (White)` / `Obsidian (Black)`), and Time Control (`3+0`, `3+2`, `5+0`, `5+5`, `10+0`, `10+5`, `15+10`, `Unlimited`) with live Fischer increment support (`timeIncrementSec`) and verified screenshots (`docs/screenshots/new-match-modal.png`).
+- **Synchronized Combat SFX & Background Theme (`public/assets/audio/*.ogg`, `src/game/audio.ts`, `src/game/animations.ts`)**:
+  - Trimmed, split, and encoded all 7 uploaded audio tracks via `ffmpeg` into 10 compact OGG Vorbis assets (`pawn_draw.ogg`, `pawn_slash.ogg`, `knight_leap.ogg`, `rook_slam.ogg`, `bishop_charge.ogg`, `bishop_strike.ogg`, `queen_cast.ogg`, `queen_beam.ogg`, `king_cleave.ogg`, `cathedral_theme.ogg`).
+  - Integrated `WizardAudio.playCombatCue()` with `playbackRate` scaling (`cueRate()`), `60ms` duplicate-trigger cooldown + voice choking, and `musicDuckGain` (`beginCombatDuck()` / `endCombatDuck()`) to smoothly duck background music during combat while preserving user volume/mute settings.
+  - Bound each cue directly to its exact animation phase/keyframe in `PieceAnimator` (`pawnFinisher`, `sheathePawnSwords`, `knightCaptureFinisher`, `rookFinisher`, `bishopFinisher`, `queenFinisher`, `kingFinisher`).
 
 ### 2026-12-03 — The Forbidden Cathedral Environment Overhaul
 - **Blender 5.3 Modular Architecture & CC0 Asset Pipeline (`scripts/blender/`)**:

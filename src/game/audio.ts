@@ -8,13 +8,41 @@ export interface AudioSettings {
   ambientVolume: number;
 }
 
+export type CombatCueKey =
+  | 'pawn_draw'
+  | 'pawn_slash'
+  | 'knight_leap'
+  | 'rook_slam'
+  | 'bishop_charge'
+  | 'bishop_strike'
+  | 'queen_cast'
+  | 'queen_beam'
+  | 'king_cleave';
+
+const COMBAT_CUE_URLS: Record<CombatCueKey, string> = {
+  pawn_draw: '/assets/audio/pawn_draw.ogg',
+  pawn_slash: '/assets/audio/pawn_slash.ogg',
+  knight_leap: '/assets/audio/knight_leap.ogg',
+  rook_slam: '/assets/audio/rook_slam.ogg',
+  bishop_charge: '/assets/audio/bishop_charge.ogg',
+  bishop_strike: '/assets/audio/bishop_strike.ogg',
+  queen_cast: '/assets/audio/queen_cast.ogg',
+  queen_beam: '/assets/audio/queen_beam.ogg',
+  king_cleave: '/assets/audio/king_cleave.ogg',
+};
+
 export class WizardAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private sfxGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicDuckGain: GainNode | null = null;
   private ambientGain: GainNode | null = null;
   private loopsStarted = false;
+  private combatBuffers = new Map<CombatCueKey, AudioBuffer>();
+  private combatBuffersLoading = false;
+  private activeCombatCues = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; startedAt: number }>();
+  private combatDuckDepth = 0;
 
   public enabled = true;
   public masterVolume = 0.85;
@@ -64,10 +92,13 @@ export class WizardAudio {
         this.masterGain = this.ctx.createGain();
         this.sfxGain = this.ctx.createGain();
         this.musicGain = this.ctx.createGain();
+        this.musicDuckGain = this.ctx.createGain();
+        this.musicDuckGain.gain.value = 1.0;
         this.ambientGain = this.ctx.createGain();
 
         this.sfxGain.connect(this.masterGain);
-        this.musicGain.connect(this.masterGain);
+        this.musicGain.connect(this.musicDuckGain);
+        this.musicDuckGain.connect(this.masterGain);
         this.ambientGain.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
         this.syncGains();
@@ -78,6 +109,9 @@ export class WizardAudio {
     }
     if (this.ctx && !this.loopsStarted) {
       this.startAtmosphericLoops(this.ctx);
+    }
+    if (this.ctx && !this.combatBuffersLoading) {
+      void this.preloadCombatBuffers(this.ctx);
     }
     return this.ctx;
   }
@@ -135,7 +169,8 @@ export class WizardAudio {
       { url: '/assets/audio/cathedral_ambience.ogg', bus: 'ambient', gain: 0.44 },
       { url: '/assets/audio/cathedral_wind.ogg', bus: 'ambient', gain: 0.28 },
       { url: '/assets/audio/hearth_crackle.ogg', bus: 'ambient', gain: 0.22 },
-      { url: '/assets/audio/arcane_hum.ogg', bus: 'music', gain: 0.36 },
+      { url: '/assets/audio/arcane_hum.ogg', bus: 'music', gain: 0.26 },
+      { url: '/assets/audio/cathedral_theme.ogg', bus: 'music', gain: 0.85 },
     ];
 
     await Promise.all(
@@ -158,6 +193,90 @@ export class WizardAudio {
         }
       })
     );
+  }
+
+  private async preloadCombatBuffers(ctx: AudioContext): Promise<void> {
+    this.combatBuffersLoading = true;
+    const entries = Object.entries(COMBAT_CUE_URLS) as Array<[CombatCueKey, string]>;
+    await Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) return;
+          const arr = await resp.arrayBuffer();
+          const buf = await ctx.decodeAudioData(arr);
+          this.combatBuffers.set(key, buf);
+        } catch {
+          // Procedural fallback remains available
+        }
+      })
+    );
+  }
+
+  public beginCombatDuck(): void {
+    const ctx = this.ensureCtx(true);
+    this.combatDuckDepth++;
+    if (!ctx || !this.musicDuckGain) return;
+    const now = ctx.currentTime;
+    this.musicDuckGain.gain.cancelScheduledValues(now);
+    this.musicDuckGain.gain.setTargetAtTime(0.28, now, 0.14);
+  }
+
+  public endCombatDuck(): void {
+    this.combatDuckDepth = Math.max(0, this.combatDuckDepth - 1);
+    if (this.combatDuckDepth > 0 || !this.ctx || !this.musicDuckGain) return;
+    const now = this.ctx.currentTime;
+    this.musicDuckGain.gain.cancelScheduledValues(now);
+    this.musicDuckGain.gain.setTargetAtTime(1.0, now, 0.36);
+  }
+
+  public playCombatCue(
+    key: CombatCueKey,
+    opts?: { gain?: number; rate?: number; channel?: string; cooldownMs?: number }
+  ): boolean {
+    const ctx = this.ensureCtx();
+    if (!ctx) return false;
+    const buf = this.combatBuffers.get(key);
+    if (!buf) return false;
+
+    const channel = opts?.channel ?? key;
+    const nowMs = performance.now();
+    const cooldown = opts?.cooldownMs ?? 60;
+    const existing = this.activeCombatCues.get(channel);
+    if (existing) {
+      if (nowMs - existing.startedAt < cooldown) {
+        return true; // Prevent duplicate trigger in the same animation frame/window
+      }
+      const now = ctx.currentTime;
+      try {
+        existing.gain.gain.cancelScheduledValues(now);
+        existing.gain.gain.setTargetAtTime(0.0001, now, 0.015);
+        existing.src.stop(now + 0.045);
+      } catch {
+        // Ignore already-stopped source
+      }
+      this.activeCombatCues.delete(channel);
+    }
+
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const rate = opts?.rate ?? 1.0;
+    src.playbackRate.value = Math.max(0.75, Math.min(1.6, rate));
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(opts?.gain ?? 0.85, now);
+
+    src.connect(g).connect(this.sfxTarget);
+    this.activeCombatCues.set(channel, { src, gain: g, startedAt: nowMs });
+    src.onended = () => {
+      const cur = this.activeCombatCues.get(channel);
+      if (cur && cur.src === src) {
+        this.activeCombatCues.delete(channel);
+      }
+    };
+    src.start(now);
+    return true;
   }
 
   private get sfxTarget(): AudioNode {

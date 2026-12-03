@@ -27,6 +27,10 @@ function easeOutBack(t: number): number {
 export class PieceAnimator {
   public speedMultiplier = 1.0;
 
+  private cueRate(): number {
+    return THREE.MathUtils.clamp(1 + (this.speedMultiplier - 1) * 0.45, 0.9, 1.38);
+  }
+
   constructor(
     private readonly vfx: WizardVFX,
     private readonly audio: WizardAudio
@@ -217,44 +221,49 @@ export class PieceAnimator {
     attacker.animState = isCaster ? 'casting' : 'attacking';
     victim.animState = 'hit';
 
-    await this.rotateTowards(attacker, attackYaw, 0.16);
+    this.audio.beginCombatDuck();
+    try {
+      await this.rotateTowards(attacker, attackYaw, 0.16);
 
-    if (attacker.type === 'n') {
-      await this.knightCaptureFinisher(attacker, victim, startPos, targetPos, accentHex, onShatterVictim);
-      resetRestPoses(attacker);
-    } else {
-      // Every piece attacks cleanly from its own square, destroys the enemy, then peacefully advances to targetPos.
-      switch (attacker.type) {
-        case 'p':
-          await this.pawnFinisher(attacker, victim, targetPos, onShatterVictim);
-          await this.sheathePawnSwords(attacker);
-          break;
-        case 'r':
-          await this.rookFinisher(attacker, victim, targetPos, accentHex, onShatterVictim);
-          break;
-        case 'b':
-          await this.bishopFinisher(attacker, victim, targetPos, onShatterVictim);
-          break;
-        case 'q':
-          await this.queenFinisher(attacker, victim, targetPos, attackYaw, onShatterVictim);
-          break;
-        case 'k':
-          await this.kingFinisher(attacker, victim, targetPos, attackYaw, onShatterVictim);
-          break;
+      if (attacker.type === 'n') {
+        await this.knightCaptureFinisher(attacker, victim, startPos, targetPos, accentHex, onShatterVictim);
+        resetRestPoses(attacker);
+      } else {
+        // Every piece attacks cleanly from its own square, destroys the enemy, then peacefully advances to targetPos.
+        switch (attacker.type) {
+          case 'p':
+            await this.pawnFinisher(attacker, victim, targetPos, onShatterVictim);
+            await this.sheathePawnSwords(attacker);
+            break;
+          case 'r':
+            await this.rookFinisher(attacker, victim, targetPos, accentHex, onShatterVictim);
+            break;
+          case 'b':
+            await this.bishopFinisher(attacker, victim, targetPos, onShatterVictim);
+            break;
+          case 'q':
+            await this.queenFinisher(attacker, victim, targetPos, attackYaw, onShatterVictim);
+            break;
+          case 'k':
+            await this.kingFinisher(attacker, victim, targetPos, attackYaw, onShatterVictim);
+            break;
+        }
+
+        // Peacefully march from origin square onto the captured square (keeping animState='moving' until home turn finishes)
+        await this.walkTo(attacker, attacker.root.position.clone(), targetPos, false);
       }
 
-      // Peacefully march from origin square onto the captured square (keeping animState='moving' until home turn finishes)
-      await this.walkTo(attacker, attacker.root.position.clone(), targetPos, false);
+      victim.animState = 'defeat';
+      const homeYaw = attacker.color === 'w' ? Math.PI : 0;
+      await this.rotateTowards(attacker, homeYaw, 0.22);
+      attacker.root.position.copy(targetPos);
+      resetRestPoses(attacker);
+      attacker.root.visible = true;
+      attacker.body.visible = true;
+      attacker.animState = 'idle';
+    } finally {
+      this.audio.endCombatDuck();
     }
-
-    victim.animState = 'defeat';
-    const homeYaw = attacker.color === 'w' ? Math.PI : 0;
-    await this.rotateTowards(attacker, homeYaw, 0.22);
-    attacker.root.position.copy(targetPos);
-    resetRestPoses(attacker);
-    attacker.root.visible = true;
-    attacker.body.visible = true;
-    attacker.animState = 'idle';
   }
 
   private attachToSocket(obj: THREE.Object3D | undefined, socket: THREE.Object3D | undefined): void {
@@ -283,7 +292,9 @@ export class PieceAnimator {
       rig.rightArm!.rotation.z = THREE.MathUtils.lerp(rz0 - 0.35, rz0 + 0.38, e);
     });
 
-    this.audio.playSwordDraw();
+    if (!this.audio.playCombatCue('pawn_draw', { gain: 0.72, rate: this.cueRate(), channel: 'pawn_draw' })) {
+      this.audio.playSwordDraw();
+    }
     this.attachToSocket(rig.swordL, rig.sheathSocketL);
     this.attachToSocket(rig.swordR, rig.sheathSocketR);
 
@@ -356,7 +367,9 @@ export class PieceAnimator {
     });
 
     // 2. Simultaneously draw both blades out of the crossed back scabbards into combat stance
-    this.audio.playSwordDraw();
+    if (!this.audio.playCombatCue('pawn_draw', { rate: this.cueRate(), channel: 'pawn_draw' })) {
+      this.audio.playSwordDraw();
+    }
     this.attachToSocket(attacker.swordL, attacker.handSocketL);
     this.attachToSocket(attacker.swordR, attacker.handSocketR);
 
@@ -381,7 +394,7 @@ export class PieceAnimator {
     });
 
     // 3. Fierce Dual-Sword X Cross-Slash!
-    this.audio.playDualSlash();
+    let usedSampledSlash = false;
     let trailed = false;
     await this.runTimed(0.20, (t) => {
       const e = easeInOutQuad(t);
@@ -401,6 +414,8 @@ export class PieceAnimator {
 
       if (t >= 0.42 && !trailed) {
         trailed = true;
+        usedSampledSlash = this.audio.playCombatCue('pawn_slash', { rate: this.cueRate(), channel: 'combat_strike' });
+        if (!usedSampledSlash) this.audio.playDualSlash();
         const hitCenter = targetPos.clone().setY(0.68);
         this.vfx.spawnSwordTrail(hitCenter, attacker.root.rotation.y, 0.55, fireHex, 0.28);
         this.vfx.spawnSwordTrail(hitCenter, attacker.root.rotation.y, -0.55, fireHex, 0.28);
@@ -409,7 +424,11 @@ export class PieceAnimator {
     });
 
     // 4. Synchronized impact & enemy stone shatter
-    this.audio.playAttackImpact('p');
+    if (usedSampledSlash) {
+      this.audio.playShatter();
+    } else {
+      this.audio.playAttackImpact('p');
+    }
     this.vfx.spawnImpactFlash(targetPos.clone().setY(0.85), fireHex, 11, 0.32);
     this.vfx.spawnShockwave(targetPos, fireHex, 2.2, 0.46);
     this.vfx.spawnDebrisExplosion(targetPos, victim.color, 34, 1.08);
@@ -439,6 +458,8 @@ export class PieceAnimator {
   ): Promise<void> {
     this.audio.playAttackWindup('n');
     const slamHex = attacker.color === 'w' ? 0xffc857 : 0xff4726;
+    let strikeStarted = false;
+    let usedSampledStrike = false;
     let shattered = false;
 
     // Rearing charge & meteor leap
@@ -461,9 +482,18 @@ export class PieceAnimator {
         this.vfx.spawnSparks(attacker.root.position.clone().setY(arc + 0.45), slamHex, 2, 1.6);
       }
 
+      if (t >= 0.60 && !strikeStarted) {
+        strikeStarted = true;
+        usedSampledStrike = this.audio.playCombatCue('knight_leap', { rate: this.cueRate(), channel: 'combat_strike' });
+      }
+
       if (t >= 0.74 && !shattered) {
         shattered = true;
-        this.audio.playAttackImpact('n');
+        if (usedSampledStrike) {
+          this.audio.playShatter();
+        } else {
+          this.audio.playAttackImpact('n');
+        }
         this.vfx.spawnImpactFlash(targetPos.clone().setY(1.0), slamHex, 14, 0.36);
         this.vfx.spawnShockwave(targetPos, slamHex, 2.9, 0.58);
         this.vfx.spawnShockwave(targetPos, accentHex, 2.1, 0.42);
@@ -528,6 +558,7 @@ export class PieceAnimator {
     });
 
     // Shield bash jolts target backward with sparks & dust
+    this.audio.playStep(true);
     this.vfx.spawnImpactFlash(targetPos.clone().setY(0.85), impactHex, 10, 0.28);
     this.vfx.spawnSparks(targetPos.clone().setY(0.85), impactHex, 14, 2.8);
     this.vfx.spawnDustPuff(targetPos, 10, 1.5);
@@ -552,7 +583,11 @@ export class PieceAnimator {
     });
 
     // 4. Physical seismic crush — stone debris, shockwave, heavy dust clouds (no arcane magic circles)
-    this.audio.playAttackImpact('r');
+    if (this.audio.playCombatCue('rook_slam', { rate: this.cueRate(), channel: 'combat_strike' })) {
+      this.audio.playShatter();
+    } else {
+      this.audio.playAttackImpact('r');
+    }
     this.vfx.spawnImpactFlash(targetPos.clone().setY(0.65), impactHex, 14, 0.36);
     this.vfx.spawnShockwave(targetPos, impactHex, 3.6, 0.56);
     this.vfx.spawnShockwave(targetPos, accentHex, 2.4, 0.44);
@@ -581,7 +616,9 @@ export class PieceAnimator {
     targetPos: THREE.Vector3,
     onShatter: () => void
   ): Promise<void> {
-    this.audio.playAttackWindup('b');
+    if (!this.audio.playCombatCue('bishop_charge', { rate: this.cueRate(), channel: 'combat_charge' })) {
+      this.audio.playAttackWindup('b');
+    }
     const boltHex = attacker.color === 'w' ? 0x5ae6ff : 0xff3f6c;
 
     this.vfx.spawnMagicCircle(attacker.root.position, boltHex, 0.72, 0.95);
@@ -614,6 +651,7 @@ export class PieceAnimator {
     this.vfx.spawnImpactFlash(impactCenter, boltHex, 14, 0.48);
     this.vfx.spawnProjectile(originPos, impactCenter, boltHex, 0.22, 0.35);
 
+    const usedSampledStrike = this.audio.playCombatCue('bishop_strike', { rate: this.cueRate(), channel: 'combat_strike' });
     let nextBoltAt = 0;
     await this.runTimed(0.42, (t) => {
       if (t >= nextBoltAt) {
@@ -629,7 +667,11 @@ export class PieceAnimator {
     });
 
     // 3. Cataclysmic electric detonation
-    this.audio.playAttackImpact('b');
+    if (usedSampledStrike) {
+      this.audio.playShatter();
+    } else {
+      this.audio.playAttackImpact('b');
+    }
     this.vfx.spawnLightPillar(targetPos, boltHex, 4.4, 0.52, 0.48);
     this.vfx.spawnShockwave(targetPos, boltHex, 3.0, 0.55);
     this.vfx.spawnDebrisExplosion(targetPos, victim.color, 38, 1.25);
@@ -645,7 +687,9 @@ export class PieceAnimator {
     _yaw: number,
     onShatter: () => void
   ): Promise<void> {
-    this.audio.playCelestialCast();
+    if (!this.audio.playCombatCue('queen_cast', { rate: this.cueRate(), channel: 'combat_charge' })) {
+      this.audio.playCelestialCast();
+    }
     const isWhite = attacker.color === 'w';
     const celestialHex = isWhite ? 0x2cb8ff : 0xffaa2b;
     const celestialBright = isWhite ? 0x7ae2ff : 0xffe07a;
@@ -708,7 +752,10 @@ export class PieceAnimator {
     });
 
     // 3. Powerful column of celestial energy descends from the overhead vortex
-    this.audio.playCelestialBeam();
+    const usedSampledBeam = this.audio.playCombatCue('queen_beam', { rate: this.cueRate(), channel: 'combat_strike' });
+    if (!usedSampledBeam) {
+      this.audio.playCelestialBeam();
+    }
     this.vfx.spawnCelestialColumn(targetPos, celestialHex, 4.5, 0.58, 0.74, celestialCore);
     this.vfx.spawnImpactFlash(targetPos.clone().setY(1.2), celestialBright, 13, 0.52);
     this.vfx.addShake(0.18);
@@ -757,7 +804,11 @@ export class PieceAnimator {
     });
 
     // 4. Celestial disintegration into stone fragments & lingering magical dust
-    this.audio.playAttackImpact('q');
+    if (usedSampledBeam) {
+      this.audio.playShatter();
+    } else {
+      this.audio.playAttackImpact('q');
+    }
     this.vfx.spawnImpactFlash(targetPos.clone().setY(0.95), celestialBright, 15, 0.48);
     this.vfx.spawnShockwave(targetPos, celestialHex, 3.4, 0.65);
     this.vfx.spawnShockwave(targetPos, celestialBright, 2.3, 0.48);
@@ -827,6 +878,7 @@ export class PieceAnimator {
 
     // 2. Explosive 180-degree crushing spin/slash attack with full armored authority
     let trailSpawned = false;
+    let usedSampledCleave = false;
     let shattered = false;
     await this.runTimed(0.34, (t) => {
       const swing = t * t * (3 - 2 * t);
@@ -845,13 +897,18 @@ export class PieceAnimator {
 
       if (!trailSpawned && t >= 0.35) {
         trailSpawned = true;
+        usedSampledCleave = this.audio.playCombatCue('king_cleave', { rate: this.cueRate(), channel: 'combat_strike' });
         this.vfx.spawnSwordTrail(swordMid, yaw, -0.28, royalHex, 0.34);
         this.vfx.spawnSwordTrail(swordMid.clone().setY(1.15), yaw + 0.4, 0.22, 0xffedb0, 0.28);
       }
 
       if (!shattered && t >= 0.72) {
         shattered = true;
-        this.audio.playAttackImpact('k');
+        if (usedSampledCleave) {
+          this.audio.playShatter();
+        } else {
+          this.audio.playAttackImpact('k');
+        }
         this.vfx.spawnImpactFlash(targetPos.clone().setY(1.0), royalHex, 18, 0.46);
         this.vfx.spawnSlashArc(targetPos, yaw, royalHex, 0.25);
         this.vfx.spawnShockwave(targetPos, royalHex, 3.8, 0.65);
@@ -886,7 +943,9 @@ export class PieceAnimator {
    * 2. Crown's royal power orb dims and the King collapses gracefully backward/sideways onto the arena.
    */
   public async kingCheckmateDefeat(king: PieceRig): Promise<void> {
-    king.animState = 'defeat';
+    this.audio.beginCombatDuck();
+    try {
+      king.animState = 'defeat';
     const kingPos = king.root.position.clone();
     const royalHex = king.color === 'w' ? 0x62d8ff : 0xffaa2b;
 
@@ -1014,5 +1073,8 @@ export class PieceAnimator {
         this.vfx.addShake(0.28);
       }
     });
+    } finally {
+      this.audio.endCombatDuck();
+    }
   }
 }
