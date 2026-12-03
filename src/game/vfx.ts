@@ -3,7 +3,11 @@ import { WizardMaterials } from './materials';
 import { PieceColor } from './types';
 
 interface DebrisChunk {
-  mesh: THREE.Mesh;
+  active: boolean;
+  bucket: 0 | 1 | 2 | 3; // 0: wStone, 1: wTrim, 2: bStone, 3: bTrim
+  pos: THREE.Vector3;
+  rot: THREE.Euler;
+  scale: THREE.Vector3;
   vel: THREE.Vector3;
   angVel: THREE.Vector3;
   age: number;
@@ -11,8 +15,25 @@ interface DebrisChunk {
   baseScale: number;
 }
 
+interface SparkMote {
+  active: boolean;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  orbitCenter: THREE.Vector3 | null;
+  orbitAngle: number;
+  orbitSpeed: number;
+  orbitRadius: number;
+  color: THREE.Color;
+  age: number;
+  life: number;
+  startScale: number;
+  endScale: number;
+}
+
 interface DustParticle {
+  active: boolean;
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
   vel: THREE.Vector3;
   age: number;
   life: number;
@@ -20,11 +41,33 @@ interface DustParticle {
   endScale: number;
 }
 
-interface ShockwaveRing {
+interface PooledRing {
+  active: boolean;
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
   age: number;
   duration: number;
   maxScale: number;
+}
+
+interface PooledProjectile {
+  active: boolean;
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  age: number;
+  duration: number;
+  arcHeight: number;
+  colorHex: number;
+}
+
+interface ImpactFlash {
+  active: boolean;
+  light: THREE.PointLight;
+  age: number;
+  duration: number;
+  peakIntensity: number;
 }
 
 interface ArcaneBeam {
@@ -38,30 +81,15 @@ interface MagicCircle {
   age: number;
   duration: number;
   spinSpeed: number;
-}
-
-interface ImpactFlash {
-  light: THREE.PointLight;
-  age: number;
-  duration: number;
-  peakIntensity: number;
+  baseScale: number;
 }
 
 interface LightPillar {
   mesh: THREE.Mesh;
   age: number;
   duration: number;
-  maxRadius: number;
-}
-
-interface ArcaneProjectile {
-  mesh: THREE.Mesh;
-  from: THREE.Vector3;
-  to: THREE.Vector3;
-  age: number;
-  duration: number;
-  arcHeight: number;
-  colorHex: number;
+  baseRadius: number;
+  baseHeight: number;
 }
 
 interface CelestialVortex {
@@ -70,6 +98,7 @@ interface CelestialVortex {
   ringInner: THREE.Mesh;
   age: number;
   duration: number;
+  baseRadius: number;
 }
 
 interface CelestialColumn {
@@ -78,45 +107,215 @@ interface CelestialColumn {
   shell: THREE.Mesh;
   age: number;
   duration: number;
-  targetHeight: number;
+  baseRadius: number;
+  baseHeight: number;
 }
 
-interface FloatingMote {
-  mesh: THREE.Mesh;
-  vel: THREE.Vector3;
-  orbitCenter?: THREE.Vector3;
-  orbitAngle: number;
-  orbitSpeed: number;
-  orbitRadius: number;
-  age: number;
-  life: number;
-}
+const NOOP_RAYCAST = () => {};
+const MAX_DEBRIS_PER_BUCKET = 48;
+const MAX_SPARKS = 180;
+const MAX_DUST = 56;
+const MAX_SHOCKWAVES = 12;
+const MAX_SLASHES = 6;
+const MAX_PROJECTILES = 4;
+const MAX_FLASH_LIGHTS = 2;
 
 export class WizardVFX {
   public readonly group = new THREE.Group();
   public shakeIntensity = 0;
   public particleScale = 1.0;
 
-  private readonly debris: DebrisChunk[] = [];
-  private readonly dust: DustParticle[] = [];
-  private readonly shockwaves: ShockwaveRing[] = [];
+  // Instanced particle & debris pools
+  private readonly debrisMeshes: THREE.InstancedMesh[] = [];
+  private readonly debrisSlots: DebrisChunk[] = [];
+  private readonly sparkInstanced: THREE.InstancedMesh;
+  private readonly sparkSlots: SparkMote[] = [];
+
+  // Pooled regular meshes & lights
+  private readonly dustPool: DustParticle[] = [];
+  private readonly shockwavePool: PooledRing[] = [];
+  private readonly slashPool: PooledRing[] = [];
+  private readonly projectilePool: PooledProjectile[] = [];
+  private readonly flashPool: ImpactFlash[] = [];
+
+  // Ephemeral multi-mesh VFX (sharing pre-built geometries)
   private readonly beams: ArcaneBeam[] = [];
   private readonly circles: MagicCircle[] = [];
-  private readonly flashes: ImpactFlash[] = [];
   private readonly pillars: LightPillar[] = [];
-  private readonly projectiles: ArcaneProjectile[] = [];
   private readonly vortices: CelestialVortex[] = [];
   private readonly columns: CelestialColumn[] = [];
-  private readonly motes: FloatingMote[] = [];
 
-  private readonly chunkGeoA = new THREE.DodecahedronGeometry(0.11, 0);
-  private readonly chunkGeoB = new THREE.IcosahedronGeometry(0.085, 0);
+  // Shared unit geometries (never recreated or disposed mid-match)
+  private readonly chunkGeo = new THREE.DodecahedronGeometry(0.105, 0);
   private readonly dustGeo = new THREE.SphereGeometry(0.12, 7, 7);
   private readonly sparkGeo = new THREE.OctahedronGeometry(0.048, 0);
   private readonly projectileGeo = new THREE.OctahedronGeometry(0.14, 1);
-  private readonly moteGeo = new THREE.OctahedronGeometry(0.045, 0);
+  private readonly shockwaveGeo = new THREE.RingGeometry(0.18, 0.36, 32).rotateX(-Math.PI / 2);
+  private readonly slashGeo = new THREE.RingGeometry(0.5, 0.96, 24, 1, -Math.PI * 0.48, Math.PI * 0.96).rotateX(-Math.PI / 2);
+  private readonly circleOuterGeo = new THREE.RingGeometry(0.86, 1.0, 32).rotateX(-Math.PI / 2);
+  private readonly circleInnerGeo = new THREE.RingGeometry(0.52, 0.62, 6).rotateX(-Math.PI / 2);
+  private readonly circleCoreGeo = new THREE.CircleGeometry(0.3, 16).rotateX(-Math.PI / 2);
+  private readonly pillarGeo = new THREE.CylinderGeometry(0.55, 1.0, 1.0, 16, 1, true);
+  private readonly vortexOuterGeo = new THREE.RingGeometry(0.78, 1.0, 36).rotateX(-Math.PI / 2);
+  private readonly vortexInnerGeo = new THREE.RingGeometry(0.36, 0.56, 6).rotateX(-Math.PI / 2);
+  private readonly vortexCoreGeo = new THREE.CircleGeometry(0.34, 20).rotateX(-Math.PI / 2);
+  private readonly columnShellGeo = new THREE.CylinderGeometry(0.75, 1.0, 1.0, 20, 1, true).translate(0, -0.5, 0);
+  private readonly columnCoreGeo = new THREE.CylinderGeometry(0.26, 0.38, 1.0, 14, 1, true).translate(0, -0.5, 0);
+  private readonly trailOuterGeo = new THREE.RingGeometry(0.42, 0.86, 24, 1, -Math.PI * 0.55, Math.PI * 1.1).rotateX(-Math.PI / 2);
+  private readonly trailCoreGeo = new THREE.RingGeometry(0.68, 0.84, 24, 1, -Math.PI * 0.52, Math.PI * 1.04).rotateX(-Math.PI / 2);
 
-  constructor(private readonly mats: WizardMaterials) {}
+  // Reusable scratch objects (zero per-frame allocations)
+  private readonly tmpMat4 = new THREE.Matrix4();
+  private readonly tmpQuat = new THREE.Quaternion();
+  private readonly tmpScale = new THREE.Vector3();
+  private readonly tmpColor = new THREE.Color();
+
+  constructor(mats: WizardMaterials) {
+    // 1. Debris InstancedMesh buckets (0: wStone, 1: wTrim, 2: bStone, 3: bTrim)
+    const debrisMats = [mats.whiteStone, mats.whiteTrim, mats.blackStone, mats.blackTrim];
+    for (let b = 0; b < 4; b++) {
+      const inst = new THREE.InstancedMesh(this.chunkGeo, debrisMats[b], MAX_DEBRIS_PER_BUCKET);
+      inst.count = 0;
+      inst.castShadow = false;
+      inst.receiveShadow = true;
+      inst.frustumCulled = false;
+      inst.raycast = NOOP_RAYCAST;
+      this.group.add(inst);
+      this.debrisMeshes.push(inst);
+    }
+    for (let i = 0; i < MAX_DEBRIS_PER_BUCKET * 2; i++) {
+      this.debrisSlots.push({
+        active: false,
+        bucket: 0,
+        pos: new THREE.Vector3(),
+        rot: new THREE.Euler(),
+        scale: new THREE.Vector3(1, 1, 1),
+        vel: new THREE.Vector3(),
+        angVel: new THREE.Vector3(),
+        age: 0,
+        life: 1,
+        baseScale: 1,
+      });
+    }
+
+    // 2. Sparks & Celestial Motes single InstancedMesh
+    const sparkMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.sparkInstanced = new THREE.InstancedMesh(this.sparkGeo, sparkMat, MAX_SPARKS);
+    this.sparkInstanced.count = 0;
+    this.sparkInstanced.frustumCulled = false;
+    this.sparkInstanced.raycast = NOOP_RAYCAST;
+    this.group.add(this.sparkInstanced);
+
+    for (let i = 0; i < MAX_SPARKS; i++) {
+      this.sparkSlots.push({
+        active: false,
+        pos: new THREE.Vector3(),
+        vel: new THREE.Vector3(),
+        orbitCenter: null,
+        orbitAngle: 0,
+        orbitSpeed: 0,
+        orbitRadius: 0,
+        color: new THREE.Color(0xffffff),
+        age: 0,
+        life: 1,
+        startScale: 1,
+        endScale: 0.1,
+      });
+    }
+
+    // 3. Pooled Dust Puffs
+    for (let i = 0; i < MAX_DUST; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xaab0ba,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.dustGeo, mat);
+      mesh.visible = false;
+      mesh.raycast = NOOP_RAYCAST;
+      this.group.add(mesh);
+      this.dustPool.push({
+        active: false,
+        mesh,
+        mat,
+        vel: new THREE.Vector3(),
+        age: 0,
+        life: 1,
+        startScale: 0.5,
+        endScale: 1.5,
+      });
+    }
+
+    // 4. Pooled Shockwaves
+    for (let i = 0; i < MAX_SHOCKWAVES; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 1,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.shockwaveGeo, mat);
+      mesh.visible = false;
+      mesh.raycast = NOOP_RAYCAST;
+      this.group.add(mesh);
+      this.shockwavePool.push({ active: false, mesh, mat, age: 0, duration: 0.5, maxScale: 2 });
+    }
+
+    // 5. Pooled Slash Arcs
+    for (let i = 0; i < MAX_SLASHES; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 1,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.slashGeo, mat);
+      mesh.visible = false;
+      mesh.raycast = NOOP_RAYCAST;
+      this.group.add(mesh);
+      this.slashPool.push({ active: false, mesh, mat, age: 0, duration: 0.34, maxScale: 1.7 });
+    }
+
+    // 6. Pooled Projectiles
+    for (let i = 0; i < MAX_PROJECTILES; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.96,
+      });
+      const mesh = new THREE.Mesh(this.projectileGeo, mat);
+      mesh.visible = false;
+      mesh.raycast = NOOP_RAYCAST;
+      this.group.add(mesh);
+      this.projectilePool.push({
+        active: false,
+        mesh,
+        mat,
+        from: new THREE.Vector3(),
+        to: new THREE.Vector3(),
+        age: 0,
+        duration: 0.28,
+        arcHeight: 0.55,
+        colorHex: 0xffffff,
+      });
+    }
+
+    // 7. Pre-allocated PointLights (never added/removed dynamically -> 0 mid-combat shader recompiles)
+    for (let i = 0; i < MAX_FLASH_LIGHTS; i++) {
+      const light = new THREE.PointLight(0xffffff, 0, 10, 1.5);
+      light.castShadow = false;
+      this.group.add(light);
+      this.flashPool.push({ active: false, light, age: 0, duration: 0.35, peakIntensity: 12 });
+    }
+  }
 
   public setParticleScale(scale: number): void {
     this.particleScale = THREE.MathUtils.clamp(scale, 0.35, 1.0);
@@ -129,15 +328,17 @@ export class WizardVFX {
     duration = 0.28,
     arcHeight = 0.55
   ): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.96,
-    });
-    const mesh = new THREE.Mesh(this.projectileGeo, mat);
-    mesh.position.copy(from);
-    this.group.add(mesh);
-    this.projectiles.push({ mesh, from: from.clone(), to: to.clone(), age: 0, duration, arcHeight, colorHex });
+    const slot = this.projectilePool.find((p) => !p.active) ?? this.projectilePool[0];
+    slot.active = true;
+    slot.mat.color.setHex(colorHex);
+    slot.mesh.position.copy(from);
+    slot.mesh.visible = true;
+    slot.from.copy(from);
+    slot.to.copy(to);
+    slot.age = 0;
+    slot.duration = duration;
+    slot.arcHeight = arcHeight;
+    slot.colorHex = colorHex;
   }
 
   public addShake(amount: number): void {
@@ -145,10 +346,14 @@ export class WizardVFX {
   }
 
   public spawnImpactFlash(pos: THREE.Vector3, colorHex: number, peakIntensity = 12, duration = 0.35): void {
-    const light = new THREE.PointLight(colorHex, peakIntensity, 10, 1.5);
-    light.position.copy(pos);
-    this.group.add(light);
-    this.flashes.push({ light, age: 0, duration, peakIntensity });
+    const slot = this.flashPool.find((f) => !f.active) ?? this.flashPool[0];
+    slot.active = true;
+    slot.light.color.setHex(colorHex);
+    slot.light.position.copy(pos);
+    slot.light.intensity = peakIntensity;
+    slot.age = 0;
+    slot.duration = duration;
+    slot.peakIntensity = peakIntensity;
   }
 
   public spawnMagicCircle(pos: THREE.Vector3, colorHex: number, radius = 0.72, duration = 0.75): void {
@@ -156,24 +361,27 @@ export class WizardVFX {
     g.position.set(pos.x, 0.04, pos.z);
 
     const outer = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.86, radius, 32).rotateX(-Math.PI / 2),
+      this.circleOuterGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
     );
     const inner = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.52, radius * 0.62, 6).rotateX(-Math.PI / 2),
+      this.circleInnerGeo,
       new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
     );
     const core = new THREE.Mesh(
-      new THREE.CircleGeometry(radius * 0.3, 16).rotateX(-Math.PI / 2),
+      this.circleCoreGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
     );
+    outer.raycast = NOOP_RAYCAST;
+    inner.raycast = NOOP_RAYCAST;
+    core.raycast = NOOP_RAYCAST;
     g.add(outer, inner, core);
+    g.scale.setScalar(radius);
     this.group.add(g);
-    this.circles.push({ group: g, age: 0, duration, spinSpeed: 3.4 });
+    this.circles.push({ group: g, age: 0, duration, spinSpeed: 3.4, baseScale: radius });
   }
 
   public spawnLightPillar(pos: THREE.Vector3, colorHex: number, height = 4.2, maxRadius = 0.55, duration = 0.52): void {
-    const geo = new THREE.CylinderGeometry(maxRadius * 0.55, maxRadius, height, 18, 1, true);
     const mat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -181,10 +389,12 @@ export class WizardVFX {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(this.pillarGeo, mat);
     mesh.position.set(pos.x, height / 2, pos.z);
+    mesh.scale.set(maxRadius, height, maxRadius);
+    mesh.raycast = NOOP_RAYCAST;
     this.group.add(mesh);
-    this.pillars.push({ mesh, age: 0, duration, maxRadius });
+    this.pillars.push({ mesh, age: 0, duration, baseRadius: maxRadius, baseHeight: height });
   }
 
   public spawnDebrisExplosion(
@@ -193,54 +403,38 @@ export class WizardVFX {
     count = 36,
     power = 1.0
   ): void {
-    const scaledCount = Math.max(8, Math.round(count * this.particleScale));
-    const stoneMat = victimColor === 'w' ? this.mats.whiteStone : this.mats.blackStone;
-    const trimMat = victimColor === 'w' ? this.mats.whiteTrim : this.mats.blackTrim;
+    const scaledCount = Math.min(MAX_DEBRIS_PER_BUCKET, Math.max(8, Math.round(count * this.particleScale)));
+    const stoneBucket: 0 | 2 = victimColor === 'w' ? 0 : 2;
+    const trimBucket: 1 | 3 = victimColor === 'w' ? 1 : 3;
 
-    for (let i = 0; i < scaledCount; i++) {
-      const geo = i % 2 === 0 ? this.chunkGeoA : this.chunkGeoB;
-      const mat = i % 5 === 0 ? trimMat : stoneMat;
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
+    let spawned = 0;
+    for (let i = 0; i < this.debrisSlots.length && spawned < scaledCount; i++) {
+      const d = this.debrisSlots[i];
+      if (d.active) continue;
+      d.active = true;
+      d.bucket = spawned % 5 === 0 ? trimBucket : stoneBucket;
 
       const baseScale = 0.5 + Math.random() * 1.15;
-      mesh.scale.set(
+      d.baseScale = baseScale;
+      d.scale.set(
         baseScale * (0.65 + Math.random() * 0.65),
         baseScale * (0.55 + Math.random() * 0.75),
         baseScale * (0.65 + Math.random() * 0.65)
       );
-
-      mesh.position.set(
+      d.pos.set(
         origin.x + (Math.random() - 0.5) * 0.36,
         origin.y + 0.18 + Math.random() * 1.0,
         origin.z + (Math.random() - 0.5) * 0.36
       );
-      mesh.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
+      d.rot.set(Math.random() * Math.PI, Math.random() * Math.PI, Math.random() * Math.PI);
 
       const angle = Math.random() * Math.PI * 2;
       const speed = (1.8 + Math.random() * 4.5) * power;
-      const vel = new THREE.Vector3(
-        Math.cos(angle) * speed,
-        (2.4 + Math.random() * 4.8) * power,
-        Math.sin(angle) * speed
-      );
-
-      const angVel = new THREE.Vector3(
-        (Math.random() - 0.5) * 20,
-        (Math.random() - 0.5) * 20,
-        (Math.random() - 0.5) * 20
-      );
-
-      this.group.add(mesh);
-      this.debris.push({
-        mesh,
-        vel,
-        angVel,
-        age: 0,
-        life: 2.2 + Math.random() * 1.0,
-        baseScale,
-      });
+      d.vel.set(Math.cos(angle) * speed, (2.4 + Math.random() * 4.8) * power, Math.sin(angle) * speed);
+      d.angVel.set((Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20);
+      d.age = 0;
+      d.life = 2.2 + Math.random() * 1.0;
+      spawned++;
     }
 
     this.spawnDustPuff(new THREE.Vector3(origin.x, 0.3, origin.z), 16, 1.9);
@@ -254,82 +448,65 @@ export class WizardVFX {
 
   public spawnDustPuff(pos: THREE.Vector3, count = 6, scale = 1.0): void {
     const scaledCount = Math.max(2, Math.round(count * this.particleScale));
-    for (let i = 0; i < scaledCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xaab0ba,
-        transparent: true,
-        opacity: 0.42,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(this.dustGeo, mat);
-      mesh.position.set(
+    let spawned = 0;
+    for (let i = 0; i < this.dustPool.length && spawned < scaledCount; i++) {
+      const p = this.dustPool[i];
+      if (p.active) continue;
+      p.active = true;
+      p.mesh.visible = true;
+      p.mat.opacity = 0.42;
+      p.mesh.position.set(
         pos.x + (Math.random() - 0.5) * 0.3,
         pos.y + 0.08 + Math.random() * 0.14,
         pos.z + (Math.random() - 0.5) * 0.3
       );
       const angle = Math.random() * Math.PI * 2;
       const spd = 0.35 + Math.random() * 0.95;
-      this.group.add(mesh);
-      this.dust.push({
-        mesh,
-        vel: new THREE.Vector3(Math.cos(angle) * spd, 0.4 + Math.random() * 0.75, Math.sin(angle) * spd),
-        age: 0,
-        life: 0.55 + Math.random() * 0.35,
-        startScale: 0.45 * scale,
-        endScale: 1.5 * scale,
-      });
+      p.vel.set(Math.cos(angle) * spd, 0.4 + Math.random() * 0.75, Math.sin(angle) * spd);
+      p.age = 0;
+      p.life = 0.55 + Math.random() * 0.35;
+      p.startScale = 0.45 * scale;
+      p.endScale = 1.5 * scale;
+      p.mesh.scale.setScalar(p.startScale);
+      spawned++;
     }
   }
 
   public spawnSparks(pos: THREE.Vector3, colorHex: number, count = 16, speed = 3.8): void {
     const scaledCount = Math.max(3, Math.round(count * this.particleScale));
-    for (let i = 0; i < scaledCount; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 1,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(this.sparkGeo, mat);
-      mesh.position.copy(pos);
+    let spawned = 0;
+    for (let i = 0; i < this.sparkSlots.length && spawned < scaledCount; i++) {
+      const s = this.sparkSlots[i];
+      if (s.active) continue;
+      s.active = true;
+      s.orbitCenter = null;
+      s.color.setHex(colorHex);
+      s.pos.copy(pos);
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.random() * Math.PI * 0.75;
-      const s = speed * (0.5 + Math.random() * 0.85);
-      this.group.add(mesh);
-      this.dust.push({
-        mesh,
-        vel: new THREE.Vector3(
-          Math.cos(theta) * Math.sin(phi) * s,
-          Math.cos(phi) * s + 1.4,
-          Math.sin(theta) * Math.sin(phi) * s
-        ),
-        age: 0,
-        life: 0.42 + Math.random() * 0.38,
-        startScale: 1.15,
-        endScale: 0.08,
-      });
+      const spd = speed * (0.5 + Math.random() * 0.85);
+      s.vel.set(Math.cos(theta) * Math.sin(phi) * spd, Math.cos(phi) * spd + 1.4, Math.sin(theta) * Math.sin(phi) * spd);
+      s.age = 0;
+      s.life = 0.42 + Math.random() * 0.38;
+      s.startScale = 1.15;
+      s.endScale = 0.08;
+      spawned++;
     }
   }
 
   public spawnShockwave(pos: THREE.Vector3, colorHex: number, maxScale = 2.6, duration = 0.55): void {
-    const geo = new THREE.RingGeometry(0.18, 0.36, 36);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(pos.x, 0.035, pos.z);
-    this.group.add(mesh);
-    this.shockwaves.push({ mesh, age: 0, duration, maxScale });
+    const s = this.shockwavePool.find((item) => !item.active) ?? this.shockwavePool[0];
+    s.active = true;
+    s.mat.color.setHex(colorHex);
+    s.mat.opacity = 1;
+    s.mesh.position.set(pos.x, 0.035, pos.z);
+    s.mesh.scale.setScalar(1);
+    s.mesh.visible = true;
+    s.age = 0;
+    s.duration = duration;
+    s.maxScale = maxScale;
   }
 
-  /**
-   * Multi-layered forked 3D lightning bolt with white-hot core + outer electric glow + branches.
-   */
   public spawnArcaneBeam(from: THREE.Vector3, to: THREE.Vector3, colorHex: number, duration = 0.22): void {
     const beamGroup = new THREE.Group();
 
@@ -348,24 +525,18 @@ export class WizardVFX {
 
       const curve = new THREE.CatmullRomCurve3(pts);
       const outerGeo = new THREE.TubeGeometry(curve, segments * 2, radius * 1.9, 6, false);
-      const outerMat = new THREE.MeshBasicMaterial({
-        color: colorHex,
-        transparent: true,
-        opacity: 0.85,
-      });
+      const outerMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85 });
       const coreGeo = new THREE.TubeGeometry(curve, segments * 2, radius * 0.75, 5, false);
-      const coreMat = new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 1,
-      });
-      beamGroup.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(coreGeo, coreMat));
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
+      const m1 = new THREE.Mesh(outerGeo, outerMat);
+      const m2 = new THREE.Mesh(coreGeo, coreMat);
+      m1.raycast = NOOP_RAYCAST;
+      m2.raycast = NOOP_RAYCAST;
+      beamGroup.add(m1, m2);
       return pts;
     };
 
     const mainPts = addBoltChain(from, to, 8, 0.34, 0.032);
-
-    // Add 2 electric branch forks off midpoints
     for (let f = 0; f < 2; f++) {
       const idx = 2 + f * 2;
       if (mainPts[idx]) {
@@ -381,26 +552,19 @@ export class WizardVFX {
   }
 
   public spawnSlashArc(pos: THREE.Vector3, yaw: number, colorHex: number, tilt = 0.35): void {
-    const geo = new THREE.RingGeometry(0.5, 0.96, 28, 1, -Math.PI * 0.48, Math.PI * 0.96);
-    geo.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.set(pos.x, 0.78, pos.z);
-    mesh.rotation.y = yaw;
-    mesh.rotation.z = tilt;
-    this.group.add(mesh);
-    this.shockwaves.push({ mesh, age: 0, duration: 0.34, maxScale: 1.7 });
+    const s = this.slashPool.find((item) => !item.active) ?? this.slashPool[0];
+    s.active = true;
+    s.mat.color.setHex(colorHex);
+    s.mat.opacity = 1;
+    s.mesh.position.set(pos.x, 0.78, pos.z);
+    s.mesh.rotation.set(0, yaw, tilt);
+    s.mesh.scale.setScalar(1);
+    s.mesh.visible = true;
+    s.age = 0;
+    s.duration = 0.34;
+    s.maxScale = 1.7;
   }
 
-  /**
-   * Sharp dual-layered crescent sword trail for Pawn cross-slash & blade strikes.
-   */
   public spawnSwordTrail(
     center: THREE.Vector3,
     yaw: number,
@@ -413,8 +577,6 @@ export class WizardVFX {
     g.rotation.y = yaw;
     g.rotation.z = tiltZ;
 
-    const outerGeo = new THREE.RingGeometry(0.42, 0.86, 28, 1, -Math.PI * 0.55, Math.PI * 1.1);
-    outerGeo.rotateX(-Math.PI / 2);
     const outerMat = new THREE.MeshBasicMaterial({
       color: colorHex,
       transparent: true,
@@ -422,8 +584,6 @@ export class WizardVFX {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const coreGeo = new THREE.RingGeometry(0.68, 0.84, 28, 1, -Math.PI * 0.52, Math.PI * 1.04);
-    coreGeo.rotateX(-Math.PI / 2);
     const coreMat = new THREE.MeshBasicMaterial({
       color: 0xffffff,
       transparent: true,
@@ -431,14 +591,15 @@ export class WizardVFX {
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    g.add(new THREE.Mesh(outerGeo, outerMat), new THREE.Mesh(coreGeo, coreMat));
+    const m1 = new THREE.Mesh(this.trailOuterGeo, outerMat);
+    const m2 = new THREE.Mesh(this.trailCoreGeo, coreMat);
+    m1.raycast = NOOP_RAYCAST;
+    m2.raycast = NOOP_RAYCAST;
+    g.add(m1, m2);
     this.group.add(g);
     this.beams.push({ group: g, age: 0, duration });
   }
 
-  /**
-   * Overhead celestial sky vortex for Queen magic attack.
-   */
   public spawnCelestialVortex(
     pos: THREE.Vector3,
     colorHex = 0x2cb8ff,
@@ -448,48 +609,28 @@ export class WizardVFX {
   ): void {
     const g = new THREE.Group();
     g.position.set(pos.x, 4.4, pos.z);
+    g.scale.setScalar(radius);
 
-    const outerGeo = new THREE.RingGeometry(radius * 0.78, radius, 40);
-    outerGeo.rotateX(-Math.PI / 2);
-    const outerMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ringOuter = new THREE.Mesh(outerGeo, outerMat);
-
-    const innerGeo = new THREE.RingGeometry(radius * 0.36, radius * 0.56, 6);
-    innerGeo.rotateX(-Math.PI / 2);
-    const innerMat = new THREE.MeshBasicMaterial({
-      color: brightHex,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const ringInner = new THREE.Mesh(innerGeo, innerMat);
-
-    const coreGeo = new THREE.CircleGeometry(radius * 0.34, 24);
-    coreGeo.rotateX(-Math.PI / 2);
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.88,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-
+    const ringOuter = new THREE.Mesh(
+      this.vortexOuterGeo,
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+    );
+    const ringInner = new THREE.Mesh(
+      this.vortexInnerGeo,
+      new THREE.MeshBasicMaterial({ color: brightHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+    );
+    const core = new THREE.Mesh(
+      this.vortexCoreGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ringOuter.raycast = NOOP_RAYCAST;
+    ringInner.raycast = NOOP_RAYCAST;
+    core.raycast = NOOP_RAYCAST;
     g.add(ringOuter, ringInner, core);
     this.group.add(g);
-    this.vortices.push({ group: g, ringOuter, ringInner, age: 0, duration });
+    this.vortices.push({ group: g, ringOuter, ringInner, age: 0, duration, baseRadius: radius });
   }
 
-  /**
-   * Descending column of celestial energy from sky vortex down onto the enemy square.
-   */
   public spawnCelestialColumn(
     pos: THREE.Vector3,
     colorHex = 0x2cb8ff,
@@ -500,37 +641,23 @@ export class WizardVFX {
   ): void {
     const g = new THREE.Group();
     g.position.set(pos.x, height, pos.z);
+    g.scale.set(maxRadius, height, maxRadius);
 
-    const shellGeo = new THREE.CylinderGeometry(maxRadius * 0.75, maxRadius, height, 24, 1, true);
-    shellGeo.translate(0, -height / 2, 0);
-    const shellMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.82,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const shell = new THREE.Mesh(shellGeo, shellMat);
-
-    const coreGeo = new THREE.CylinderGeometry(maxRadius * 0.26, maxRadius * 0.38, height, 16, 1, true);
-    coreGeo.translate(0, -height / 2, 0);
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: coreHex,
-      transparent: true,
-      opacity: 0.98,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-
+    const shell = new THREE.Mesh(
+      this.columnShellGeo,
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false })
+    );
+    const core = new THREE.Mesh(
+      this.columnCoreGeo,
+      new THREE.MeshBasicMaterial({ color: coreHex, transparent: true, opacity: 0.98, side: THREE.DoubleSide, depthWrite: false })
+    );
+    shell.raycast = NOOP_RAYCAST;
+    core.raycast = NOOP_RAYCAST;
     g.add(shell, core);
     this.group.add(g);
-    this.columns.push({ group: g, core, shell, age: 0, duration, targetHeight: height });
+    this.columns.push({ group: g, core, shell, age: 0, duration, baseRadius: maxRadius, baseHeight: height });
   }
 
-  /**
-   * Floating celestial motes & glowing crack shards around caster or disintegrating target.
-   */
   public spawnCelestialMotes(
     center: THREE.Vector3,
     colorHex = 0x52d4ff,
@@ -539,32 +666,25 @@ export class WizardVFX {
     orbit = true
   ): void {
     const scaled = Math.max(4, Math.round(count * this.particleScale));
-    for (let i = 0; i < scaled; i++) {
-      const mat = new THREE.MeshBasicMaterial({
-        color: i % 3 === 0 ? 0xffffff : colorHex,
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
-      });
-      const mesh = new THREE.Mesh(this.moteGeo, mat);
-      const ang = (i / scaled) * Math.PI * 2 + Math.random() * 0.5;
+    let spawned = 0;
+    for (let i = 0; i < this.sparkSlots.length && spawned < scaled; i++) {
+      const s = this.sparkSlots[i];
+      if (s.active) continue;
+      s.active = true;
+      s.color.setHex(spawned % 3 === 0 ? 0xffffff : colorHex);
+      const ang = (spawned / scaled) * Math.PI * 2 + Math.random() * 0.5;
       const r = radius * (0.45 + Math.random() * 0.65);
-      mesh.position.set(
-        center.x + Math.cos(ang) * r,
-        center.y + 0.25 + Math.random() * 1.45,
-        center.z + Math.sin(ang) * r
-      );
-      this.group.add(mesh);
-      this.motes.push({
-        mesh,
-        vel: new THREE.Vector3(0, 0.55 + Math.random() * 0.9, 0),
-        orbitCenter: orbit ? center.clone() : undefined,
-        orbitAngle: ang,
-        orbitSpeed: (orbit ? 2.6 : 0.4) * (Math.random() > 0.3 ? 1 : -1),
-        orbitRadius: r,
-        age: 0,
-        life: 0.75 + Math.random() * 0.55,
-      });
+      s.pos.set(center.x + Math.cos(ang) * r, center.y + 0.25 + Math.random() * 1.45, center.z + Math.sin(ang) * r);
+      s.vel.set(0, 0.55 + Math.random() * 0.9, 0);
+      s.orbitCenter = orbit ? center.clone() : null;
+      s.orbitAngle = ang;
+      s.orbitSpeed = (orbit ? 2.6 : 0.4) * (Math.random() > 0.3 ? 1 : -1);
+      s.orbitRadius = r;
+      s.age = 0;
+      s.life = 0.75 + Math.random() * 0.55;
+      s.startScale = 0.95;
+      s.endScale = 0.25;
+      spawned++;
     }
   }
 
@@ -586,23 +706,25 @@ export class WizardVFX {
   public update(dt: number): void {
     const gravity = -15.5;
 
-    for (let i = this.debris.length - 1; i >= 0; i--) {
-      const d = this.debris[i];
+    // 1. Update Instanced Debris
+    const bucketCounts = [0, 0, 0, 0];
+    for (let i = 0; i < this.debrisSlots.length; i++) {
+      const d = this.debrisSlots[i];
+      if (!d.active) continue;
       d.age += dt;
       if (d.age >= d.life) {
-        this.group.remove(d.mesh);
-        this.debris.splice(i, 1);
+        d.active = false;
         continue;
       }
 
       d.vel.y += gravity * dt;
-      d.mesh.position.addScaledVector(d.vel, dt);
-      d.mesh.rotation.x += d.angVel.x * dt;
-      d.mesh.rotation.y += d.angVel.y * dt;
-      d.mesh.rotation.z += d.angVel.z * dt;
+      d.pos.addScaledVector(d.vel, dt);
+      d.rot.x += d.angVel.x * dt;
+      d.rot.y += d.angVel.y * dt;
+      d.rot.z += d.angVel.z * dt;
 
-      if (d.mesh.position.y < 0.06) {
-        d.mesh.position.y = 0.06;
+      if (d.pos.y < 0.06) {
+        d.pos.y = 0.06;
         d.vel.y = Math.abs(d.vel.y) > 0.6 ? -d.vel.y * 0.42 : 0;
         d.vel.x *= 0.78;
         d.vel.z *= 0.78;
@@ -610,53 +732,147 @@ export class WizardVFX {
       }
 
       const t = d.age / d.life;
-      if (t > 0.7) {
-        const s = 1 - (t - 0.7) / 0.3;
-        d.mesh.scale.setScalar(Math.max(0.001, d.baseScale * s));
+      const shrink = t > 0.7 ? Math.max(0.001, 1 - (t - 0.7) / 0.3) : 1;
+      const idx = bucketCounts[d.bucket];
+      if (idx < MAX_DEBRIS_PER_BUCKET) {
+        this.tmpQuat.setFromEuler(d.rot);
+        this.tmpScale.copy(d.scale).multiplyScalar(shrink);
+        this.tmpMat4.compose(d.pos, this.tmpQuat, this.tmpScale);
+        this.debrisMeshes[d.bucket].setMatrixAt(idx, this.tmpMat4);
+        bucketCounts[d.bucket] = idx + 1;
+      }
+    }
+    for (let b = 0; b < 4; b++) {
+      const inst = this.debrisMeshes[b];
+      inst.count = bucketCounts[b];
+      if (bucketCounts[b] > 0) {
+        inst.instanceMatrix.needsUpdate = true;
       }
     }
 
-    for (let i = this.dust.length - 1; i >= 0; i--) {
-      const p = this.dust[i];
+    // 2. Update Instanced Sparks & Motes
+    let sparkCount = 0;
+    for (let i = 0; i < this.sparkSlots.length; i++) {
+      const s = this.sparkSlots[i];
+      if (!s.active) continue;
+      s.age += dt;
+      if (s.age >= s.life) {
+        s.active = false;
+        continue;
+      }
+      const t = s.age / s.life;
+      if (s.orbitCenter) {
+        s.orbitAngle += s.orbitSpeed * dt;
+        const r = s.orbitRadius * (1 - t * 0.25);
+        s.pos.x = s.orbitCenter.x + Math.cos(s.orbitAngle) * r;
+        s.pos.z = s.orbitCenter.z + Math.sin(s.orbitAngle) * r;
+        s.pos.y += s.vel.y * dt;
+      } else {
+        s.vel.y += gravity * 0.65 * dt;
+        s.pos.addScaledVector(s.vel, dt);
+      }
+
+      const scale = THREE.MathUtils.lerp(s.startScale, s.endScale, t);
+      this.tmpQuat.identity();
+      this.tmpScale.setScalar(Math.max(0.02, scale));
+      this.tmpMat4.compose(s.pos, this.tmpQuat, this.tmpScale);
+      this.sparkInstanced.setMatrixAt(sparkCount, this.tmpMat4);
+      this.tmpColor.copy(s.color).multiplyScalar(1 - t);
+      this.sparkInstanced.setColorAt(sparkCount, this.tmpColor);
+      sparkCount++;
+    }
+    this.sparkInstanced.count = sparkCount;
+    if (sparkCount > 0) {
+      this.sparkInstanced.instanceMatrix.needsUpdate = true;
+      if (this.sparkInstanced.instanceColor) {
+        this.sparkInstanced.instanceColor.needsUpdate = true;
+      }
+    }
+
+    // 3. Update Pooled Dust Puffs
+    for (let i = 0; i < this.dustPool.length; i++) {
+      const p = this.dustPool[i];
+      if (!p.active) continue;
       p.age += dt;
       if (p.age >= p.life) {
-        this.group.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.dust.splice(i, 1);
+        p.active = false;
+        p.mesh.visible = false;
         continue;
       }
       const t = p.age / p.life;
       p.mesh.position.addScaledVector(p.vel, dt);
       p.vel.multiplyScalar(0.95);
       p.mesh.scale.setScalar(THREE.MathUtils.lerp(p.startScale, p.endScale, t));
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.85;
+      p.mat.opacity = (1 - t) * 0.42;
     }
 
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      const s = this.shockwaves[i];
-      s.age += dt;
-      if (s.age >= s.duration) {
-        this.group.remove(s.mesh);
-        s.mesh.geometry.dispose();
-        (s.mesh.material as THREE.Material).dispose();
-        this.shockwaves.splice(i, 1);
+    // 4. Update Pooled Shockwaves & Slashes
+    const updateRingPool = (pool: PooledRing[]) => {
+      for (let i = 0; i < pool.length; i++) {
+        const s = pool[i];
+        if (!s.active) continue;
+        s.age += dt;
+        if (s.age >= s.duration) {
+          s.active = false;
+          s.mesh.visible = false;
+          continue;
+        }
+        const t = s.age / s.duration;
+        const ease = 1 - Math.pow(1 - t, 3);
+        s.mesh.scale.setScalar(1 + ease * (s.maxScale - 1));
+        s.mat.opacity = (1 - t) * 0.95;
+      }
+    };
+    updateRingPool(this.shockwavePool);
+    updateRingPool(this.slashPool);
+
+    // 5. Update Pooled Projectiles
+    for (let i = 0; i < this.projectilePool.length; i++) {
+      const pr = this.projectilePool[i];
+      if (!pr.active) continue;
+      pr.age += dt;
+      if (pr.age >= pr.duration) {
+        pr.active = false;
+        pr.mesh.visible = false;
         continue;
       }
-      const t = s.age / s.duration;
-      const ease = 1 - Math.pow(1 - t, 3);
-      s.mesh.scale.setScalar(1 + ease * (s.maxScale - 1));
-      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.95;
+      const t = pr.age / pr.duration;
+      pr.mesh.position.lerpVectors(pr.from, pr.to, t);
+      pr.mesh.position.y += Math.sin(t * Math.PI) * pr.arcHeight;
+      pr.mesh.rotation.y += dt * 12;
+      pr.mesh.rotation.x += dt * 9;
+      if (Math.random() < 0.55 * this.particleScale) {
+        this.spawnSparks(pr.mesh.position, pr.colorHex, 2, 1.4);
+      }
     }
 
+    // 6. Update Pooled PointLights
+    for (let i = 0; i < this.flashPool.length; i++) {
+      const f = this.flashPool[i];
+      if (!f.active) continue;
+      f.age += dt;
+      if (f.age >= f.duration) {
+        f.active = false;
+        f.light.intensity = 0;
+        continue;
+      }
+      const t = f.age / f.duration;
+      f.light.intensity = f.peakIntensity * Math.pow(1 - t, 2);
+    }
+
+    // 7. Ephemeral beams (dispose TubeGeometries created per bolt) & trails (shared geo)
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
       b.age += dt;
       if (b.age >= b.duration) {
         this.group.remove(b.group);
         b.group.traverse((c) => {
-          if ((c as THREE.Mesh).isMesh) {
-            (c as THREE.Mesh).geometry.dispose();
-            ((c as THREE.Mesh).material as THREE.Material).dispose();
+          const m = c as THREE.Mesh;
+          if (m.isMesh) {
+            if (m.geometry !== this.trailOuterGeo && m.geometry !== this.trailCoreGeo) {
+              m.geometry.dispose();
+            }
+            (m.material as THREE.Material).dispose();
           }
         });
         this.beams.splice(i, 1);
@@ -670,6 +886,7 @@ export class WizardVFX {
       });
     }
 
+    // 8. Magic Circles (shared geo, dispose only per-instance materials)
     for (let i = this.circles.length - 1; i >= 0; i--) {
       const c = this.circles[i];
       c.age += dt;
@@ -677,7 +894,6 @@ export class WizardVFX {
         this.group.remove(c.group);
         c.group.traverse((m) => {
           if ((m as THREE.Mesh).isMesh) {
-            (m as THREE.Mesh).geometry.dispose();
             ((m as THREE.Mesh).material as THREE.Material).dispose();
           }
         });
@@ -687,7 +903,7 @@ export class WizardVFX {
       const t = c.age / c.duration;
       c.group.rotation.y += c.spinSpeed * dt;
       const pop = t < 0.18 ? t / 0.18 : 1;
-      c.group.scale.setScalar(pop * (1 + t * 0.18));
+      c.group.scale.setScalar(c.baseScale * pop * (1 + t * 0.18));
       const fade = t > 0.72 ? 1 - (t - 0.72) / 0.28 : 1;
       c.group.traverse((m) => {
         if ((m as THREE.Mesh).isMesh) {
@@ -696,41 +912,23 @@ export class WizardVFX {
       });
     }
 
+    // 9. Light Pillars (shared geo)
     for (let i = this.pillars.length - 1; i >= 0; i--) {
       const p = this.pillars[i];
       p.age += dt;
       if (p.age >= p.duration) {
         this.group.remove(p.mesh);
-        p.mesh.geometry.dispose();
         (p.mesh.material as THREE.Material).dispose();
         this.pillars.splice(i, 1);
         continue;
       }
       const t = p.age / p.duration;
-      const wScale = 1 - t * 0.45;
-      p.mesh.scale.set(wScale, 1 + t * 0.35, wScale);
+      const wScale = p.baseRadius * (1 - t * 0.45);
+      p.mesh.scale.set(wScale, p.baseHeight * (1 + t * 0.35), wScale);
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
     }
 
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const pr = this.projectiles[i];
-      pr.age += dt;
-      if (pr.age >= pr.duration) {
-        this.group.remove(pr.mesh);
-        (pr.mesh.material as THREE.Material).dispose();
-        this.projectiles.splice(i, 1);
-        continue;
-      }
-      const t = pr.age / pr.duration;
-      pr.mesh.position.lerpVectors(pr.from, pr.to, t);
-      pr.mesh.position.y += Math.sin(t * Math.PI) * pr.arcHeight;
-      pr.mesh.rotation.y += dt * 12;
-      pr.mesh.rotation.x += dt * 9;
-      if (Math.random() < 0.55 * this.particleScale) {
-        this.spawnSparks(pr.mesh.position, pr.colorHex, 2, 1.4);
-      }
-    }
-
+    // 10. Celestial Vortices (shared geo)
     for (let i = this.vortices.length - 1; i >= 0; i--) {
       const v = this.vortices[i];
       v.age += dt;
@@ -738,7 +936,6 @@ export class WizardVFX {
         this.group.remove(v.group);
         v.group.traverse((m) => {
           if ((m as THREE.Mesh).isMesh) {
-            (m as THREE.Mesh).geometry.dispose();
             ((m as THREE.Mesh).material as THREE.Material).dispose();
           }
         });
@@ -748,7 +945,7 @@ export class WizardVFX {
       const t = v.age / v.duration;
       const pop = t < 0.2 ? t / 0.2 : 1;
       const fade = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
-      v.group.scale.setScalar(pop * (1 + t * 0.14));
+      v.group.scale.setScalar(pop * (1 + t * 0.14) * v.baseRadius);
       v.ringOuter.rotation.y += dt * 4.5;
       v.ringInner.rotation.y -= dt * 7.2;
       v.group.traverse((m) => {
@@ -758,6 +955,7 @@ export class WizardVFX {
       });
     }
 
+    // 11. Celestial Columns (shared geo)
     for (let i = this.columns.length - 1; i >= 0; i--) {
       const col = this.columns[i];
       col.age += dt;
@@ -765,7 +963,6 @@ export class WizardVFX {
         this.group.remove(col.group);
         col.group.traverse((m) => {
           if ((m as THREE.Mesh).isMesh) {
-            (m as THREE.Mesh).geometry.dispose();
             ((m as THREE.Mesh).material as THREE.Material).dispose();
           }
         });
@@ -773,47 +970,16 @@ export class WizardVFX {
         continue;
       }
       const t = col.age / col.duration;
-      // Fast downward strike in first 18%, hold then smooth radial fade
       const strikeY = Math.min(1, t / 0.18);
       const fade = t > 0.45 ? 1 - (t - 0.45) / 0.55 : 1;
       const widthScale = t < 0.18 ? 0.8 + strikeY * 0.25 : 1.05 - (t - 0.18) * 0.45;
-      col.group.scale.set(Math.max(0.15, widthScale), strikeY, Math.max(0.15, widthScale));
+      col.group.scale.set(
+        Math.max(0.15, widthScale) * col.baseRadius,
+        strikeY * col.baseHeight,
+        Math.max(0.15, widthScale) * col.baseRadius
+      );
       (col.shell.material as THREE.MeshBasicMaterial).opacity = fade * 0.84;
       (col.core.material as THREE.MeshBasicMaterial).opacity = fade * 0.98;
-    }
-
-    for (let i = this.motes.length - 1; i >= 0; i--) {
-      const m = this.motes[i];
-      m.age += dt;
-      if (m.age >= m.life) {
-        this.group.remove(m.mesh);
-        (m.mesh.material as THREE.Material).dispose();
-        this.motes.splice(i, 1);
-        continue;
-      }
-      const t = m.age / m.life;
-      if (m.orbitCenter) {
-        m.orbitAngle += m.orbitSpeed * dt;
-        const r = m.orbitRadius * (1 - t * 0.25);
-        m.mesh.position.x = m.orbitCenter.x + Math.cos(m.orbitAngle) * r;
-        m.mesh.position.z = m.orbitCenter.z + Math.sin(m.orbitAngle) * r;
-      }
-      m.mesh.position.y += m.vel.y * dt;
-      const s = 1 - t * 0.7;
-      m.mesh.scale.setScalar(Math.max(0.05, s));
-      (m.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.95;
-    }
-
-    for (let i = this.flashes.length - 1; i >= 0; i--) {
-      const f = this.flashes[i];
-      f.age += dt;
-      if (f.age >= f.duration) {
-        this.group.remove(f.light);
-        this.flashes.splice(i, 1);
-        continue;
-      }
-      const t = f.age / f.duration;
-      f.light.intensity = f.peakIntensity * Math.pow(1 - t, 2);
     }
 
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.35);

@@ -1,5 +1,32 @@
+# Dependencies & Build
 node_modules/
 dist/
+*.tsbuildinfo
+
+# Environment & Credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+credentials*.json
+secrets*.json
+
+# Source & Backup 3D Assets
 assets-source/
 *.blend1
 *.blend2
+
+# Python / Blender Cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS & Editor Temp Files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+.vite/
+.taste-skill/
+.impeccable/

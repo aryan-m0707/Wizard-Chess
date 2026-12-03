@@ -14,3 +14,8 @@
 4. **Verification**:
    - Follow `.agents/skills/chess-game-testing/SKILL.md` and `.agents/skills/visual-quality-audit/SKILL.md`.
    - Always run `npm run build` and inspect live multi-viewport browser renders + real benchmarks after visual or rendering changes.
+5. **Git & Release Workflow**:
+   - Remote: `origin` -> `https://github.com/aryan-m0707/Wizard-Chess.git` (Private, default branch `master`).
+   - Create meaningful commits after completed and tested development milestones, and push completed changes to `origin`.
+   - Maintain `DEVELOPMENT_LOG.md` with dates, commit counts, features, bug fixes, and performance improvements.
+   - Never fabricate contributions, alter historical timestamps, force-push, delete existing history, or make the repository public.

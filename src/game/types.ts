@@ -110,4 +110,5 @@ export interface PieceRig {
   baseHeight: number;
   idlePhase: number;
   animState: PieceAnimState;
+  isInstanced?: boolean;
 }

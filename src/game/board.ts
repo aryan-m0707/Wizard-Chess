@@ -19,10 +19,18 @@ export class WizardBoard {
   public readonly hitMeshes: THREE.Mesh[] = [];
   private readonly highlightMeshes = new Map<string, THREE.Mesh>();
   private readonly activeHighlights: THREE.Mesh[] = [];
+  private readonly highlightMaterials: Record<HighlightKind, THREE.MeshBasicMaterial>;
   private readonly torches: TorchItem[] = [];
   private boardHintsVisible = true;
 
   constructor(private readonly mats: WizardMaterials) {
+    this.highlightMaterials = {
+      selected: new THREE.MeshBasicMaterial({ color: 0xffd269, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
+      move: new THREE.MeshBasicMaterial({ color: 0x4fd1a5, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
+      capture: new THREE.MeshBasicMaterial({ color: 0xff4242, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }),
+      check: new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+      last: new THREE.MeshBasicMaterial({ color: 0x7ca2ff, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
+    };
     this.buildCathedralHall();
     this.buildBoardBase();
     this.buildSquares();
@@ -271,6 +279,11 @@ export class WizardBoard {
     }
   }
 
+  public setReflectionsQuality(highClearcoat: boolean): void {
+    this.mats.lightTile.clearcoat = highClearcoat ? 0.14 : 0;
+    this.mats.darkTile.clearcoat = highClearcoat ? 0.24 : 0;
+  }
+
   private buildHighlightPool(): void {
     const ringGeo = new THREE.RingGeometry(SQUARE_SIZE * 0.34, SQUARE_SIZE * 0.46, 32);
     ringGeo.rotateX(-Math.PI / 2);
@@ -278,14 +291,7 @@ export class WizardBoard {
     for (let rank = 0; rank < 8; rank++) {
       for (let file = 0; file < 8; file++) {
         const sq = indicesToSquare(file, rank);
-        const mat = new THREE.MeshBasicMaterial({
-          color: 0x4fd1a5,
-          transparent: true,
-          opacity: 0,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        });
-        const ring = new THREE.Mesh(ringGeo, mat);
+        const ring = new THREE.Mesh(ringGeo, this.highlightMaterials.move);
         const pos = squareToWorld(sq);
         ring.position.set(pos.x, 0.012, pos.z);
         ring.visible = false;
@@ -307,38 +313,28 @@ export class WizardBoard {
   public setHighlight(square: string, kind: HighlightKind): void {
     const mesh = this.highlightMeshes.get(square);
     if (!mesh) return;
-    const mat = mesh.material as THREE.MeshBasicMaterial;
     const shouldShow = this.boardHintsVisible || (kind !== 'move' && kind !== 'capture');
     mesh.visible = shouldShow;
     mesh.userData.kind = kind;
+    mesh.material = this.highlightMaterials[kind];
     if (!this.activeHighlights.includes(mesh)) {
       this.activeHighlights.push(mesh);
     }
 
     switch (kind) {
       case 'selected':
-        mat.color.setHex(0xffd269);
-        mat.opacity = 0.88;
         mesh.scale.setScalar(1.04);
         break;
       case 'move':
-        mat.color.setHex(0x4fd1a5);
-        mat.opacity = 0.72;
         mesh.scale.setScalar(0.72);
         break;
       case 'capture':
-        mat.color.setHex(0xff4242);
-        mat.opacity = 0.92;
         mesh.scale.setScalar(1.04);
         break;
       case 'check':
-        mat.color.setHex(0xff2222);
-        mat.opacity = 0.95;
         mesh.scale.setScalar(1.1);
         break;
       case 'last':
-        mat.color.setHex(0x7ca2ff);
-        mat.opacity = 0.36;
         mesh.scale.setScalar(0.95);
         break;
     }

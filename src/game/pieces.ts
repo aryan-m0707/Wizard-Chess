@@ -20,10 +20,27 @@ function computeIdlePhase(square: string): number {
 
 function enableShadows(obj: THREE.Object3D): void {
   obj.traverse((child) => {
-    if ((child as THREE.Mesh).isMesh) {
-      child.castShadow = true;
-      child.receiveShadow = true;
+    const m = child as THREE.Mesh;
+    if (m.isMesh) {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      const isGlow =
+        mat &&
+        typeof mat.emissiveIntensity === 'number' &&
+        mat.emissiveIntensity > 0 &&
+        mat.emissive &&
+        mat.emissive.getHex() > 0;
+      m.castShadow = !isGlow;
+      m.receiveShadow = true;
     }
+  });
+}
+
+export function setPieceInstancedMode(rig: PieceRig, instanced: boolean): void {
+  rig.isInstanced = instanced;
+  rig.body.traverse((child) => {
+    const m = child as THREE.Mesh;
+    if (!m.isMesh || m.userData.isHitbox) return;
+    m.visible = !instanced;
   });
 }
 
@@ -229,7 +246,8 @@ export function createWizardPiece(
   type: PieceType,
   color: PieceColor,
   square: string,
-  mats: WizardMaterials
+  mats: WizardMaterials,
+  useInstancing = false
 ): PieceRig {
   const stone = color === 'w' ? mats.whiteStone : mats.blackStone;
   const brick = color === 'w' ? mats.whiteBrick : mats.blackBrick;
@@ -328,6 +346,11 @@ export function createWizardPiece(
   root.rotation.y = color === 'w' ? Math.PI : 0;
   enableShadows(root);
 
+  const canInstance = useInstancing && cachedClone !== null && (type === 'p' || type === 'r' || type === 'n' || type === 'b');
+  if (canInstance) {
+    setPieceInstancedMode(rig, true);
+  }
+
   // Invisible raycast hit cylinder (reuses shared geometry & material across all 32 pieces)
   const hitH = Math.min(rig.baseHeight * 0.68, 1.25);
   const hitMesh = new THREE.Mesh(SHARED_HITBOX_GEO, SHARED_HITBOX_MAT);
@@ -338,6 +361,7 @@ export function createWizardPiece(
   hitMesh.userData.isHitbox = true;
   root.add(hitMesh);
 
+  root.userData.rig = rig;
   snapshotRestPoses(rig);
   return rig;
 }

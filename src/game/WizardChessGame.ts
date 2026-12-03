@@ -12,7 +12,8 @@ import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import { createWizardMaterials, WizardMaterials } from './materials';
-import { createWizardPiece } from './pieces';
+import { PieceInstancePool } from './pieceInstances';
+import { createWizardPiece, setPieceInstancedMode } from './pieces';
 import {
   ATTACK_TITLES,
   GameMode,
@@ -87,6 +88,7 @@ export class WizardChessGame {
   private chess = new Chess();
   private pieceRigs = new Map<string, PieceRig>();
   private piecesGroup = new THREE.Group();
+  private readonly pieceInstances = new PieceInstancePool();
 
   private selectedSquare: string | null = null;
   private legalMovesForSelected: Move[] = [];
@@ -265,6 +267,7 @@ export class WizardChessGame {
 
     this.scene.add(this.board.group);
     this.scene.add(this.piecesGroup);
+    this.scene.add(this.pieceInstances.group);
     this.scene.add(this.ghostGroup);
     this.scene.add(this.vfx.group);
 
@@ -302,6 +305,7 @@ export class WizardChessGame {
 
   private async initAssetsAndStart(): Promise<void> {
     await pieceAssets.preloadAll();
+    this.pieceInstances.initFromAssets();
     this.syncBoardFromChess();
     this.refreshHighlights();
   }
@@ -351,7 +355,7 @@ export class WizardChessGame {
       this.prefs.shadowQuality = 'medium';
       this.prefs.particleQuality = 'medium';
       this.prefs.renderScale = 1;
-      this.prefs.bloomIntensity = 0.18;
+      this.prefs.bloomIntensity = 0;
     } else {
       this.prefs.shadowQuality = 'high';
       this.prefs.particleQuality = 'high';
@@ -364,7 +368,12 @@ export class WizardChessGame {
   }
 
   private applyGraphicsSettings(): void {
-    const baseDpr = this.prefs.quality === 'low' ? 1 : Math.min(window.devicePixelRatio, 2);
+    const baseDpr =
+      this.prefs.quality === 'low'
+        ? 1
+        : this.prefs.quality === 'medium'
+          ? Math.min(window.devicePixelRatio, 1.5)
+          : Math.min(window.devicePixelRatio, 2);
     const effectiveDpr = Math.max(0.6, baseDpr * this.prefs.renderScale);
     this.renderer.setPixelRatio(effectiveDpr);
 
@@ -382,16 +391,17 @@ export class WizardChessGame {
       }
     }
 
-    // Particle scale
+    // Particle scale & board reflections
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
     this.vfx.setParticleScale(pScale);
+    this.board.setReflectionsQuality(this.prefs.quality !== 'low');
 
-    // Bloom
+    // Bloom (bypass EffectComposer entirely when bloom <= 0.01)
     this.bloomPass.strength = this.prefs.bloomIntensity;
     this.useBloom = this.prefs.bloomIntensity > 0.01;
 
-    this.scene.environmentIntensity = this.prefs.quality === 'low' ? 0.36 : this.prefs.quality === 'medium' ? 0.4 : 0.44;
+    this.scene.environmentIntensity = this.prefs.quality === 'low' ? 0.34 : this.prefs.quality === 'medium' ? 0.4 : 0.44;
     this.board.setTorchShadowsEnabled(false);
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -1139,6 +1149,11 @@ export class WizardChessGame {
         this.pieceRigs.delete(fromSq);
         this.pieceRigs.delete(victimSq);
 
+        // If Queen is casting telekinetic glowing cracks on an instanced victim, switch victim to unique mesh rendering
+        if (pieceType === 'q' && victim.isInstanced) {
+          setPieceInstancedMode(victim, false);
+        }
+
         await this.animator.executeCapture(attacker, victim, fromSq, toSq, () => {
           this.piecesGroup.remove(victim.root);
           if (victim.color === 'w') this.capturedWhite.push(victim.type);
@@ -1179,7 +1194,7 @@ export class WizardChessGame {
 
       if (move.promotion) {
         this.piecesGroup.remove(attacker.root);
-        const promoted = createWizardPiece(move.promotion as PieceType, move.color, toSq, this.mats);
+        const promoted = createWizardPiece(move.promotion as PieceType, move.color, toSq, this.mats, true);
         const pos = squareToWorld(toSq);
         promoted.root.position.copy(pos);
         promoted.root.userData.square = toSq;
@@ -1314,7 +1329,7 @@ export class WizardChessGame {
         const cell = board[r][c];
         if (!cell) continue;
         const sq = indicesToSquare(c, 7 - r);
-        const rig = createWizardPiece(cell.type as PieceType, cell.color as PieceColor, sq, this.mats);
+        const rig = createWizardPiece(cell.type as PieceType, cell.color as PieceColor, sq, this.mats, true);
         rig.root.position.copy(squareToWorld(sq));
         rig.root.userData.square = sq;
         this.piecesGroup.add(rig.root);
@@ -1455,6 +1470,9 @@ export class WizardChessGame {
     if (this.ghostRig && this.ghostRig.root.visible) {
       this.ghostRig.root.position.y = 0.08 + Math.sin(elapsed * 5.0) * 0.04;
     }
+
+    this.piecesGroup.updateMatrixWorld(true);
+    this.pieceInstances.syncFromGroup(this.piecesGroup);
 
     if (this.camTween && this.camTween.active) {
       this.camTween.progress += dt / this.camTween.duration;
