@@ -53,3 +53,9 @@
 | **Low Preset (Idle)** | `51–60 FPS` · `195 calls` · `295.1k tris` | **`30 FPS` (`33.4 ms`) · `214 calls` · `337.8k tris` · `197g / 64t`** | Baked floor lightmap + vertex AO, shadows/bloom/extra props off |
 | **Auto Preset (Idle)** | — | **`30 FPS` (`33.3 ms`) · `352 calls` · `665.0k tris`** | Adaptive hardware + FPS hysteresis (`Medium` selected on host) |
 | **Low-Angle Panorama (High)** | — | **`30–54 FPS` (`18.5–33.3 ms`) · `397 calls` · `675.2k tris` · `211g / 76t`** | Full North Sanctum, Guardians, Altar, Gate, Lancets, and Steles |
+
+## Brazier Clocks, Volumetric Fire & Zoom Refinement Pass (2026-12-04)
+- **`blender-asset-pipeline`**: Re-authored `sanctuary_dais.glb` (flanking octagonal dais platforms at `±6.85`) and `gothic_brazier.glb` (fluted shaft, Gothic buttresses, gilded spire crown, wrought-iron basin) in Blender 5.3.
+- **`cinematic-combat-vfx` & `webgl-performance`**: Replaced basic fire cones with custom procedural FBM GLSL fire plumes (`makeFirePlumeMaterial`) and cached high-DPI canvas `THREE.Sprite` clock plaques (`lastKey` guard prevents per-frame canvas redraws/uploads).
+- **`game-level-design` & `game-hud-design`**: Preserved unobstructed board gameplay while placing Left (`BLACK`) and Right (`WHITE`) diegetic clocks in world space above the ceremonial braziers and expanding `OrbitControls` zoom (`3.2`–`21.0` desktop, `28.5` portrait mobile).
+- **`visual-quality-audit` & `chess-game-testing`**: Verified `npm run build`, 0 console errors, desktop close zoom-in, cathedral zoom-out, Preset 2 top-down opaque-plaque sharpness, live clock handoff on `1. e4 d5 2. exd5`, Undo/New Match synchronization, and `390x844` mobile framing (`docs/screenshots/brazier-clocks-*.png`).

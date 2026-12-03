@@ -9,6 +9,19 @@
 
 ## Milestone History
 
+### 2026-12-04 — Ceremonial Brazier Clocks, Volumetric Fire & Zoom Refinement
+- **Blender Ceremonial Braziers & Flanking Dais (`scripts/blender/build_cathedral_architecture.py`)**:
+  - Replaced the 4 empty corner plinths on `sanctuary_dais.glb` with two octagonal side platforms at `(±6.85, 0.0)` and rebuilt `gothic_brazier.glb` with a stepped stone/marble plinth, 4 Gothic buttress fins, fluted column, gilded rim with ornate spires, outer wrought-iron basin ribs, and recessed ember bed.
+- **Procedural GLSL Fire & Floating Diegetic Chess Clocks (`src/game/cathedral.ts`, `board.ts`)**:
+  - Hid legacy primitive corner board flames via `setCornerBraziersReplaced(true)` once cathedral braziers mount.
+  - Added multi-layered procedural FBM GLSL animated flames (`makeFirePlumeMaterial`), additive radial glow halos, dynamic point-light flicker, and rising embers scaled cleanly across quality tiers.
+  - Added high-DPI opaque obsidian & antique-gold floating timer plaques (`THREE.Sprite`, `renderOrder = 18` at `y = 2.95`) above Left (Black) and Right (White) braziers with active-turn flame surge and gentle glow/bob feedback.
+- **Synchronized Match Clocks, Time Controls & Camera Zoom (`src/game/WizardChessGame.ts`, `index.html`)**:
+  - Added `3 min`, `5 min`, `10 min`, and `Unlimited` time control options in Match Settings (`5 min` default), synchronized turn countdown, pause during combat animations/modals/`document.hidden`, `clockSnapshots` undo restoration, `New Match` reset, and `Time Expired` Game Over handling.
+  - Widened zoom range (`minDistance = 3.2`, responsive `maxDistance = 21.0` desktop / `28.5` portrait mobile) and portrait distance scaling (`distScale <= 1.72`, `fovY <= 78`) with collision-safe chamber clamping (`z ∈ [-16.6, 22.8]`).
+- **Verification**:
+  - Verified `npm run build` (`tsc && vite build`), 0 console errors, desktop `1440x900` (zoom-in, zoom-out, Preset 2 top-down, `1. e4 d5 2. exd5` capture, Undo, New Match) and mobile `390x844` (full side brazier + clock visibility) with saved screenshots in `docs/screenshots/brazier-clocks-*.png`.
+
 ### 2026-12-03 — The Forbidden Cathedral Environment Overhaul
 - **Blender 5.3 Modular Architecture & CC0 Asset Pipeline (`scripts/blender/`)**:
   - Added `prepare_environment_media.py` to pack 512×512 CC0 PBR textures (`R=AO, G=Roughness, B=Metalness`), supersampled diamond-leaded stained-glass textures, Elder-Futhark rune inscription maps, a baked cathedral floor lightmap (`uv1`), and 4 seamless crossfaded OpenGameArt CC0 OGG ambient loops.
