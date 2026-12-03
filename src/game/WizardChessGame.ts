@@ -1258,17 +1258,20 @@ export class WizardChessGame {
           `${PIECE_NAMES[pieceType]} · ${ATTACK_TITLES[pieceType]}`
         );
 
-        if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
+        if (this.prefs.cinematicCam) {
           const pFrom = squareToWorld(fromSq);
           const pTo = squareToWorld(toSq);
-          const focus = pFrom.clone().lerp(pTo, 0.65);
+          const focus = pFrom.clone().lerp(pTo, 0.58);
           const span = pFrom.distanceTo(pTo);
-          const zoomDist = THREE.MathUtils.clamp(4.8 + span * 0.45, 5.2, 8.2);
-          const dirToCam = savedCamPos.clone().sub(savedTarget).normalize();
+          const zoomDist = THREE.MathUtils.clamp(4.4 + span * 0.35, 4.6, 6.6);
+          const dirToCam = savedCamPos.clone().sub(savedTarget);
+          dirToCam.y = 0;
+          if (dirToCam.lengthSq() < 0.01) dirToCam.set(0, 0, 1);
+          dirToCam.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.36);
           const zoomPos = focus.clone().addScaledVector(dirToCam, zoomDist);
-          zoomPos.y = Math.max(2.9, zoomPos.y * 0.56);
-          this.controls.minDistance = 4.0;
-          this.tweenCameraTo(zoomPos, focus.clone().setY(0.75), 0.34);
+          zoomPos.y = THREE.MathUtils.clamp(2.2 + span * 0.12, 2.2, 3.0);
+          this.controls.minDistance = 3.4;
+          this.tweenCameraTo(zoomPos, focus.clone().setY(0.82), 0.38);
         }
 
         this.logCombat(
@@ -1290,7 +1293,7 @@ export class WizardChessGame {
           else this.capturedBlack.push(victim.type);
         });
 
-        if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
+        if (this.prefs.cinematicCam) {
           this.controls.minDistance = 5.5;
           this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
         }
@@ -1781,17 +1784,20 @@ export class WizardChessGame {
     const savedTarget = this.controls.target.clone();
 
     try {
-      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
+      if (this.prefs.cinematicCam) {
         const pFrom = squareToWorld(fromSq);
         const pTo = squareToWorld(toSq);
-        const focus = pFrom.clone().lerp(pTo, 0.65);
+        const focus = pFrom.clone().lerp(pTo, 0.58);
         const span = pFrom.distanceTo(pTo);
-        const zoomDist = THREE.MathUtils.clamp(4.8 + span * 0.45, 5.2, 8.2);
-        const dirToCam = savedCamPos.clone().sub(savedTarget).normalize();
+        const zoomDist = THREE.MathUtils.clamp(4.4 + span * 0.35, 4.6, 6.6);
+        const dirToCam = savedCamPos.clone().sub(savedTarget);
+        dirToCam.y = 0;
+        if (dirToCam.lengthSq() < 0.01) dirToCam.set(0, 0, 1);
+        dirToCam.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), 0.36);
         const zoomPos = focus.clone().addScaledVector(dirToCam, zoomDist);
-        zoomPos.y = Math.max(3.0, zoomPos.y * 0.58);
-        this.controls.minDistance = 4.0;
-        this.tweenCameraTo(zoomPos, focus.clone().setY(0.85), 0.36);
+        zoomPos.y = THREE.MathUtils.clamp(2.2 + span * 0.12, 2.2, 3.0);
+        this.controls.minDistance = 3.4;
+        this.tweenCameraTo(zoomPos, focus.clone().setY(0.85), 0.38);
       }
 
       this.logCombat(`Showcase: Marble ${PIECE_NAMES[type]} demonstrates ${ATTACK_TITLES[type]}.`, true);
@@ -1802,7 +1808,7 @@ export class WizardChessGame {
 
       await new Promise((r) => window.setTimeout(r, 650));
 
-      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
+      if (this.prefs.cinematicCam) {
         this.controls.minDistance = 5.5;
         this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
       }
