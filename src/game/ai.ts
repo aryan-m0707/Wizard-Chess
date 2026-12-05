@@ -1,4 +1,22 @@
 import { Chess, Move, PieceSymbol } from 'chess.js';
+import { ELO_DEFAULT, STOCKFISH_MAX_UCI_ELO, STOCKFISH_MIN_UCI_ELO, clampElo } from './elo';
+
+export type EngineStatus = 'unloaded' | 'loading' | 'ready' | 'thinking' | 'error';
+
+export interface EngineMoveResult {
+  from: string;
+  to: string;
+  promotion?: 'q' | 'r' | 'b' | 'n';
+  source: 'stockfish' | 'fallback';
+}
+
+interface CandidateLine {
+  multipv: number;
+  uciMove: string;
+  cp: number; // Centipawns from side-to-move perspective
+}
+
+const STOCKFISH_WORKER_URL = '/engine/stockfish-17.1-lite-single-03e3232.js';
 
 const PIECE_WEIGHT: Record<PieceSymbol, number> = {
   p: 100,
@@ -9,184 +27,425 @@ const PIECE_WEIGHT: Record<PieceSymbol, number> = {
   k: 20000,
 };
 
-// Piece-square tables from White's perspective (rank 8 at row 0, rank 1 at row 7)
-const PAWN_PST = [
-  [0, 0, 0, 0, 0, 0, 0, 0],
-  [50, 50, 50, 50, 50, 50, 50, 50],
-  [10, 10, 20, 30, 30, 20, 10, 10],
-  [5, 5, 10, 25, 25, 10, 5, 5],
-  [0, 0, 0, 22, 22, 0, 0, 0],
-  [5, -5, -10, 0, 0, -10, -5, 5],
-  [5, 10, 10, -20, -20, 10, 10, 5],
-  [0, 0, 0, 0, 0, 0, 0, 0],
-];
-
-const KNIGHT_PST = [
-  [-50, -40, -30, -30, -30, -30, -40, -50],
-  [-40, -20, 0, 0, 0, 0, -20, -40],
-  [-30, 0, 10, 15, 15, 10, 0, -30],
-  [-30, 5, 15, 20, 20, 15, 5, -30],
-  [-30, 0, 15, 20, 20, 15, 0, -30],
-  [-30, 5, 10, 15, 15, 10, 5, -30],
-  [-40, -20, 0, 5, 5, 0, -20, -40],
-  [-50, -40, -30, -30, -30, -30, -40, -50],
-];
-
-const BISHOP_PST = [
-  [-20, -10, -10, -10, -10, -10, -10, -20],
-  [-10, 0, 0, 0, 0, 0, 0, -10],
-  [-10, 0, 5, 10, 10, 5, 0, -10],
-  [-10, 5, 5, 10, 10, 5, 5, -10],
-  [-10, 0, 10, 10, 10, 10, 0, -10],
-  [-10, 10, 10, 10, 10, 10, 10, -10],
-  [-10, 5, 0, 0, 0, 0, 5, -10],
-  [-20, -10, -10, -10, -10, -10, -10, -20],
-];
-
-const ROOK_PST = [
-  [0, 0, 0, 0, 0, 0, 0, 0],
-  [5, 10, 10, 10, 10, 10, 10, 5],
-  [-5, 0, 0, 0, 0, 0, 0, -5],
-  [-5, 0, 0, 0, 0, 0, 0, -5],
-  [-5, 0, 0, 0, 0, 0, 0, -5],
-  [-5, 0, 0, 0, 0, 0, 0, -5],
-  [-5, 0, 0, 0, 0, 0, 0, -5],
-  [0, 0, 0, 5, 5, 0, 0, 0],
-];
-
-const QUEEN_PST = [
-  [-20, -10, -10, -5, -5, -10, -10, -20],
-  [-10, 0, 0, 0, 0, 0, 0, -10],
-  [-10, 0, 5, 5, 5, 5, 0, -10],
-  [-5, 0, 5, 5, 5, 5, 0, -5],
-  [0, 0, 5, 5, 5, 5, 0, -5],
-  [-10, 5, 5, 5, 5, 5, 0, -10],
-  [-10, 0, 5, 0, 0, 0, 0, -10],
-  [-20, -10, -10, -5, -5, -10, -10, -20],
-];
-
-function pstBonus(type: PieceSymbol, row: number, col: number, isWhite: boolean): number {
-  const r = isWhite ? row : 7 - row;
-  switch (type) {
-    case 'p':
-      return PAWN_PST[r][col];
-    case 'n':
-      return KNIGHT_PST[r][col];
-    case 'b':
-      return BISHOP_PST[r][col];
-    case 'r':
-      return ROOK_PST[r][col];
-    case 'q':
-      return QUEEN_PST[r][col];
-    default:
-      return 0;
-  }
-}
-
-function evaluateBoard(chess: Chess): number {
-  if (chess.isCheckmate()) {
-    return chess.turn() === 'w' ? -99999 : 99999;
-  }
-  if (chess.isDraw()) return 0;
-
-  let score = 0;
-  const board = chess.board();
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      const cell = board[r][c];
-      if (!cell) continue;
-      const isWhite = cell.color === 'w';
-      const val = PIECE_WEIGHT[cell.type] + pstBonus(cell.type, r, c, isWhite);
-      score += isWhite ? val : -val;
-    }
-  }
-  return score;
-}
-
-function orderMoves(moves: Move[]): Move[] {
-  return moves.sort((a, b) => {
-    const scoreA = (a.captured ? PIECE_WEIGHT[a.captured] * 10 : 0) + (a.promotion ? 800 : 0);
-    const scoreB = (b.captured ? PIECE_WEIGHT[b.captured] * 10 : 0) + (b.promotion ? 800 : 0);
-    return scoreB - scoreA;
-  });
-}
-
-function minimax(
-  chess: Chess,
-  depth: number,
-  alpha: number,
-  beta: number,
-  maximizingWhite: boolean
-): number {
-  if (depth === 0 || chess.isGameOver()) {
-    return evaluateBoard(chess);
-  }
-
-  const moves = orderMoves(chess.moves({ verbose: true }));
-  if (maximizingWhite) {
-    let best = -Infinity;
-    for (const m of moves) {
-      chess.move(m);
-      const val = minimax(chess, depth - 1, alpha, beta, false);
-      chess.undo();
-      if (val > best) best = val;
-      if (best > alpha) alpha = best;
-      if (beta <= alpha) break;
-    }
-    return best;
-  } else {
-    let best = Infinity;
-    for (const m of moves) {
-      chess.move(m);
-      const val = minimax(chess, depth - 1, alpha, beta, true);
-      chess.undo();
-      if (val < best) best = val;
-      if (best < beta) beta = best;
-      if (beta <= alpha) break;
-    }
-    return best;
-  }
-}
-
-export function chooseBestMove(chess: Chess, difficulty: 1 | 2 | 3): Move | null {
-  const moves = orderMoves(chess.moves({ verbose: true }));
+/**
+ * Fallback lightweight synchronous evaluator used ONLY if WebAssembly fails to initialize.
+ */
+function fallbackBestMove(chess: Chess): Move | null {
+  const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
+  moves.sort((a, b) => {
+    const sa = (a.captured ? PIECE_WEIGHT[a.captured] * 10 : 0) + (a.san.includes('+') ? 60 : 0);
+    const sb = (b.captured ? PIECE_WEIGHT[b.captured] * 10 : 0) + (b.san.includes('+') ? 60 : 0);
+    return sb - sa;
+  });
+  return moves[0];
+}
 
-  // Apprentice occasionally picks among top few moves
-  if (difficulty === 1 && Math.random() < 0.35) {
-    const captures = moves.filter((m) => m.captured);
-    if (captures.length > 0 && Math.random() < 0.65) {
-      return captures[Math.floor(Math.random() * captures.length)];
-    }
-    return moves[Math.floor(Math.random() * Math.min(moves.length, 5))];
+function parseUciBestMove(uci: string, legalMoves: Move[]): Move | null {
+  if (!uci || uci === '(none)' || uci.length < 4) return null;
+  const from = uci.slice(0, 2);
+  const to = uci.slice(2, 4);
+  const promo = uci.length >= 5 ? uci[4] : undefined;
+  return (
+    legalMoves.find((m) => m.from === from && m.to === to && (!promo || m.promotion === promo)) ??
+    null
+  );
+}
+
+/**
+ * For ratings below Stockfish 19's advertised UCI_Elo minimum (1320), we evaluate up to 6
+ * legal candidate moves with Stockfish MultiPV and pick a calibrated human-like move that
+ * introduces difficulty-appropriate inaccuracies and occasional blunders without pure randomness.
+ */
+function pickCalibratedLowerEloMove(
+  candidates: CandidateLine[],
+  legalMoves: Move[],
+  elo: number,
+  chess: Chess
+): Move | null {
+  const validCandidates = candidates
+    .map((c) => ({ ...c, move: parseUciBestMove(c.uciMove, legalMoves) }))
+    .filter((c): c is CandidateLine & { move: Move } => c.move !== null)
+    .sort((a, b) => b.cp - a.cp);
+
+  if (validCandidates.length === 0) {
+    return legalMoves[0] ?? null;
   }
 
-  const depth = difficulty === 1 ? 1 : difficulty === 2 ? 2 : 3;
-  const maximizingWhite = chess.turn() === 'w';
-  let bestVal = maximizingWhite ? -Infinity : Infinity;
-  let bestMoves: Move[] = [];
+  // Always take an immediate mate-in-1 at 700+, and 65% of the time even at 400–600
+  const best = validCandidates[0];
+  if (best.cp >= 90000 && (elo >= 700 || Math.random() < 0.65)) {
+    return best.move;
+  }
 
-  for (const m of moves) {
-    chess.move(m);
-    const val = minimax(chess, depth - 1, -Infinity, Infinity, !maximizingWhite);
-    chess.undo();
+  // Normalized skill factor across 400..1300 -> 0.0..1.0
+  const skill = Math.max(0, Math.min(1, (elo - 400) / 900));
 
-    if (maximizingWhite) {
-      if (val > bestVal) {
-        bestVal = val;
-        bestMoves = [m];
-      } else if (val === bestVal) {
-        bestMoves.push(m);
+  // Probability of choosing best vs inaccuracy vs blunder
+  const blunderChance = lerpNum(0.34, 0.03, Math.pow(skill, 1.15));
+  const inaccuracyChance = lerpNum(0.42, 0.16, skill);
+  const maxCpDrop = Math.round(lerpNum(460, 95, skill));
+
+  // Filter out candidates that walk into immediate mate-in-1 when Elo >= 800
+  const nonMateDrops = validCandidates.filter((c) => c.cp > -90000);
+  const pool = nonMateDrops.length > 0 && elo >= 800 ? nonMateDrops : validCandidates;
+
+  const roll = Math.random();
+  if (roll > blunderChance + inaccuracyChance || pool.length === 1) {
+    return pool[0].move;
+  }
+
+  const withinBudget = pool.filter((c, idx) => idx > 0 && best.cp - c.cp <= maxCpDrop);
+  if (withinBudget.length > 0 && roll > blunderChance) {
+    const pickIdx = Math.min(
+      withinBudget.length - 1,
+      Math.floor(Math.pow(Math.random(), 1 + skill * 1.4) * withinBudget.length)
+    );
+    return withinBudget[pickIdx].move;
+  }
+
+  const blunderPool = pool.slice(1).filter((c) => best.cp - c.cp <= maxCpDrop * 1.65);
+  if (blunderPool.length > 0) {
+    return blunderPool[Math.floor(Math.random() * blunderPool.length)].move;
+  }
+
+  if (elo <= 700 && legalMoves.length > 3 && Math.random() < 0.25) {
+    const safeLooking = legalMoves.filter((m) => {
+      if (m.captured) return true;
+      chess.move(m);
+      const givesMate = chess.isCheckmate();
+      chess.undo();
+      return !givesMate;
+    });
+    if (safeLooking.length > 0) {
+      return safeLooking[Math.floor(Math.random() * Math.min(safeLooking.length, 8))];
+    }
+  }
+
+  return pool[Math.min(pool.length - 1, 1)].move;
+}
+
+function lerpNum(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+export class StockfishEngineController {
+  private worker: Worker | null = null;
+  private initPromise: Promise<boolean> | null = null;
+  private status: EngineStatus = 'unloaded';
+  private activeRequestId = 0;
+  private activeResolve: ((result: EngineMoveResult | null) => void) | null = null;
+  private activeChess: Chess | null = null;
+  private activeElo = ELO_DEFAULT;
+  private activeCandidates = new Map<number, CandidateLine>();
+  private lastSentLimitStrength: boolean | null = null;
+  private lastSentElo: number | null = null;
+  private lastSentSkill: number | null = null;
+  private lastSentMultiPv: number | null = null;
+  private readyOkResolvers: Array<() => void> = [];
+  private uciOkResolvers: Array<() => void> = [];
+  private onStatusChange?: (status: EngineStatus, message?: string) => void;
+
+  constructor(onStatusChange?: (status: EngineStatus, message?: string) => void) {
+    this.onStatusChange = onStatusChange;
+  }
+
+  public getStatus(): EngineStatus {
+    return this.status;
+  }
+
+  private setStatus(status: EngineStatus, msg?: string): void {
+    this.status = status;
+    this.onStatusChange?.(status, msg);
+  }
+
+  public async ensureReady(): Promise<boolean> {
+    if (this.status === 'ready' || this.status === 'thinking') return true;
+    if (this.initPromise) return this.initPromise;
+
+    this.setStatus('loading', 'Summoning Stockfish engine…');
+    this.initPromise = new Promise<boolean>((resolve) => {
+      try {
+        const worker = new Worker(STOCKFISH_WORKER_URL);
+        this.worker = worker;
+
+        const timeoutId = window.setTimeout(() => {
+          if (this.status === 'loading') {
+            this.setStatus('error', 'Stockfish initialization timed out; using fallback.');
+            resolve(false);
+          }
+        }, 12000);
+
+        worker.onmessage = (ev: MessageEvent) => {
+          const line = typeof ev.data === 'string' ? ev.data : String(ev.data ?? '');
+          this.handleEngineLine(line);
+        };
+
+        worker.onerror = (err) => {
+          window.clearTimeout(timeoutId);
+          this.setStatus('error', err.message || 'Stockfish worker failed to load.');
+          resolve(false);
+        };
+
+        this.uciOkResolvers.push(() => {
+          // Conservative hardware settings for integrated GPUs / low-memory laptops
+          this.send('setoption name Hash value 16');
+          this.send('setoption name Threads value 1');
+          this.send('isready');
+          this.readyOkResolvers.push(() => {
+            window.clearTimeout(timeoutId);
+            this.setStatus('ready');
+            resolve(true);
+          });
+        });
+
+        this.send('uci');
+      } catch {
+        this.setStatus('error', 'Web Worker unavailable; using fallback AI.');
+        resolve(false);
       }
+    });
+
+    return this.initPromise;
+  }
+
+  private send(cmd: string): void {
+    this.worker?.postMessage(cmd);
+  }
+
+  private handleEngineLine(raw: string): void {
+    const lines = raw.split(/\r?\n/);
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      if (trimmed === 'uciok') {
+        const list = this.uciOkResolvers.splice(0);
+        list.forEach((fn) => fn());
+        continue;
+      }
+
+      if (trimmed === 'readyok') {
+        const list = this.readyOkResolvers.splice(0);
+        list.forEach((fn) => fn());
+        continue;
+      }
+
+      if (trimmed.startsWith('info ') && trimmed.includes(' pv ') && this.activeChess) {
+        const mpvMatch = trimmed.match(/\bmultipv (\d+)/);
+        const multipv = mpvMatch ? Number(mpvMatch[1]) : 1;
+        const cpMatch = trimmed.match(/\bscore cp (-?\d+)/);
+        const mateMatch = trimmed.match(/\bscore mate (-?\d+)/);
+        const pvMatch = trimmed.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
+        if (pvMatch) {
+          let cp = 0;
+          if (cpMatch) {
+            cp = Number(cpMatch[1]);
+          } else if (mateMatch) {
+            const mateIn = Number(mateMatch[1]);
+            cp = mateIn > 0 ? 100000 - mateIn * 100 : -100000 - mateIn * 100;
+          }
+          this.activeCandidates.set(multipv, {
+            multipv,
+            uciMove: pvMatch[1],
+            cp,
+          });
+        }
+        continue;
+      }
+
+      if (trimmed.startsWith('bestmove ')) {
+        const match = trimmed.match(/^bestmove\s+(\S+)/);
+        const uciBest = match ? match[1] : '';
+        this.finishActiveSearch(uciBest);
+      }
+    }
+  }
+
+  private finishActiveSearch(uciBest: string): void {
+    const resolve = this.activeResolve;
+    const chess = this.activeChess;
+    const elo = this.activeElo;
+    const candidates = Array.from(this.activeCandidates.values());
+
+    this.activeResolve = null;
+    this.activeChess = null;
+    this.activeCandidates.clear();
+
+    if (this.status === 'thinking') {
+      this.setStatus('ready');
+    }
+
+    if (!resolve || !chess) return;
+
+    const legalMoves = chess.moves({ verbose: true });
+    let chosen: Move | null = null;
+
+    if (elo < STOCKFISH_MIN_UCI_ELO && candidates.length > 0) {
+      chosen = pickCalibratedLowerEloMove(candidates, legalMoves, elo, chess);
+    }
+    if (!chosen) {
+      chosen = parseUciBestMove(uciBest, legalMoves);
+    }
+    if (!chosen) {
+      chosen = fallbackBestMove(chess);
+    }
+
+    if (!chosen) {
+      resolve(null);
+      return;
+    }
+
+    resolve({
+      from: chosen.from,
+      to: chosen.to,
+      promotion: chosen.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
+      source: 'stockfish',
+    });
+  }
+
+  public cancelSearch(): void {
+    this.activeRequestId++;
+    if (this.activeResolve) {
+      const res = this.activeResolve;
+      this.activeResolve = null;
+      this.activeChess = null;
+      this.activeCandidates.clear();
+      this.send('stop');
+      if (this.status === 'thinking') {
+        this.setStatus('ready');
+      }
+      res(null);
+    }
+  }
+
+  public notifyNewGame(): void {
+    this.cancelSearch();
+    if (this.worker && (this.status === 'ready' || this.status === 'thinking')) {
+      this.send('ucinewgame');
+      this.send('setoption name Clear Hash');
+    }
+  }
+
+  private computeSearchBudgetMs(elo: number, remainingClockMs?: number): {
+    movetimeMs: number;
+    depthLimit?: number;
+  } {
+    let movetimeMs: number;
+    let depthLimit: number | undefined;
+
+    if (elo < STOCKFISH_MIN_UCI_ELO) {
+      const t = (elo - 400) / (STOCKFISH_MIN_UCI_ELO - 400);
+      movetimeMs = Math.round(130 + t * 150);
+      depthLimit = Math.round(4 + t * 3);
     } else {
-      if (val < bestVal) {
-        bestVal = val;
-        bestMoves = [m];
-      } else if (val === bestVal) {
-        bestMoves.push(m);
-      }
+      const t = (elo - STOCKFISH_MIN_UCI_ELO) / (3000 - STOCKFISH_MIN_UCI_ELO);
+      movetimeMs = Math.round(220 + t * 680);
+    }
+
+    if (typeof remainingClockMs === 'number' && remainingClockMs > 0) {
+      const clockCap = Math.max(85, Math.floor(remainingClockMs * 0.14));
+      movetimeMs = Math.min(movetimeMs, clockCap);
+    }
+
+    return { movetimeMs, depthLimit };
+  }
+
+  private applyEloOptions(elo: number, legalCount: number): void {
+    const clamped = clampElo(elo);
+    const useMultiPv = clamped < STOCKFISH_MIN_UCI_ELO ? Math.min(6, Math.max(1, legalCount)) : 1;
+    const targetUciElo = Math.max(STOCKFISH_MIN_UCI_ELO, Math.min(STOCKFISH_MAX_UCI_ELO, clamped));
+    const targetSkill =
+      clamped < STOCKFISH_MIN_UCI_ELO
+        ? Math.round(((clamped - 400) / (STOCKFISH_MIN_UCI_ELO - 400)) * 5)
+        : 20;
+
+    if (this.lastSentLimitStrength !== true) {
+      this.send('setoption name UCI_LimitStrength value true');
+      this.lastSentLimitStrength = true;
+    }
+    if (this.lastSentElo !== targetUciElo) {
+      this.send(`setoption name UCI_Elo value ${targetUciElo}`);
+      this.lastSentElo = targetUciElo;
+    }
+    if (this.lastSentSkill !== targetSkill) {
+      this.send(`setoption name Skill Level value ${targetSkill}`);
+      this.lastSentSkill = targetSkill;
+    }
+    if (this.lastSentMultiPv !== useMultiPv) {
+      this.send(`setoption name MultiPV value ${useMultiPv}`);
+      this.lastSentMultiPv = useMultiPv;
     }
   }
 
-  return bestMoves[Math.floor(Math.random() * bestMoves.length)] ?? moves[0];
+  public async chooseMove(
+    chessSnapshot: Chess,
+    elo: number,
+    remainingClockMs?: number
+  ): Promise<EngineMoveResult | null> {
+    this.cancelSearch();
+    const requestId = ++this.activeRequestId;
+    const requestedElo = clampElo(elo);
+
+    const ready = await this.ensureReady();
+    if (requestId !== this.activeRequestId) {
+      return null;
+    }
+
+    const legalMoves = chessSnapshot.moves({ verbose: true });
+    if (legalMoves.length === 0) return null;
+
+    if (!ready || !this.worker) {
+      const fb = fallbackBestMove(chessSnapshot);
+      return fb
+        ? {
+            from: fb.from,
+            to: fb.to,
+            promotion: fb.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
+            source: 'fallback',
+          }
+        : null;
+    }
+
+    const fen = chessSnapshot.fen();
+    const { movetimeMs, depthLimit } = this.computeSearchBudgetMs(requestedElo, remainingClockMs);
+
+    return new Promise<EngineMoveResult | null>((resolve) => {
+      if (requestId !== this.activeRequestId) {
+        resolve(null);
+        return;
+      }
+
+      this.activeResolve = resolve;
+      this.activeChess = new Chess(fen);
+      this.activeElo = requestedElo;
+      this.activeCandidates.clear();
+      this.setStatus('thinking');
+
+      this.applyEloOptions(requestedElo, legalMoves.length);
+      this.send(`position fen ${fen}`);
+
+      const goCmd = depthLimit
+        ? `go depth ${depthLimit} movetime ${movetimeMs}`
+        : `go movetime ${movetimeMs}`;
+      this.send(goCmd);
+
+      window.setTimeout(() => {
+        if (this.activeRequestId === requestId && this.activeResolve) {
+          this.send('stop');
+        }
+      }, movetimeMs + 2500);
+    });
+  }
+
+  public dispose(): void {
+    this.cancelSearch();
+    if (this.worker) {
+      this.send('quit');
+      this.worker.terminate();
+      this.worker = null;
+    }
+    this.initPromise = null;
+    this.setStatus('unloaded');
+  }
 }
