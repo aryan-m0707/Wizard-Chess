@@ -475,6 +475,7 @@ export class ForbiddenCathedral {
   private gateSealLight!: THREE.PointLight;
   private loaded = false;
   private currentQuality: CathedralQualityTier = 'high';
+  private extinguishedSide: 'w' | 'b' | null = null;
   private onCornerBraziersReady?: () => void;
 
   private readonly tmpMat = new THREE.Matrix4();
@@ -1038,17 +1039,24 @@ export class ForbiddenCathedral {
     this.refreshClockDisplays();
   }
 
+  public setBrazierExtinguished(side: 'w' | 'b' | null): void {
+    this.extinguishedSide = side;
+    this.refreshClockDisplays();
+  }
+
   private refreshClockDisplays(): void {
     const { whiteMs, blackMs, activeColor, running, unlimited } = this.clockState;
     if (this.blackClockDisplay) {
       const bText = this.formatClockText(blackMs, unlimited);
-      const bLow = !unlimited && blackMs > 0 && blackMs <= 30_000;
-      this.drawClockCanvas(this.blackClockDisplay, 'b', bText, activeColor === 'b' && running, bLow);
+      const bExpired = !unlimited && (blackMs <= 0 || this.extinguishedSide === 'b');
+      const bLow = bExpired || (!unlimited && blackMs > 0 && blackMs <= 30_000);
+      this.drawClockCanvas(this.blackClockDisplay, 'b', bText, (activeColor === 'b' && running) || bExpired, bLow);
     }
     if (this.whiteClockDisplay) {
       const wText = this.formatClockText(whiteMs, unlimited);
-      const wLow = !unlimited && whiteMs > 0 && whiteMs <= 30_000;
-      this.drawClockCanvas(this.whiteClockDisplay, 'w', wText, activeColor === 'w' && running, wLow);
+      const wExpired = !unlimited && (whiteMs <= 0 || this.extinguishedSide === 'w');
+      const wLow = wExpired || (!unlimited && whiteMs > 0 && whiteMs <= 30_000);
+      this.drawClockCanvas(this.whiteClockDisplay, 'w', wText, (activeColor === 'w' && running) || wExpired, wLow);
     }
   }
 
@@ -1281,24 +1289,29 @@ export class ForbiddenCathedral {
       const f = this.flames[i];
       if (this.currentQuality === 'low' && i >= 2) continue;
 
+      const isExtinguished =
+        (i === 0 && this.extinguishedSide === 'b') || (i === 1 && this.extinguishedSide === 'w');
       const isActiveSideFlame =
+        !isExtinguished &&
         this.clockState.running &&
         ((i === 0 && this.clockState.activeColor === 'b') || (i === 1 && this.clockState.activeColor === 'w'));
-      const targetBoost = i < 2 ? (isActiveSideFlame ? 1.28 : 0.78) : 0.92;
+      const targetBoost = isExtinguished ? 0.04 : i < 2 ? (isActiveSideFlame ? 1.28 : 0.78) : 0.92;
       f.currentBoost = THREE.MathUtils.lerp(f.currentBoost, targetBoost, Math.min(1, dt * 5.0));
 
       const n = Math.sin(elapsed * 7.1 + f.phase) * 0.14 + Math.sin(elapsed * 13.4 + f.phase * 1.9) * 0.08;
       f.shaderMat.uniforms.uTime.value = elapsed;
-      f.shaderMat.uniforms.uIntensity.value = f.currentBoost * (1.0 + n * 0.45);
+      f.shaderMat.uniforms.uIntensity.value = isExtinguished ? 0.0 : f.currentBoost * (1.0 + n * 0.45);
       f.group.scale.set(
-        0.92 + f.currentBoost * 0.12,
-        0.82 + f.currentBoost * 0.28 + n * 0.12,
-        0.92 + f.currentBoost * 0.12
+        isExtinguished ? 0.01 : 0.92 + f.currentBoost * 0.12,
+        isExtinguished ? 0.01 : 0.82 + f.currentBoost * 0.28 + n * 0.12,
+        isExtinguished ? 0.01 : 0.92 + f.currentBoost * 0.12
       );
-      f.halo.material.opacity = THREE.MathUtils.clamp(0.28 + f.currentBoost * 0.18 + n * 0.1, 0.18, 0.65);
+      f.halo.material.opacity = isExtinguished
+        ? 0.02
+        : THREE.MathUtils.clamp(0.28 + f.currentBoost * 0.18 + n * 0.1, 0.18, 0.65);
 
       if (f.light) {
-        f.light.intensity = f.baseIntensity * f.currentBoost + n * 1.4;
+        f.light.intensity = isExtinguished ? 0.12 : f.baseIntensity * f.currentBoost + n * 1.4;
       }
     }
 

@@ -7,12 +7,13 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { chooseBestMove } from './ai';
+import { EngineStatus, StockfishEngineController } from './ai';
 import { PieceAnimator } from './animations';
 import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import { CathedralQualityTier, ForbiddenCathedral } from './cathedral';
+import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
@@ -28,6 +29,7 @@ import {
   squareToWorld,
 } from './types';
 import { WizardVFX } from './vfx';
+import { FantasySliderInstance, mountFantasySlider } from '../ui/fantasySlider';
 
 interface CameraPreset {
   pos: THREE.Vector3;
@@ -39,6 +41,7 @@ export type ShadowQuality = 'off' | 'low' | 'medium' | 'high';
 export type ParticleQuality = 'low' | 'medium' | 'high';
 export type AnimationPace = 'cinematic' | 'fast';
 export type OrbitFeel = 'smooth' | 'snappy';
+export type EndingCinematicMode = 'full' | 'short' | 'off';
 
 interface PersistedPreferences {
   quality: GraphicsQuality;
@@ -53,6 +56,7 @@ interface PersistedPreferences {
   sfxVolume: number;
   ambientVolume: number;
   cinematicCam: boolean;
+  endingCinematic: EndingCinematicMode;
   animationPace: AnimationPace;
   orbitFeel: OrbitFeel;
   autoHideHud: boolean;
@@ -60,9 +64,43 @@ interface PersistedPreferences {
   reducedMotion: boolean;
   timeControlSec: number;
   timeIncrementSec: number;
+  aiElo: number;
 }
 
-const PREFS_STORAGE_KEY = 'wizards_chess_prefs_v2';
+interface MatchEndingDetails {
+  outcome: 'victory' | 'defeat' | 'draw';
+  winner: PieceColor | null;
+  loser: PieceColor | null;
+  kind: 'checkmate' | 'timeout' | 'draw';
+  title: string;
+  kicker: string;
+  reason: string;
+}
+
+const PREFS_STORAGE_KEY = 'wizards_chess_prefs_v3';
+
+const DEFAULT_GRAPHICS: Pick<
+  PersistedPreferences,
+  'quality' | 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity' | 'showPerfOverlay'
+> = {
+  quality: 'high',
+  shadowQuality: 'high',
+  particleQuality: 'high',
+  renderScale: 1,
+  bloomIntensity: 0.36,
+  showPerfOverlay: false,
+};
+
+const DEFAULT_AUDIO: Pick<
+  PersistedPreferences,
+  'muted' | 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'
+> = {
+  muted: false,
+  masterVolume: 0.85,
+  musicVolume: 0.4,
+  sfxVolume: 0.9,
+  ambientVolume: 0.45,
+};
 
 const PIECE_SILHOUETTE_PATHS: Record<PieceType, string> = {
   k: '<path d="M5 17h10M6.5 14.5l1-6.5 2.5 2 2.5-5 2.5 5 2.5-2 1 6.5H6.5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="3.2" r="1.1" fill="currentColor"/>',
@@ -89,6 +127,7 @@ export class WizardChessGame {
   private readonly vfx: WizardVFX;
   private readonly audio: WizardAudio;
   private readonly animator: PieceAnimator;
+  private readonly engine: StockfishEngineController;
 
   private chess = new Chess();
   private pieceRigs = new Map<string, PieceRig>();
@@ -99,26 +138,33 @@ export class WizardChessGame {
   private legalMovesForSelected: Move[] = [];
   private isAnimating = false;
   private aiTimerId: number | null = null;
+  private aiGeneration = 0;
   private lastMoveSquares: [string, string] | null = null;
 
   private gameMode: GameMode = 'ai';
-  private aiDifficulty: 1 | 2 | 3 = 2;
   private humanColor: PieceColor = 'w';
   private cameraPresetIndex = 0;
 
+  // Match lifecycle & menus
+  private mainMenuOpen = true;
+  private matchStarted = false;
+  private matchEnded = false;
+  private matchStartTimeMs = performance.now();
+  private matchDurationSec = 0;
+  private isEndingCinematic = false;
+  private endingSkipped = false;
+  private lastEndingDetails: MatchEndingDetails | null = null;
+
+  // Read-only battle review state
+  private reviewActive = false;
+  private reviewSans: string[] = [];
+  private reviewPly = 0;
+
   private prefs: PersistedPreferences = {
-    quality: 'high',
-    shadowQuality: 'high',
-    particleQuality: 'high',
-    renderScale: 1,
-    bloomIntensity: 0.36,
-    showPerfOverlay: false,
-    muted: false,
-    masterVolume: 0.85,
-    musicVolume: 0.4,
-    sfxVolume: 0.9,
-    ambientVolume: 0.45,
+    ...DEFAULT_GRAPHICS,
+    ...DEFAULT_AUDIO,
     cinematicCam: true,
+    endingCinematic: 'full',
     animationPace: 'cinematic',
     orbitFeel: 'smooth',
     autoHideHud: true,
@@ -126,6 +172,7 @@ export class WizardChessGame {
     reducedMotion: false,
     timeControlSec: 300,
     timeIncrementSec: 0,
+    aiElo: ELO_DEFAULT,
   };
 
   private whiteTimeMs = 300_000;
@@ -188,6 +235,15 @@ export class WizardChessGame {
   private capturedWhite: PieceType[] = [];
   private capturedBlack: PieceType[] = [];
 
+  // Custom fantasy sliders
+  private nmEloSlider!: EloSliderInstance;
+  private settingsEloSlider!: EloSliderInstance;
+  private bloomSlider!: FantasySliderInstance;
+  private masterVolSlider!: FantasySliderInstance;
+  private musicVolSlider!: FantasySliderInstance;
+  private sfxVolSlider!: FantasySliderInstance;
+  private ambientVolSlider!: FantasySliderInstance;
+
   // Camera transition state
   private camTween: {
     active: boolean;
@@ -201,10 +257,15 @@ export class WizardChessGame {
 
   // DOM refs
   private appEl = document.getElementById('app')!;
+  private mainMenuEl = document.getElementById('main-menu')!;
+  private btnContinueEl = document.getElementById('btn-menu-continue')!;
+  private menuContinueMetaEl = document.getElementById('menu-continue-meta')!;
   private turnDotEl = document.getElementById('turn-dot')!;
   private turnTextEl = document.getElementById('turn-text')!;
   private turnCounterEl = document.getElementById('turn-counter')!;
   private checkBadgeEl = document.getElementById('check-badge')!;
+  private aiStatusPillEl = document.getElementById('ai-status-pill')!;
+  private aiStatusTextEl = document.getElementById('ai-status-text')!;
   private fallenSectionEl = document.getElementById('fallen-section')!;
   private fallenBlackGroupEl = document.getElementById('fallen-black-group')!;
   private fallenWhiteGroupEl = document.getElementById('fallen-white-group')!;
@@ -212,12 +273,19 @@ export class WizardChessGame {
   private capturedBlackEl = document.getElementById('captured-black')!;
   private advWhiteEl = document.getElementById('adv-white')!;
   private advBlackEl = document.getElementById('adv-black')!;
+  private combatFeedEl = document.getElementById('combat-feed')!;
   private movesListEl = document.getElementById('moves-list')!;
   private moveTotalEl = document.getElementById('move-total')!;
+  private reviewControlsEl = document.getElementById('review-controls')!;
+  private reviewPlyLabelEl = document.getElementById('review-ply-label')!;
   private promoModalEl = document.getElementById('promotion-modal')!;
   private settingsModalEl = document.getElementById('settings-modal')!;
   private newMatchModalEl = document.getElementById('new-match-modal')!;
+  private creditsModalEl = document.getElementById('credits-modal')!;
   private gameOverModalEl = document.getElementById('gameover-modal')!;
+  private gameOverCardEl = document.getElementById('gameover-card')!;
+  private matchConfirmBoxEl = document.getElementById('match-confirm-box')!;
+  private skipCinematicBtnEl = document.getElementById('btn-skip-cinematic')!;
   private cinematicCaptionEl = document.getElementById('cinematic-caption')!;
   private hudHintEl = document.getElementById('hud-hint')!;
   private perfOverlayEl = document.getElementById('perf-overlay')!;
@@ -285,6 +353,7 @@ export class WizardChessGame {
     this.vfx = new WizardVFX(this.mats);
     this.audio = new WizardAudio();
     this.animator = new PieceAnimator(this.vfx, this.audio);
+    this.engine = new StockfishEngineController((status, msg) => this.handleEngineStatus(status, msg));
 
     this.scene.add(this.board.group);
     this.scene.add(this.cathedral.group);
@@ -293,6 +362,7 @@ export class WizardChessGame {
     this.scene.add(this.ghostGroup);
     this.scene.add(this.vfx.group);
 
+    this.initCustomSliders();
     this.bindEvents();
     if (this.prefs.quality === 'auto') {
       this.effectiveQuality = this.detectHardwareTier();
@@ -303,9 +373,80 @@ export class WizardChessGame {
     this.resetClocks();
     this.syncSettingsUIFromState();
     this.updateHUD();
-    this.openNewMatchModal();
+    this.openMainMenu(false);
     void this.initAssetsAndStart();
     this.animateLoop();
+  }
+
+  private handleEngineStatus(status: EngineStatus, message?: string): void {
+    const show =
+      this.gameMode === 'ai' &&
+      !this.mainMenuOpen &&
+      !this.matchEnded &&
+      (status === 'loading' || status === 'thinking' || status === 'error');
+    this.aiStatusPillEl.classList.toggle('hidden', !show);
+    if (status === 'loading') {
+      this.aiStatusTextEl.textContent = message || 'Summoning Stockfish…';
+    } else if (status === 'thinking') {
+      const info = getEloRankInfo(this.prefs.aiElo);
+      this.aiStatusTextEl.textContent = `Adversary is thinking… (${info.name} · ${this.prefs.aiElo})`;
+    } else if (status === 'error') {
+      this.aiStatusTextEl.textContent = message || 'Engine fallback active';
+    }
+  }
+
+  private initCustomSliders(): void {
+    const onEloChanged = (elo: number) => {
+      this.prefs.aiElo = clampElo(elo);
+      this.nmEloSlider.setValue(this.prefs.aiElo, false);
+      this.settingsEloSlider.setValue(this.prefs.aiElo, false);
+      this.savePreferences();
+    };
+
+    this.nmEloSlider = mountEloSlider(
+      document.getElementById('nm-elo-slider-mount')!,
+      this.prefs.aiElo,
+      onEloChanged
+    );
+    this.settingsEloSlider = mountEloSlider(
+      document.getElementById('settings-elo-slider-mount')!,
+      this.prefs.aiElo,
+      onEloChanged
+    );
+
+    this.bloomSlider = mountFantasySlider(document.getElementById('slider-bloom-mount')!, {
+      label: 'Bloom Intensity',
+      min: 0,
+      max: 100,
+      initial: Math.round((this.prefs.bloomIntensity / 0.65) * 100),
+      onChange: (pct) => {
+        this.prefs.bloomIntensity = (pct / 100) * 0.65;
+        this.applyGraphicsSettings();
+        this.savePreferences();
+      },
+    });
+
+    const makeAudioSlider = (
+      id: string,
+      label: string,
+      key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume'
+    ) =>
+      mountFantasySlider(document.getElementById(id)!, {
+        label,
+        min: 0,
+        max: 100,
+        initial: Math.round(this.prefs[key] * 100),
+        onChange: (pct) => {
+          this.prefs[key] = pct / 100;
+          this.audio.applySettings({ [key]: this.prefs[key] });
+          this.savePreferences();
+        },
+      });
+
+    this.masterVolSlider = makeAudioSlider('slider-master-mount', 'Master Volume', 'masterVolume');
+    this.musicVolSlider = makeAudioSlider('slider-music-mount', 'Music Volume', 'musicVolume');
+    this.sfxVolSlider = makeAudioSlider('slider-sfx-mount', 'Combat & UI Sound Effects', 'sfxVolume');
+    this.ambientVolSlider = makeAudioSlider('slider-ambient-mount', 'Ambient Chamber Sound', 'ambientVolume');
   }
 
   private computeResponsiveFov(): number {
@@ -320,10 +461,11 @@ export class WizardChessGame {
 
   private loadPreferences(): void {
     try {
-      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+      const raw = localStorage.getItem(PREFS_STORAGE_KEY) || localStorage.getItem('wizards_chess_prefs_v2');
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<PersistedPreferences>;
       this.prefs = { ...this.prefs, ...parsed };
+      this.prefs.aiElo = clampElo(this.prefs.aiElo ?? ELO_DEFAULT);
     } catch {
       // Ignore storage errors
     }
@@ -354,7 +496,6 @@ export class WizardChessGame {
     this.scene.environment = fallbackEnv;
     this.scene.environmentIntensity = 0.44;
 
-    // Replace fallback RoomEnvironment with genuine CC0 nocturnal cathedral HDRI reflections
     new RGBELoader().load(
       '/assets/textures/environment/rostock_arches_512.hdr',
       (hdr) => {
@@ -376,7 +517,6 @@ export class WizardChessGame {
     const hemi = new THREE.HemisphereLight(0x7ca2dc, 0x261d17, 0.56);
     this.scene.add(hemi);
 
-    // Cold blue moonlight slanting through Gothic stained-glass lancets
     const moon = new THREE.DirectionalLight(0xaecbff, 1.46);
     moon.position.set(-7.5, 16.5, -5.5);
     moon.castShadow = true;
@@ -392,12 +532,10 @@ export class WizardChessGame {
     this.moonLight = moon;
     this.scene.add(moon);
 
-    // Warm antique candlelight rim catching gold trims and Black obsidian silhouettes
     const warmRim = new THREE.DirectionalLight(0xffb86c, 0.96);
     warmRim.position.set(8.5, 5.5, 9.0);
     this.scene.add(warmRim);
 
-    // Cool moonlight back-rim separating Black's rear ranks from dark sanctuary shadows
     const coolRim = new THREE.DirectionalLight(0x6d9ef0, 0.72);
     coolRim.position.set(8.5, 5.0, -8.5);
     this.scene.add(coolRim);
@@ -487,7 +625,6 @@ export class WizardChessGame {
     const effectiveDpr = Math.max(0.6, baseDpr * this.prefs.renderScale);
     this.renderer.setPixelRatio(effectiveDpr);
 
-    // Shadow quality
     if (this.prefs.shadowQuality === 'off') {
       this.renderer.shadowMap.enabled = false;
     } else {
@@ -501,14 +638,12 @@ export class WizardChessGame {
       }
     }
 
-    // Particle scale, board reflections & cathedral detail tier
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
     this.vfx.setParticleScale(pScale);
     this.board.setReflectionsQuality(tier !== 'low');
     this.cathedral.applyQualityTier(tier);
 
-    // Bloom (bypass EffectComposer entirely when bloom <= 0.01)
     this.bloomPass.strength = this.prefs.bloomIntensity;
     this.useBloom = this.prefs.bloomIntensity > 0.01;
 
@@ -588,18 +723,18 @@ export class WizardChessGame {
     soundLabel.textContent = isMuted ? 'Muted' : 'Audio';
   }
 
-  private setSegmentedActive(groupId: string, attr: string, value: string): void {
+  private setGroupActive(groupId: string, attr: string, value: string): void {
     const group = document.getElementById(groupId);
     if (!group) return;
-    group.querySelectorAll('.seg-btn').forEach((btn) => {
+    group.querySelectorAll(`[${attr}]`).forEach((btn) => {
       btn.classList.toggle('active', btn.getAttribute(attr) === value);
     });
   }
 
-  private setTimeSegmentedActive(groupId: string, timeSec: number, incSec: number): void {
+  private setTimeGridActive(groupId: string, timeSec: number, incSec: number): void {
     const group = document.getElementById(groupId);
     if (!group) return;
-    group.querySelectorAll('.seg-btn').forEach((btn) => {
+    group.querySelectorAll('[data-time]').forEach((btn) => {
       const t = Number(btn.getAttribute('data-time') ?? 300);
       const inc = Number(btn.getAttribute('data-inc') ?? 0);
       btn.classList.toggle('active', t === timeSec && inc === incSec);
@@ -613,36 +748,44 @@ export class WizardChessGame {
     btn.setAttribute('aria-checked', String(active));
   }
 
-  private syncSettingsUIFromState(): void {
-    this.setSegmentedActive('mode-select', 'data-mode', this.gameMode);
-    this.setSegmentedActive('difficulty-select', 'data-diff', String(this.aiDifficulty));
-    this.setSegmentedActive('side-select', 'data-side', this.humanColor);
-    this.setTimeSegmentedActive('time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
+  private syncMatchPanelsFromState(): void {
+    this.setGroupActive('mode-select', 'data-mode', this.gameMode);
+    this.setGroupActive('side-select', 'data-side', this.humanColor);
+    this.setTimeGridActive('time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
     document.getElementById('ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
     document.getElementById('side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
 
-    this.setSegmentedActive('quality-select', 'data-quality', this.prefs.quality);
-    this.setSegmentedActive('shadow-select', 'data-shadow', this.prefs.shadowQuality);
-    this.setSegmentedActive('particle-select', 'data-particles', this.prefs.particleQuality);
-    this.setSegmentedActive('res-select', 'data-res', String(this.prefs.renderScale));
-    this.setSegmentedActive('camera-view-select', 'data-cam', String(this.cameraPresetIndex));
-    this.setSegmentedActive('style-select', 'data-style', this.prefs.cinematicCam ? 'cinematic' : 'action');
-    this.setSegmentedActive('pace-select', 'data-pace', this.prefs.animationPace);
-    this.setSegmentedActive('orbit-feel-select', 'data-orbit', this.prefs.orbitFeel);
+    this.setGroupActive('nm-mode-select', 'data-mode', this.gameMode);
+    this.setGroupActive('nm-side-select', 'data-side', this.humanColor);
+    this.setTimeGridActive('nm-time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
+    document.getElementById('nm-ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
+    document.getElementById('nm-side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
+
+    this.nmEloSlider.setValue(this.prefs.aiElo, false);
+    this.settingsEloSlider.setValue(this.prefs.aiElo, false);
+    this.matchConfirmBoxEl.classList.add('hidden');
+  }
+
+  private syncSettingsUIFromState(): void {
+    this.syncMatchPanelsFromState();
+
+    this.setGroupActive('quality-select', 'data-quality', this.prefs.quality);
+    this.setGroupActive('shadow-select', 'data-shadow', this.prefs.shadowQuality);
+    this.setGroupActive('particle-select', 'data-particles', this.prefs.particleQuality);
+    this.setGroupActive('res-select', 'data-res', String(this.prefs.renderScale));
+    this.setGroupActive('camera-view-select', 'data-cam', String(this.cameraPresetIndex));
+    this.setGroupActive('style-select', 'data-style', this.prefs.cinematicCam ? 'cinematic' : 'action');
+    this.setGroupActive('ending-cinematic-select', 'data-ending', this.prefs.endingCinematic);
+    this.setGroupActive('pace-select', 'data-pace', this.prefs.animationPace);
+    this.setGroupActive('orbit-feel-select', 'data-orbit', this.prefs.orbitFeel);
 
     const bloomPct = Math.round((this.prefs.bloomIntensity / 0.65) * 100);
-    (document.getElementById('slider-bloom') as HTMLInputElement).value = String(bloomPct);
-    document.getElementById('val-bloom')!.textContent = `${bloomPct}%`;
+    this.bloomSlider.setValue(bloomPct, false);
 
-    const setAudioSlider = (sliderId: string, valId: string, v: number) => {
-      const pct = Math.round(v * 100);
-      (document.getElementById(sliderId) as HTMLInputElement).value = String(pct);
-      document.getElementById(valId)!.textContent = `${pct}%`;
-    };
-    setAudioSlider('slider-master-vol', 'val-master-vol', this.prefs.masterVolume);
-    setAudioSlider('slider-music-vol', 'val-music-vol', this.prefs.musicVolume);
-    setAudioSlider('slider-sfx-vol', 'val-sfx-vol', this.prefs.sfxVolume);
-    setAudioSlider('slider-ambient-vol', 'val-ambient-vol', this.prefs.ambientVolume);
+    this.masterVolSlider.setValue(Math.round(this.prefs.masterVolume * 100), false);
+    this.musicVolSlider.setValue(Math.round(this.prefs.musicVolume * 100), false);
+    this.sfxVolSlider.setValue(Math.round(this.prefs.sfxVolume * 100), false);
+    this.ambientVolSlider.setValue(Math.round(this.prefs.ambientVolume * 100), false);
 
     this.setSwitchState('toggle-perf-overlay', this.prefs.showPerfOverlay);
     this.setSwitchState('toggle-mute-audio', this.prefs.muted);
@@ -655,8 +798,74 @@ export class WizardChessGame {
     if (caption) {
       this.cinematicCaptionEl.textContent = caption;
     }
-    const show = active && this.prefs.autoHideHud;
+    const show = active && (this.prefs.autoHideHud || this.isEndingCinematic);
     this.appEl.setAttribute('data-cinematic-hud', show ? 'true' : 'false');
+  }
+
+  private hasResumableMatch(): boolean {
+    if (!this.matchStarted || this.matchEnded || this.clockExpired || this.chess.isGameOver()) {
+      return false;
+    }
+    const baseMs = this.prefs.timeControlSec * 1000;
+    const clockMoved = this.prefs.timeControlSec > 0 && (this.whiteTimeMs < baseMs || this.blackTimeMs < baseMs);
+    return this.chess.history().length > 0 || clockMoved;
+  }
+
+  private hasActiveInProgressMatch(): boolean {
+    return this.matchStarted && !this.matchEnded && !this.clockExpired && !this.chess.isGameOver() && this.chess.history().length > 0;
+  }
+
+  private openMainMenu(playSound = true): void {
+    this.aiGeneration++;
+    this.engine.cancelSearch();
+    if (this.aiTimerId !== null) {
+      window.clearTimeout(this.aiTimerId);
+      this.aiTimerId = null;
+    }
+
+    this.mainMenuOpen = true;
+    this.appEl.setAttribute('data-menu-open', 'true');
+    this.mainMenuEl.classList.remove('hidden');
+    this.controls.enabled = false;
+
+    const canResume = this.hasResumableMatch();
+    this.btnContinueEl.classList.toggle('hidden', !canResume);
+    if (canResume) {
+      const turnSide = this.chess.turn() === 'w' ? 'Marble' : 'Obsidian';
+      const ply = this.chess.history().length;
+      const vs = this.gameMode === 'ai' ? `${this.prefs.aiElo} Elo` : '2P Local';
+      this.menuContinueMetaEl.textContent = `Move ${Math.floor(ply / 2) + 1} · ${turnSide} · ${vs}`;
+    }
+
+    this.handleEngineStatus(this.engine.getStatus());
+    this.syncClockVisuals();
+    if (playSound) this.audio.playMenuOpen();
+  }
+
+  private closeMainMenuToGameplay(): void {
+    this.mainMenuOpen = false;
+    this.appEl.setAttribute('data-menu-open', 'false');
+    this.mainMenuEl.classList.add('hidden');
+    this.controls.enabled = true;
+    this.setCameraPreset(this.cameraPresetIndex);
+    this.syncClockVisuals();
+    this.handleEngineStatus(this.engine.getStatus());
+  }
+
+  private openSettingsTab(tabName: 'match' | 'graphics' | 'audio' | 'camera'): void {
+    this.syncSettingsUIFromState();
+    const tabs = this.settingsModalEl.querySelectorAll('.tab-btn');
+    const panels = this.settingsModalEl.querySelectorAll('.tab-panel');
+    tabs.forEach((t) => {
+      const active = t.getAttribute('data-tab') === tabName;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    panels.forEach((p) => {
+      p.classList.toggle('active', p.getAttribute('data-panel') === tabName);
+    });
+    this.settingsModalEl.classList.remove('hidden');
+    this.audio.playMenuOpen();
   }
 
   private bindEvents(): void {
@@ -665,6 +874,18 @@ export class WizardChessGame {
     };
     window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
     window.addEventListener('keydown', unlockAudioOnce, { once: true });
+
+    // Subtle UI hover/click audio polish
+    document.addEventListener(
+      'pointerenter',
+      (e) => {
+        if (!(e.target instanceof Element)) return;
+        if (e.target.closest('.menu-item, .hud-btn, .tab-btn, .opponent-card, .faction-card, .choice-tile')) {
+          this.audio.playUiHover();
+        }
+      },
+      true
+    );
 
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
@@ -679,12 +900,12 @@ export class WizardChessGame {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
 
-        if (!this.isAnimating && this.isHumanTurn() && !this.pendingPromotion) {
+        if (!this.isAnimating && !this.isEndingCinematic && this.isHumanTurn() && !this.pendingPromotion) {
           const sq = this.pickSquare(e);
           const rig = sq ? this.pieceRigs.get(sq) : undefined;
           if (sq && rig && rig.color === this.chess.turn()) {
@@ -697,7 +918,7 @@ export class WizardChessGame {
     );
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.isAnimating) {
+      if (this.isAnimating || this.isEndingCinematic || this.mainMenuOpen || this.reviewActive) {
         this.canvas.classList.remove('pointer');
         return;
       }
@@ -723,7 +944,7 @@ export class WizardChessGame {
     });
 
     const endPointer = (e: PointerEvent, isCancel = false) => {
-      this.controls.enabled = true;
+      this.controls.enabled = !this.mainMenuOpen;
       if (this.isDraggingPiece) {
         const fromSq = this.dragOriginSquare;
         const targetSq = isCancel ? null : (this.pickBoardTileOnly(e) ?? this.dragHoverSquare);
@@ -747,7 +968,7 @@ export class WizardChessGame {
       }
 
       this.dragOriginSquare = null;
-      if (isCancel || e.button !== 0) return;
+      if (isCancel || e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       if (dist > 6) return;
       this.handleBoardClick(e);
@@ -762,24 +983,99 @@ export class WizardChessGame {
     });
     window.addEventListener('pointercancel', (e) => endPointer(e, true));
     window.addEventListener('blur', () => {
-      this.controls.enabled = true;
+      this.controls.enabled = !this.mainMenuOpen;
       this.clearDragState();
     });
 
+    // Main Menu Actions
+    document.getElementById('btn-menu-play')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.openNewMatchModal();
+    });
+    this.btnContinueEl.addEventListener('click', () => {
+      if (!this.hasResumableMatch()) return;
+      this.audio.playUiConfirm();
+      this.closeMainMenuToGameplay();
+      if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor) {
+        this.scheduleAIMove();
+      }
+    });
+    document.getElementById('btn-menu-settings')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.openSettingsTab('match');
+    });
+    document.getElementById('btn-menu-showcase')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.openSettingsTab('camera');
+    });
+    document.getElementById('btn-menu-credits')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.creditsModalEl.classList.remove('hidden');
+    });
+    document.getElementById('btn-close-credits')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
+      this.creditsModalEl.classList.add('hidden');
+    });
+    document.getElementById('btn-credits-done')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
+      this.creditsModalEl.classList.add('hidden');
+    });
+    this.creditsModalEl.addEventListener('click', (e) => {
+      if (e.target === this.creditsModalEl) {
+        this.creditsModalEl.classList.add('hidden');
+      }
+    });
+
     // Top HUD buttons
-    document.getElementById('btn-new-game')!.addEventListener('click', () => this.openNewMatchModal());
+    document.getElementById('btn-new-game')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.openNewMatchModal();
+    });
+    document.getElementById('btn-open-menu')!.addEventListener('click', () => {
+      if (this.isAnimating || this.isEndingCinematic) return;
+      this.openMainMenu(true);
+    });
+    document.getElementById('btn-rematch')!.addEventListener('click', () => {
+      this.audio.playMatchStart();
+      this.gameOverModalEl.classList.add('hidden');
+      void this.startConfiguredMatch(this.gameMode, this.humanColor, this.prefs.timeControlSec, this.prefs.timeIncrementSec);
+    });
     document.getElementById('btn-play-again')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
       this.gameOverModalEl.classList.add('hidden');
       this.openNewMatchModal();
     });
+    document.getElementById('btn-review-battle')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.enterBattleReview();
+    });
+    document.getElementById('btn-result-menu')!.addEventListener('click', () => {
+      this.gameOverModalEl.classList.add('hidden');
+      this.openMainMenu(true);
+    });
     document.getElementById('btn-inspect-board')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
       this.gameOverModalEl.classList.add('hidden');
     });
 
+    // Skip ending cinematic
+    this.skipCinematicBtnEl.addEventListener('click', () => {
+      this.skipEndingCinematic();
+    });
+
+    // Read-only battle review controls
+    document.getElementById('btn-rev-start')!.addEventListener('click', () => this.stepBattleReview(0));
+    document.getElementById('btn-rev-prev')!.addEventListener('click', () => this.stepBattleReview(this.reviewPly - 1));
+    document.getElementById('btn-rev-next')!.addEventListener('click', () => this.stepBattleReview(this.reviewPly + 1));
+    document.getElementById('btn-rev-end')!.addEventListener('click', () => this.stepBattleReview(this.reviewSans.length));
+    document.getElementById('btn-rev-exit')!.addEventListener('click', () => this.exitBattleReview());
+
     document.getElementById('btn-close-new-match')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
       this.newMatchModalEl.classList.add('hidden');
     });
     document.getElementById('btn-cancel-new-match')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
       this.newMatchModalEl.classList.add('hidden');
     });
     this.newMatchModalEl.addEventListener('click', (e) => {
@@ -789,15 +1085,18 @@ export class WizardChessGame {
     });
 
     document.getElementById('btn-undo')!.addEventListener('click', () => this.undoMove());
-    document.getElementById('btn-camera')!.addEventListener('click', () => this.cycleCameraView());
+    document.getElementById('btn-camera')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.cycleCameraView();
+    });
     document.getElementById('btn-sound')!.addEventListener('click', () => this.toggleMute());
     document.getElementById('btn-fullscreen')!.addEventListener('click', () => this.toggleFullscreen());
 
     document.getElementById('btn-settings')!.addEventListener('click', () => {
-      this.syncSettingsUIFromState();
-      this.settingsModalEl.classList.remove('hidden');
+      this.openSettingsTab('match');
     });
     document.getElementById('btn-close-settings')!.addEventListener('click', () => {
+      this.audio.playMenuClose();
       this.settingsModalEl.classList.add('hidden');
     });
     this.settingsModalEl.addEventListener('click', (e) => {
@@ -810,6 +1109,11 @@ export class WizardChessGame {
     document.getElementById('btn-toggle-history')!.addEventListener('click', (e) => {
       const panel = document.getElementById('panel-history')!;
       const collapsed = panel.classList.toggle('is-collapsed');
+      (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
+    });
+    document.getElementById('btn-toggle-combat-log')!.addEventListener('click', (e) => {
+      const sec = document.getElementById('combat-log-section')!;
+      const collapsed = sec.classList.toggle('is-collapsed');
       (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
     });
 
@@ -840,6 +1144,7 @@ export class WizardChessGame {
     const panels = this.settingsModalEl.querySelectorAll('.tab-panel');
     tabs.forEach((tab) => {
       tab.addEventListener('click', () => {
+        this.audio.playUiSelect();
         const target = tab.getAttribute('data-tab');
         tabs.forEach((t) => {
           const active = t === tab;
@@ -855,6 +1160,7 @@ export class WizardChessGame {
     // Promotion buttons
     this.promoModalEl.querySelectorAll('.promo-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.audio.playUiConfirm();
         const piece = (btn as HTMLElement).dataset.piece as 'q' | 'r' | 'b' | 'n';
         if (this.pendingPromotion) {
           const { from, to } = this.pendingPromotion;
@@ -865,152 +1171,164 @@ export class WizardChessGame {
       });
     });
 
-    // Match tab segmented buttons
-    const bindSegmented = (id: string, onPick: (btn: HTMLElement) => void) => {
+    // Reusable group selector helper
+    const bindGroup = (id: string, selector: string, onPick: (btn: HTMLElement) => void) => {
       const group = document.getElementById(id);
       if (!group) return;
-      group.querySelectorAll('.seg-btn').forEach((btn) => {
+      group.querySelectorAll(selector).forEach((btn) => {
         btn.addEventListener('click', () => {
-          group.querySelectorAll('.seg-btn').forEach((b) => b.classList.remove('active'));
+          this.audio.playUiSelect();
+          group.querySelectorAll(selector).forEach((b) => b.classList.remove('active'));
           btn.classList.add('active');
           onPick(btn as HTMLElement);
         });
       });
     };
 
-    bindSegmented('mode-select', (btn) => {
-      const mode = btn.dataset.mode;
+    // Match tab selectors (synchronized with Prepare New Match)
+    bindGroup('mode-select', '.opponent-card', (btn) => {
+      const mode = btn.dataset.mode === 'local' ? 'local' : 'ai';
       document.getElementById('ai-options')!.classList.toggle('hidden', mode !== 'ai');
       document.getElementById('side-options')!.classList.toggle('hidden', mode !== 'ai');
     });
-    bindSegmented('difficulty-select', () => {});
-    bindSegmented('side-select', () => {});
-    bindSegmented('time-select', () => {});
+    bindGroup('side-select', '.faction-card', () => {});
+    bindGroup('time-select', '.time-btn', () => {});
 
-    document.getElementById('btn-apply-settings')!.addEventListener('click', () => {
-      const mode = (document.querySelector('#mode-select .seg-btn.active')?.getAttribute('data-mode') || 'ai') as GameMode;
-      const diff = Number(document.querySelector('#difficulty-select .seg-btn.active')?.getAttribute('data-diff') || 2) as 1 | 2 | 3;
-      const side = (document.querySelector('#side-select .seg-btn.active')?.getAttribute('data-side') || 'w') as PieceColor;
-      const activeTimeBtn = document.querySelector('#time-select .seg-btn.active');
+    const readSettingsMatchDraft = () => {
+      const mode = (document.querySelector('#mode-select .opponent-card.active')?.getAttribute('data-mode') || 'ai') as GameMode;
+      const side = (document.querySelector('#side-select .faction-card.active')?.getAttribute('data-side') || 'w') as PieceColor;
+      const activeTimeBtn = document.querySelector('#time-select .time-btn.active');
       const timeRaw = Number(activeTimeBtn?.getAttribute('data-time') ?? 300);
       const incRaw = Number(activeTimeBtn?.getAttribute('data-inc') ?? 0);
-      this.gameMode = mode;
-      this.aiDifficulty = diff;
-      this.humanColor = side;
-      this.prefs.timeControlSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
-      this.prefs.timeIncrementSec = this.prefs.timeControlSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
+      const timeSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
+      const incSec = timeSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
+      return { mode, side, timeSec, incSec, elo: this.settingsEloSlider.getValue() };
+    };
+
+    const applyDraftAndRestart = () => {
+      const d = readSettingsMatchDraft();
+      this.prefs.aiElo = d.elo;
       this.savePreferences();
+      this.matchConfirmBoxEl.classList.add('hidden');
       this.settingsModalEl.classList.add('hidden');
-      this.resetMatch();
+      void this.startConfiguredMatch(d.mode, d.side, d.timeSec, d.incSec);
+    };
+
+    document.getElementById('btn-apply-settings')!.addEventListener('click', () => {
+      if (this.hasActiveInProgressMatch()) {
+        this.matchConfirmBoxEl.classList.remove('hidden');
+        return;
+      }
+      applyDraftAndRestart();
+    });
+    document.getElementById('btn-cancel-match-confirm')!.addEventListener('click', () => {
+      this.matchConfirmBoxEl.classList.add('hidden');
+    });
+    document.getElementById('btn-confirm-match-apply')!.addEventListener('click', () => {
+      applyDraftAndRestart();
     });
 
-    // New Match Setup Modal controls
-    bindSegmented('nm-mode-select', (btn) => {
-      const mode = btn.dataset.mode;
+    // Prepare New Match controls
+    bindGroup('nm-mode-select', '.opponent-card', (btn) => {
+      const mode = btn.dataset.mode === 'local' ? 'local' : 'ai';
       document.getElementById('nm-ai-options')!.classList.toggle('hidden', mode !== 'ai');
       document.getElementById('nm-side-options')!.classList.toggle('hidden', mode !== 'ai');
     });
-    bindSegmented('nm-difficulty-select', () => {});
-    bindSegmented('nm-side-select', () => {});
-    bindSegmented('nm-time-select', () => {});
+    bindGroup('nm-side-select', '.faction-card', () => {});
+    bindGroup('nm-time-select', '.time-btn', () => {});
 
     document.getElementById('btn-confirm-new-match')!.addEventListener('click', () => {
-      const mode = (document.querySelector('#nm-mode-select .seg-btn.active')?.getAttribute('data-mode') || 'ai') as GameMode;
-      const diff = Number(document.querySelector('#nm-difficulty-select .seg-btn.active')?.getAttribute('data-diff') || 2) as 1 | 2 | 3;
-      const side = (document.querySelector('#nm-side-select .seg-btn.active')?.getAttribute('data-side') || 'w') as PieceColor;
-      const activeTimeBtn = document.querySelector('#nm-time-select .seg-btn.active');
+      const mode = (document.querySelector('#nm-mode-select .opponent-card.active')?.getAttribute('data-mode') || 'ai') as GameMode;
+      const side = (document.querySelector('#nm-side-select .faction-card.active')?.getAttribute('data-side') || 'w') as PieceColor;
+      const activeTimeBtn = document.querySelector('#nm-time-select .time-btn.active');
       const timeRaw = Number(activeTimeBtn?.getAttribute('data-time') ?? 300);
       const incRaw = Number(activeTimeBtn?.getAttribute('data-inc') ?? 0);
-      this.gameMode = mode;
-      this.aiDifficulty = diff;
-      this.humanColor = side;
-      this.prefs.timeControlSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
-      this.prefs.timeIncrementSec = this.prefs.timeControlSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
+      const timeSec = Number.isFinite(timeRaw) && timeRaw >= 0 ? timeRaw : 300;
+      const incSec = timeSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
+      this.prefs.aiElo = this.nmEloSlider.getValue();
       this.savePreferences();
       this.newMatchModalEl.classList.add('hidden');
-      this.resetMatch();
+      void this.startConfiguredMatch(mode, side, timeSec, incSec);
     });
 
     // Graphics tab live controls
-    bindSegmented('quality-select', (btn) => {
+    bindGroup('quality-select', '.seg-btn', (btn) => {
       this.setGraphicsQuality((btn.dataset.quality || 'high') as GraphicsQuality);
     });
-    bindSegmented('shadow-select', (btn) => {
+    bindGroup('shadow-select', '.seg-btn', (btn) => {
       this.prefs.shadowQuality = (btn.dataset.shadow || 'high') as ShadowQuality;
       this.applyGraphicsSettings();
       this.savePreferences();
     });
-    bindSegmented('particle-select', (btn) => {
+    bindGroup('particle-select', '.seg-btn', (btn) => {
       this.prefs.particleQuality = (btn.dataset.particles || 'high') as ParticleQuality;
       this.applyGraphicsSettings();
       this.savePreferences();
     });
-    bindSegmented('res-select', (btn) => {
+    bindGroup('res-select', '.seg-btn', (btn) => {
       this.prefs.renderScale = Number(btn.dataset.res || 1);
       this.applyGraphicsSettings();
       this.savePreferences();
     });
 
-    const bloomSlider = document.getElementById('slider-bloom') as HTMLInputElement;
-    bloomSlider.addEventListener('input', () => {
-      const pct = Number(bloomSlider.value);
-      this.prefs.bloomIntensity = (pct / 100) * 0.65;
-      document.getElementById('val-bloom')!.textContent = `${pct}%`;
-      this.applyGraphicsSettings();
-      this.savePreferences();
-    });
-
     document.getElementById('toggle-perf-overlay')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
       this.prefs.showPerfOverlay = !this.prefs.showPerfOverlay;
       this.setSwitchState('toggle-perf-overlay', this.prefs.showPerfOverlay);
       this.perfOverlayEl.classList.toggle('hidden', !this.prefs.showPerfOverlay);
       this.savePreferences();
     });
 
+    document.getElementById('btn-reset-graphics')!.addEventListener('click', () => {
+      this.audio.playUiConfirm();
+      Object.assign(this.prefs, DEFAULT_GRAPHICS);
+      this.setGraphicsQuality('high');
+      this.syncSettingsUIFromState();
+      this.savePreferences();
+    });
+
     // Audio tab live controls
     document.getElementById('toggle-mute-audio')!.addEventListener('click', () => this.toggleMute());
-
-    const bindAudioSlider = (sliderId: string, valId: string, key: 'masterVolume' | 'musicVolume' | 'sfxVolume' | 'ambientVolume') => {
-      const el = document.getElementById(sliderId) as HTMLInputElement;
-      el.addEventListener('input', () => {
-        const pct = Number(el.value);
-        this.prefs[key] = pct / 100;
-        document.getElementById(valId)!.textContent = `${pct}%`;
-        this.audio.applySettings({ [key]: this.prefs[key] });
-        this.savePreferences();
-      });
-    };
-    bindAudioSlider('slider-master-vol', 'val-master-vol', 'masterVolume');
-    bindAudioSlider('slider-music-vol', 'val-music-vol', 'musicVolume');
-    bindAudioSlider('slider-sfx-vol', 'val-sfx-vol', 'sfxVolume');
-    bindAudioSlider('slider-ambient-vol', 'val-ambient-vol', 'ambientVolume');
+    document.getElementById('btn-reset-audio')!.addEventListener('click', () => {
+      this.audio.playUiConfirm();
+      Object.assign(this.prefs, DEFAULT_AUDIO);
+      this.applyAllPreferencesToRuntime();
+      this.syncSettingsUIFromState();
+      this.savePreferences();
+    });
 
     // Camera & Showcase tab live controls
-    bindSegmented('camera-view-select', (btn) => {
+    bindGroup('camera-view-select', '.seg-btn', (btn) => {
       const idx = Number(btn.dataset.cam || 0);
       this.setCameraPreset(idx);
     });
-    bindSegmented('style-select', (btn) => {
+    bindGroup('style-select', '.seg-btn', (btn) => {
       this.prefs.cinematicCam = btn.dataset.style === 'cinematic';
       this.savePreferences();
     });
-    bindSegmented('pace-select', (btn) => {
+    bindGroup('ending-cinematic-select', '.seg-btn', (btn) => {
+      this.prefs.endingCinematic = (btn.dataset.ending || 'full') as EndingCinematicMode;
+      this.savePreferences();
+    });
+    bindGroup('pace-select', '.seg-btn', (btn) => {
       this.prefs.animationPace = (btn.dataset.pace || 'cinematic') as AnimationPace;
       this.animator.speedMultiplier = this.prefs.animationPace === 'fast' ? 1.75 : 1.0;
       this.savePreferences();
     });
-    bindSegmented('orbit-feel-select', (btn) => {
+    bindGroup('orbit-feel-select', '.seg-btn', (btn) => {
       this.prefs.orbitFeel = (btn.dataset.orbit || 'smooth') as OrbitFeel;
       this.controls.dampingFactor = this.prefs.orbitFeel === 'snappy' ? 0.16 : 0.07;
       this.savePreferences();
     });
 
     document.getElementById('toggle-cinematic-hud')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
       this.prefs.autoHideHud = !this.prefs.autoHideHud;
       this.setSwitchState('toggle-cinematic-hud', this.prefs.autoHideHud);
       this.savePreferences();
     });
     document.getElementById('toggle-board-hints')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
       this.prefs.boardHints = !this.prefs.boardHints;
       this.setSwitchState('toggle-board-hints', this.prefs.boardHints);
       this.board.setBoardHintsVisible(this.prefs.boardHints);
@@ -1018,6 +1336,7 @@ export class WizardChessGame {
       this.savePreferences();
     });
     document.getElementById('toggle-reduced-motion')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
       this.prefs.reducedMotion = !this.prefs.reducedMotion;
       this.setSwitchState('toggle-reduced-motion', this.prefs.reducedMotion);
       this.appEl.setAttribute('data-reduced-motion', String(this.prefs.reducedMotion));
@@ -1026,17 +1345,28 @@ export class WizardChessGame {
 
     this.settingsModalEl.querySelectorAll('.showcase-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
+        this.audio.playUiConfirm();
         const piece = (btn as HTMLElement).dataset.attack as PieceType;
         this.settingsModalEl.classList.add('hidden');
         void this.previewAttack(piece);
       });
     });
 
-    // Keyboard shortcuts (instantaneous response, zero animation delay)
+    // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if ((e.target as HTMLElement | null)?.getAttribute('role') === 'slider') return;
+
+      if (this.isEndingCinematic && (e.key === 'Escape' || e.key === ' ')) {
+        e.preventDefault();
+        this.skipEndingCinematic();
+        return;
+      }
+
       if (e.key === 'Escape') {
-        if (!this.newMatchModalEl.classList.contains('hidden')) {
+        if (!this.creditsModalEl.classList.contains('hidden')) {
+          this.creditsModalEl.classList.add('hidden');
+        } else if (!this.newMatchModalEl.classList.contains('hidden')) {
           this.newMatchModalEl.classList.add('hidden');
         } else if (!this.settingsModalEl.classList.contains('hidden')) {
           this.settingsModalEl.classList.add('hidden');
@@ -1045,17 +1375,58 @@ export class WizardChessGame {
         }
         return;
       }
-      if (!this.settingsModalEl.classList.contains('hidden') || !this.newMatchModalEl.classList.contains('hidden')) return;
+
+      if (
+        this.mainMenuOpen ||
+        !this.settingsModalEl.classList.contains('hidden') ||
+        !this.newMatchModalEl.classList.contains('hidden') ||
+        !this.creditsModalEl.classList.contains('hidden')
+      ) {
+        return;
+      }
+
+      if (this.reviewActive) {
+        if (e.key === 'ArrowLeft') this.stepBattleReview(this.reviewPly - 1);
+        else if (e.key === 'ArrowRight') this.stepBattleReview(this.reviewPly + 1);
+        return;
+      }
+
       const k = e.key.toLowerCase();
       if (k === 'u') this.undoMove();
       else if (k === 'v') this.cycleCameraView();
       else if (k === 'm') this.toggleMute();
       else if (k === 'f') this.toggleFullscreen();
       else if (e.key === ',') {
-        this.syncSettingsUIFromState();
-        this.settingsModalEl.classList.remove('hidden');
+        this.openSettingsTab('match');
       }
     });
+  }
+
+  private async startConfiguredMatch(
+    mode: GameMode,
+    side: PieceColor,
+    timeSec: number,
+    incSec: number
+  ): Promise<void> {
+    this.gameMode = mode;
+    this.humanColor = side;
+    this.prefs.timeControlSec = timeSec;
+    this.prefs.timeIncrementSec = timeSec > 0 ? incSec : 0;
+    this.savePreferences();
+
+    this.matchStarted = true;
+    this.closeMainMenuToGameplay();
+
+    if (this.gameMode === 'ai') {
+      // Lazy-load Stockfish WASM worker cleanly before starting AI clock/match
+      this.handleEngineStatus('loading', 'Summoning Stockfish engine…');
+      await this.engine.ensureReady();
+    } else {
+      this.aiStatusPillEl.classList.add('hidden');
+    }
+
+    this.audio.playMatchStart();
+    this.resetMatch();
   }
 
   private toggleMute(): void {
@@ -1093,7 +1464,7 @@ export class WizardChessGame {
     const p = presets[this.cameraPresetIndex];
     const dur = this.prefs.reducedMotion ? 0.05 : this.prefs.orbitFeel === 'snappy' ? 0.32 : 0.55;
     this.tweenCameraTo(p.pos, p.target, dur);
-    this.setSegmentedActive('camera-view-select', 'data-cam', String(this.cameraPresetIndex));
+    this.setGroupActive('camera-view-select', 'data-cam', String(this.cameraPresetIndex));
   }
 
   private cycleCameraView(): void {
@@ -1113,7 +1484,16 @@ export class WizardChessGame {
   }
 
   private isHumanTurn(): boolean {
-    if (this.clockExpired || this.chess.isGameOver()) return false;
+    if (
+      this.mainMenuOpen ||
+      this.reviewActive ||
+      this.isEndingCinematic ||
+      this.matchEnded ||
+      this.clockExpired ||
+      this.chess.isGameOver()
+    ) {
+      return false;
+    }
     if (this.gameMode === 'local') return true;
     return this.chess.turn() === this.humanColor;
   }
@@ -1227,7 +1607,7 @@ export class WizardChessGame {
   }
 
   private handleBoardClick(e: PointerEvent): void {
-    if (this.isAnimating || !this.isHumanTurn() || this.pendingPromotion) return;
+    if (this.isAnimating || this.isEndingCinematic || !this.isHumanTurn() || this.pendingPromotion) return;
 
     const sq = this.pickSquare(e);
     if (!sq) {
@@ -1272,7 +1652,7 @@ export class WizardChessGame {
       this.board.setHighlight(this.lastMoveSquares[1], 'last');
     }
 
-    if (this.chess.inCheck()) {
+    if (!this.reviewActive && this.chess.inCheck()) {
       const kingSq = this.findKingSquare(this.chess.turn());
       if (kingSq) this.board.setHighlight(kingSq, 'check');
     }
@@ -1339,10 +1719,14 @@ export class WizardChessGame {
   }
 
   private async performMove(fromSq: string, toSq: string, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
+    if (this.matchEnded || this.clockExpired) return;
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
       this.aiTimerId = null;
     }
+    this.aiGeneration++;
+    this.engine.cancelSearch();
+
     this.isAnimating = true;
     this.clearSelection();
 
@@ -1385,7 +1769,7 @@ export class WizardChessGame {
           `${PIECE_NAMES[pieceType]} · ${ATTACK_TITLES[pieceType]}`
         );
 
-        if (this.prefs.cinematicCam) {
+        if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
           const pose = this.computeCinematicCapturePose(fromSq, toSq, savedCamPos, savedTarget, pieceType);
           this.controls.minDistance = 3.2;
           this.tweenCameraTo(pose.pos, pose.target, 0.38);
@@ -1399,7 +1783,6 @@ export class WizardChessGame {
         this.pieceRigs.delete(fromSq);
         this.pieceRigs.delete(victimSq);
 
-        // If Queen is casting telekinetic glowing cracks on an instanced victim, switch victim to unique mesh rendering
         if (pieceType === 'q' && victim.isInstanced) {
           setPieceInstancedMode(victim, false);
         }
@@ -1410,7 +1793,7 @@ export class WizardChessGame {
           else this.capturedBlack.push(victim.type);
         });
 
-        if (this.prefs.cinematicCam) {
+        if (this.prefs.cinematicCam && !this.prefs.reducedMotion && !this.chess.isGameOver()) {
           this.controls.minDistance = 3.2;
           this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
         }
@@ -1419,7 +1802,7 @@ export class WizardChessGame {
         await this.animator.walkTo(attacker, squareToWorld(fromSq), squareToWorld(toSq), false);
         await this.animator.rotateTowards(attacker, attacker.color === 'w' ? Math.PI : 0, 0.16);
         this.logCombat(
-          `${move.color === 'w' ? 'Marble' : 'Obsidian'} ${PIECE_NAMES[move.piece as PieceType]} moves ${fromSq} to ${toSq}.`,
+          `${move.color === 'w' ? 'Marble' : 'Obsidian'} ${PIECE_NAMES[move.piece as PieceType]} advances ${fromSq} → ${toSq}.`,
           false
         );
       }
@@ -1481,11 +1864,11 @@ export class WizardChessGame {
     }
 
     if (this.chess.isGameOver()) {
-      void this.handleGameOver();
+      void this.triggerChessGameOver();
       return;
     }
 
-    if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor) {
+    if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor && !this.mainMenuOpen) {
       this.scheduleAIMove();
     }
   }
@@ -1494,18 +1877,56 @@ export class WizardChessGame {
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
     }
+    const scheduledGen = ++this.aiGeneration;
+
     this.aiTimerId = window.setTimeout(() => {
       this.aiTimerId = null;
-      if (this.clockExpired || this.chess.isGameOver() || this.isAnimating) return;
-      const move = chooseBestMove(this.chess, this.aiDifficulty);
-      if (move) {
-        void this.performMove(move.from, move.to, move.promotion as 'q' | 'r' | 'b' | 'n' | undefined);
-      }
-    }, 340);
+      void (async () => {
+        if (
+          scheduledGen !== this.aiGeneration ||
+          this.mainMenuOpen ||
+          this.reviewActive ||
+          this.matchEnded ||
+          this.clockExpired ||
+          this.chess.isGameOver() ||
+          this.isAnimating ||
+          this.isEndingCinematic ||
+          this.chess.turn() === this.humanColor
+        ) {
+          return;
+        }
+
+        const aiColor = this.chess.turn();
+        const remainingMs =
+          this.prefs.timeControlSec > 0 ? (aiColor === 'w' ? this.whiteTimeMs : this.blackTimeMs) : undefined;
+        const snapshot = new Chess(this.chess.fen());
+        const move = await this.engine.chooseMove(snapshot, this.prefs.aiElo, remainingMs);
+
+        if (
+          !move ||
+          scheduledGen !== this.aiGeneration ||
+          this.mainMenuOpen ||
+          this.reviewActive ||
+          this.matchEnded ||
+          this.clockExpired ||
+          this.chess.isGameOver() ||
+          this.isAnimating ||
+          this.isEndingCinematic ||
+          this.chess.turn() !== aiColor
+        ) {
+          return;
+        }
+
+        void this.performMove(move.from, move.to, move.promotion);
+      })();
+    }, 280);
   }
 
   private undoMove(): void {
-    if (this.isAnimating) return;
+    if (this.isAnimating || this.isEndingCinematic || this.reviewActive || this.mainMenuOpen) return;
+
+    this.aiGeneration++;
+    this.engine.cancelSearch();
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
       this.aiTimerId = null;
@@ -1523,7 +1944,10 @@ export class WizardChessGame {
       this.whiteTimeMs = restored.whiteMs;
       this.blackTimeMs = restored.blackMs;
     }
+
     this.clockExpired = false;
+    this.matchEnded = false;
+    this.cathedral.setBrazierExtinguished(null);
     this.gameOverModalEl.classList.add('hidden');
 
     this.lastMoveSquares = null;
@@ -1532,42 +1956,57 @@ export class WizardChessGame {
     this.clearSelection();
     this.updateHUD();
     this.syncClockVisuals();
-    this.logCombat('Turn rewound.', false);
+    this.logCombat('Turn rewound through the sands of time.', false);
   }
 
   private resetMatch(): void {
-    if (this.isAnimating) return;
+    if (this.isAnimating || this.isEndingCinematic) return;
+    this.aiGeneration++;
+    this.engine.notifyNewGame();
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
       this.aiTimerId = null;
     }
+
+    this.reviewActive = false;
+    this.reviewSans = [];
+    this.reviewControlsEl.classList.add('hidden');
     this.clearDragState();
-    this.controls.enabled = true;
+    this.controls.enabled = !this.mainMenuOpen;
     this.chess.reset();
     this.resetClocks();
+    this.cathedral.setBrazierExtinguished(null);
+    this.matchEnded = false;
+    this.lastEndingDetails = null;
+    this.matchStartTimeMs = performance.now();
+    this.matchDurationSec = 0;
     this.lastMoveSquares = null;
     this.capturedWhite = [];
     this.capturedBlack = [];
+    this.combatFeedEl.innerHTML = '';
+    this.gameOverModalEl.classList.add('hidden');
     this.syncBoardFromChess();
     this.clearSelection();
     this.updateHUD();
     this.setCameraPreset(0);
 
-    this.logCombat('New match begins. Select a marble piece to command.', false);
+    const sideText =
+      this.gameMode === 'local'
+        ? 'Two-player duel begins. Marble commands the opening.'
+        : this.humanColor === 'w'
+          ? `Match begins vs. ${getEloRankInfo(this.prefs.aiElo).name} (${this.prefs.aiElo} Elo).`
+          : `Match begins. Obsidian stands ready against ${getEloRankInfo(this.prefs.aiElo).name} (${this.prefs.aiElo} Elo).`;
+    this.logCombat(sideText, false);
 
-    if (this.gameMode === 'ai' && this.humanColor === 'b') {
+    if (this.gameMode === 'ai' && this.humanColor === 'b' && !this.mainMenuOpen) {
       this.scheduleAIMove();
     }
   }
 
   private openNewMatchModal(): void {
-    this.setSegmentedActive('nm-mode-select', 'data-mode', this.gameMode);
-    this.setSegmentedActive('nm-difficulty-select', 'data-diff', String(this.aiDifficulty));
-    this.setSegmentedActive('nm-side-select', 'data-side', this.humanColor);
-    this.setTimeSegmentedActive('nm-time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
-    document.getElementById('nm-ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
-    document.getElementById('nm-side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
+    this.syncMatchPanelsFromState();
     this.newMatchModalEl.classList.remove('hidden');
+    this.audio.playMenuOpen();
   }
 
   private resetClocks(): void {
@@ -1581,11 +2020,13 @@ export class WizardChessGame {
   }
 
   private isClockRunning(): boolean {
+    if (this.mainMenuOpen || this.reviewActive || this.matchEnded || this.isEndingCinematic) return false;
     if (this.prefs.timeControlSec <= 0) return false;
     if (this.clockExpired || this.chess.isGameOver()) return false;
     if (this.isAnimating || document.hidden) return false;
     if (!this.settingsModalEl.classList.contains('hidden')) return false;
     if (!this.newMatchModalEl.classList.contains('hidden')) return false;
+    if (!this.creditsModalEl.classList.contains('hidden')) return false;
     if (!this.promoModalEl.classList.contains('hidden')) return false;
     if (!this.gameOverModalEl.classList.contains('hidden')) return false;
     return true;
@@ -1601,28 +2042,418 @@ export class WizardChessGame {
     });
   }
 
+  private isTimeoutInsufficientMaterial(winner: PieceColor): boolean {
+    // Under standard chess rules, timeout vs. insufficient mating material results in a draw
+    const board = this.chess.board();
+    const winnerPieces: PieceType[] = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const cell = board[r][c];
+        if (cell && cell.color === winner && cell.type !== 'k') {
+          winnerPieces.push(cell.type);
+        }
+      }
+    }
+    if (winnerPieces.length === 0) return true;
+    if (winnerPieces.length === 1 && (winnerPieces[0] === 'n' || winnerPieces[0] === 'b')) return true;
+    return false;
+  }
+
   private handleClockTimeout(loser: PieceColor): void {
-    if (this.clockExpired || this.chess.isGameOver()) return;
+    if (this.matchEnded || this.clockExpired || this.chess.isGameOver()) return;
     this.clockExpired = true;
+    this.aiGeneration++;
+    this.engine.cancelSearch();
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
       this.aiTimerId = null;
     }
     this.clearDragState();
     this.clearSelection();
+    this.cathedral.setBrazierExtinguished(loser);
     this.syncClockVisuals();
 
     const winner: PieceColor = loser === 'w' ? 'b' : 'w';
-    const winnerName = winner === 'w' ? 'Marble (White)' : 'Obsidian (Black)';
-    const loserName = loser === 'w' ? 'Marble (White)' : 'Obsidian (Black)';
-    const titleEl = document.getElementById('gameover-title')!;
-    const descEl = document.getElementById('gameover-desc')!;
-    titleEl.textContent = 'Time Expired';
-    descEl.textContent = `${loserName}'s brazier died out. ${winnerName} claims the match.`;
-    this.logCombat(`${loserName} ran out of time. ${winnerName} claims victory.`, true);
-    const humanWon = this.gameMode === 'local' || winner === this.humanColor;
-    this.audio.playGameOver(humanWon);
+    const winnerFaction = winner === 'w' ? 'Marble' : 'Obsidian';
+    const loserFaction = loser === 'w' ? 'Marble' : 'Obsidian';
+
+    if (this.isTimeoutInsufficientMaterial(winner)) {
+      this.logCombat(`${loserFaction}'s brazier died out, but ${winnerFaction} lacks mating material — Draw.`, true);
+      void this.runUnifiedMatchEnding({
+        outcome: 'draw',
+        winner: null,
+        loser: null,
+        kind: 'draw',
+        kicker: 'Draw',
+        title: 'A Kingdom Undivided.',
+        reason: `${loserFaction} ran out of time, but ${winnerFaction} lacks sufficient mating material.`,
+      });
+      return;
+    }
+
+    const isLocal = this.gameMode === 'local';
+    const humanWon = isLocal || winner === this.humanColor;
+    const title = isLocal
+      ? winner === 'w'
+        ? 'The Marble Kingdom Prevails.'
+        : 'The Obsidian Kingdom Reigns.'
+      : humanWon
+        ? winner === 'w'
+          ? 'The Marble Kingdom Prevails.'
+          : 'The Obsidian Kingdom Reigns.'
+        : 'The Crown Has Fallen.';
+
+    this.logCombat(`${loserFaction}'s brazier extinguished. ${winnerFaction} wins on time.`, true);
+    void this.runUnifiedMatchEnding({
+      outcome: isLocal ? 'victory' : humanWon ? 'victory' : 'defeat',
+      winner,
+      loser,
+      kind: 'timeout',
+      kicker: isLocal ? `${winnerFaction} Victory` : humanWon ? 'Victory' : 'Defeat',
+      title,
+      reason: `Time Expired — ${loserFaction}’s brazier has gone dark.`,
+    });
+  }
+
+  private describeDrawReason(): string {
+    if (this.chess.isStalemate()) return 'Stalemate — The side to move has no legal moves.';
+    if (this.chess.isInsufficientMaterial()) return 'Draw by Insufficient Material — Neither kingdom can force checkmate.';
+    if (this.chess.isThreefoldRepetition()) return 'Draw by Threefold Repetition — Position repeated three times.';
+    if (this.chess.isDraw()) return 'Draw by the Fifty-Move Rule or mutual impasse.';
+    return 'The battle ends in a draw.';
+  }
+
+  private async triggerChessGameOver(): Promise<void> {
+    if (this.matchEnded) return;
+
+    if (this.chess.isCheckmate()) {
+      const loser: PieceColor = this.chess.turn();
+      const winner: PieceColor = loser === 'w' ? 'b' : 'w';
+      const winnerFaction = winner === 'w' ? 'Marble' : 'Obsidian';
+      const isLocal = this.gameMode === 'local';
+      const humanWon = isLocal || winner === this.humanColor;
+
+      const title = isLocal
+        ? winner === 'w'
+          ? 'The Marble Kingdom Prevails.'
+          : 'The Obsidian Kingdom Reigns.'
+        : humanWon
+          ? winner === 'w'
+            ? 'The Marble Kingdom Prevails.'
+            : 'The Obsidian Kingdom Reigns.'
+          : 'The Crown Has Fallen.';
+
+      await this.runUnifiedMatchEnding({
+        outcome: isLocal ? 'victory' : humanWon ? 'victory' : 'defeat',
+        winner,
+        loser,
+        kind: 'checkmate',
+        kicker: isLocal ? `${winnerFaction} Victory` : humanWon ? 'Victory' : 'Defeat',
+        title,
+        reason: `Checkmate — The ${loser === 'w' ? 'Marble' : 'Obsidian'} Monarch has fallen.`,
+      });
+    } else {
+      await this.runUnifiedMatchEnding({
+        outcome: 'draw',
+        winner: null,
+        loser: null,
+        kind: 'draw',
+        kicker: 'Draw',
+        title: 'A Kingdom Undivided.',
+        reason: this.describeDrawReason(),
+      });
+    }
+  }
+
+  private async sleepCinematic(ms: number): Promise<void> {
+    const start = performance.now();
+    while (performance.now() - start < ms) {
+      if (this.endingSkipped) return;
+      await new Promise((r) => window.setTimeout(r, 40));
+    }
+  }
+
+  private skipEndingCinematic(): void {
+    if (!this.isEndingCinematic) return;
+    this.endingSkipped = true;
+    this.animator.abortCinematic();
+    this.skipCinematicBtnEl.classList.add('hidden');
+  }
+
+  /**
+   * Unified Match-Ending Cinematic Sequence (runs at most once per completed match).
+   */
+  private async runUnifiedMatchEnding(details: MatchEndingDetails): Promise<void> {
+    if (this.matchEnded) return;
+    this.matchEnded = true;
+    this.lastEndingDetails = details;
+    this.matchDurationSec = Math.max(1, Math.round((performance.now() - this.matchStartTimeMs) / 1000));
+    this.completedMatchCopyInit();
+
+    this.aiGeneration++;
+    this.engine.cancelSearch();
+    if (this.aiTimerId !== null) {
+      window.clearTimeout(this.aiTimerId);
+      this.aiTimerId = null;
+    }
+
+    this.syncClockVisuals();
+    this.handleEngineStatus('ready');
+
+    const mode: EndingCinematicMode = this.prefs.reducedMotion ? 'off' : this.prefs.endingCinematic;
+
+    if (mode === 'off') {
+      if (details.kind === 'checkmate' && details.loser) {
+        const kingSq = this.findKingSquare(details.loser);
+        const kingRig = kingSq ? this.pieceRigs.get(kingSq) : undefined;
+        if (kingRig) {
+          setPieceInstancedMode(kingRig, false);
+          this.animator.abortCinematic();
+          await this.animator.kingCheckmateDefeat(kingRig, 0.35);
+          this.animator.resetCinematicAbort();
+        }
+      }
+      this.applyEndingStandingStates(details);
+      this.playEndingAudio(details);
+      this.showGameOverOverlay(details);
+      return;
+    }
+
+    const scale = mode === 'short' ? 0.48 : 1.0;
+    this.isEndingCinematic = true;
+    this.endingSkipped = false;
+    this.animator.resetCinematicAbort();
+    this.controls.enabled = false;
+    this.skipCinematicBtnEl.classList.remove('hidden');
+
+    const bannerText =
+      details.kind === 'checkmate'
+        ? 'Checkmate — Monarch Fallen'
+        : details.kind === 'timeout'
+          ? 'Time Expired — Brazier Extinguished'
+          : 'A Kingdom Undivided';
+    this.setCinematicHudActive(true, bannerText);
+    this.audio.beginCombatDuck();
+
+    try {
+      if (details.kind === 'checkmate' && details.loser && details.winner) {
+        const defeatedSq = this.findKingSquare(details.loser);
+        const defeatedKing = defeatedSq ? this.pieceRigs.get(defeatedSq) : undefined;
+        const winnerSq = this.findKingSquare(details.winner);
+        const winnerKing = winnerSq ? this.pieceRigs.get(winnerSq) : undefined;
+
+        // 0.0–0.8s Recognition beat
+        await this.sleepCinematic(550 * scale);
+
+        if (defeatedKing && defeatedSq) {
+          setPieceInstancedMode(defeatedKing, false);
+          // 0.8–2.0s Smoothly frame the defeated king at low three-quarter perspective
+          const kPos = squareToWorld(defeatedSq);
+          const dirToCam = this.camera.position.clone().sub(this.controls.target);
+          dirToCam.y = 0;
+          if (dirToCam.lengthSq() < 0.01) dirToCam.set(0, 0, 1);
+          dirToCam.normalize();
+          const closePos = kPos.clone().addScaledVector(dirToCam, 5.4);
+          closePos.y = 2.65;
+          this.tweenCameraTo(closePos, kPos.clone().setY(0.82), 0.72 * scale);
+
+          await this.sleepCinematic(620 * scale);
+          // 2.0–4.5s Royal Disarmament & King Collapse opposite the fallen sword
+          await this.animator.kingCheckmateDefeat(defeatedKing, scale);
+        }
+
+        // 4.5–6.2s Shift camera toward Victorious Kingdom + restrained faction aura
+        if (!this.endingSkipped && winnerKing && winnerSq) {
+          this.applyEndingStandingStates(details);
+          const wPos = squareToWorld(winnerSq);
+          const winHex = details.winner === 'w' ? 0x5ec2e6 : 0xe4a84b;
+          const dirToCam = this.camera.position.clone().sub(this.controls.target);
+          dirToCam.y = 0;
+          if (dirToCam.lengthSq() < 0.01) dirToCam.set(0, 0, 1);
+          dirToCam.normalize();
+          const winCam = wPos.clone().addScaledVector(dirToCam, 6.2);
+          winCam.y = 3.25;
+          this.tweenCameraTo(winCam, wPos.clone().setY(0.95), 0.75 * scale);
+          this.vfx.spawnMagicCircle(wPos, winHex, 0.92, 1.35 * scale);
+          this.vfx.spawnSparks(wPos.clone().setY(1.1), winHex, 18, 2.5);
+          this.playEndingAudio(details);
+          await this.sleepCinematic(1250 * scale);
+        } else {
+          this.applyEndingStandingStates(details);
+          this.playEndingAudio(details);
+        }
+      } else if (details.kind === 'timeout' && details.loser && details.winner) {
+        // Frame the extinguished side's brazier/king briefly
+        const sideX = details.loser === 'b' ? -5.8 : 5.8;
+        const brazierTarget = new THREE.Vector3(sideX, 1.35, 0);
+        const brazierCam = new THREE.Vector3(sideX * 0.6, 3.8, 7.6);
+        this.tweenCameraTo(brazierCam, brazierTarget, 0.75 * scale);
+        await this.sleepCinematic(1200 * scale);
+        this.applyEndingStandingStates(details);
+        this.playEndingAudio(details);
+      } else {
+        // Draw — peaceful camera reveal of both standing kings (never destroy either king!)
+        const wSq = this.findKingSquare('w');
+        const bSq = this.findKingSquare('b');
+        const mid =
+          wSq && bSq ? squareToWorld(wSq).add(squareToWorld(bSq)).multiplyScalar(0.5) : new THREE.Vector3(0, 0.5, 0);
+        this.tweenCameraTo(new THREE.Vector3(7.2, 8.6, 8.2), mid.setY(0.55), 0.9 * scale);
+        if (wSq) this.vfx.spawnDustPuff(squareToWorld(wSq), 8, 1.2);
+        if (bSq) this.vfx.spawnDustPuff(squareToWorld(bSq), 8, 1.2);
+        this.playEndingAudio(details);
+        await this.sleepCinematic(1600 * scale);
+      }
+    } finally {
+      this.audio.endCombatDuck();
+      this.animator.resetCinematicAbort();
+      this.skipCinematicBtnEl.classList.add('hidden');
+      this.setCinematicHudActive(false);
+      this.isEndingCinematic = false;
+      this.controls.enabled = !this.mainMenuOpen;
+      this.showGameOverOverlay(details);
+    }
+  }
+
+  private completedMatchCopyInit(): void {
+    this.reviewSans = [...this.chess.history()];
+    this.reviewPly = this.reviewSans.length;
+  }
+
+  private applyEndingStandingStates(details: MatchEndingDetails): void {
+    if (details.winner) {
+      this.pieceRigs.forEach((rig) => {
+        if (rig.color === details.winner) {
+          rig.animState = 'victory';
+        }
+      });
+    }
+  }
+
+  private playEndingAudio(details: MatchEndingDetails): void {
+    if (details.outcome === 'draw') {
+      this.audio.playDrawChime();
+    } else {
+      this.audio.playGameOver(details.outcome === 'victory');
+    }
+  }
+
+  private formatDuration(sec: number): string {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  private formatClockShort(ms: number): string {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  }
+
+  private showGameOverOverlay(details: MatchEndingDetails): void {
+    this.gameOverCardEl.setAttribute('data-outcome', details.outcome);
+    this.gameOverCardEl.setAttribute('data-faction', details.winner ?? 'none');
+
+    document.getElementById('gameover-outcome-label')!.textContent = details.kicker;
+    document.getElementById('gameover-title')!.textContent = details.title;
+    document.getElementById('gameover-desc')!.textContent = details.reason;
+
+    const info = getEloRankInfo(this.prefs.aiElo);
+    document.getElementById('stat-opponent')!.textContent =
+      this.gameMode === 'ai' ? `${info.name} · ${this.prefs.aiElo} Elo` : 'Two Players (Local)';
+
+    const plies = this.chess.history().length;
+    const fullMoves = Math.ceil(plies / 2);
+    document.getElementById('stat-moves')!.textContent = `${fullMoves} (${plies} plies)`;
+    document.getElementById('stat-duration')!.textContent = this.formatDuration(this.matchDurationSec);
+
+    const clockCell = document.getElementById('stat-clock-cell')!;
+    const clockVal = document.getElementById('stat-clock')!;
+    if (this.prefs.timeControlSec <= 0) {
+      clockCell.classList.remove('hidden');
+      clockVal.textContent = 'Unlimited';
+    } else {
+      clockCell.classList.remove('hidden');
+      const relevantMs =
+        details.winner === 'w'
+          ? this.whiteTimeMs
+          : details.winner === 'b'
+            ? this.blackTimeMs
+            : Math.min(this.whiteTimeMs, this.blackTimeMs);
+      clockVal.textContent = `${this.formatClockShort(this.whiteTimeMs)} W · ${this.formatClockShort(this.blackTimeMs)} B`;
+      if (details.kind === 'checkmate' && details.winner) {
+        clockVal.textContent = `${this.formatClockShort(relevantMs)} (${details.winner === 'w' ? 'Marble' : 'Obsidian'})`;
+      }
+    }
+
+    const reviewBtn = document.getElementById('btn-review-battle')!;
+    reviewBtn.classList.toggle('hidden', this.reviewSans.length === 0);
+
     this.gameOverModalEl.classList.remove('hidden');
+  }
+
+  /**
+   * Read-only Battle Review mode: lets players step through the completed Chronicle
+   * without mutating the authoritative completed match state.
+   */
+  private enterBattleReview(): void {
+    if (this.reviewSans.length === 0) return;
+    this.reviewActive = true;
+    this.gameOverModalEl.classList.add('hidden');
+    this.reviewControlsEl.classList.remove('hidden');
+    document.getElementById('panel-history')!.classList.remove('is-collapsed');
+    this.stepBattleReview(this.reviewSans.length);
+  }
+
+  private stepBattleReview(targetPly: number): void {
+    if (!this.reviewActive) return;
+    const clamped = Math.max(0, Math.min(this.reviewSans.length, targetPly));
+    this.reviewPly = clamped;
+
+    const scratch = new Chess();
+    let lastMove: Move | null = null;
+    for (let i = 0; i < clamped; i++) {
+      lastMove = scratch.move(this.reviewSans[i]);
+    }
+
+    this.lastMoveSquares = lastMove ? [lastMove.from, lastMove.to] : null;
+    this.syncBoardFromChess(scratch);
+    this.refreshHighlights();
+
+    if (clamped === this.reviewSans.length && this.lastEndingDetails?.kind === 'checkmate' && this.lastEndingDetails.loser) {
+      const kSq = this.findKingSquare(this.lastEndingDetails.loser);
+      const kRig = kSq ? this.pieceRigs.get(kSq) : undefined;
+      if (kRig) {
+        setPieceInstancedMode(kRig, false);
+        kRig.animState = 'defeat';
+      }
+    }
+
+    this.reviewPlyLabelEl.textContent = `${clamped} / ${this.reviewSans.length}`;
+    this.movesListEl.querySelectorAll('.move-san').forEach((el) => {
+      const plyAttr = Number(el.getAttribute('data-ply') ?? -1);
+      el.classList.toggle('is-review-active', plyAttr === clamped);
+    });
+  }
+
+  private exitBattleReview(): void {
+    if (!this.reviewActive) return;
+    this.reviewActive = false;
+    this.reviewControlsEl.classList.add('hidden');
+
+    // Restore completed final board cleanly without touching this.chess
+    const history = this.chess.history({ verbose: true });
+    const last = history[history.length - 1];
+    this.lastMoveSquares = last ? [last.from, last.to] : null;
+    this.syncBoardFromChess(this.chess);
+    if (this.lastEndingDetails) {
+      this.applyEndingStandingStates(this.lastEndingDetails);
+    }
+    this.refreshHighlights();
+    this.updateHUD();
+    if (this.lastEndingDetails) {
+      this.showGameOverOverlay(this.lastEndingDetails);
+    }
   }
 
   private recomputeCapturedFromBoard(): void {
@@ -1645,11 +2476,11 @@ export class WizardChessGame {
     });
   }
 
-  private syncBoardFromChess(): void {
+  private syncBoardFromChess(sourceChess: Chess = this.chess): void {
     this.piecesGroup.clear();
     this.pieceRigs.clear();
 
-    const board = this.chess.board();
+    const board = sourceChess.board();
     for (let r = 0; r < 8; r++) {
       for (let c = 0; c < 8; c++) {
         const cell = board[r][c];
@@ -1664,52 +2495,14 @@ export class WizardChessGame {
     }
   }
 
-  private async handleGameOver(): Promise<void> {
-    const titleEl = document.getElementById('gameover-title')!;
-    const descEl = document.getElementById('gameover-desc')!;
-
-    if (this.chess.isCheckmate()) {
-      const loser: PieceColor = this.chess.turn();
-      const winner: PieceColor = loser === 'w' ? 'b' : 'w';
-      const defeatedKingSq = this.findKingSquare(loser);
-      const defeatedKing = defeatedKingSq ? this.pieceRigs.get(defeatedKingSq) : undefined;
-
-      if (defeatedKing && defeatedKingSq) {
-        this.isAnimating = true;
-        this.setCinematicHudActive(true, 'Checkmate — Monarch Fallen');
-        if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
-          const kPos = squareToWorld(defeatedKingSq);
-          const dirToCam = this.camera.position.clone().sub(this.controls.target).normalize();
-          const closePos = kPos.clone().addScaledVector(dirToCam, 6.4);
-          closePos.y = Math.max(3.4, closePos.y * 0.72);
-          this.tweenCameraTo(closePos, kPos.clone().setY(0.72), 0.45);
-        }
-        await this.animator.kingCheckmateDefeat(defeatedKing);
-        await new Promise((r) => window.setTimeout(r, 380));
-        this.setCinematicHudActive(false);
-        this.isAnimating = false;
-      }
-
-      this.pieceRigs.forEach((rig) => {
-        if (rig.color === winner) {
-          rig.animState = 'victory';
-        }
-      });
-      const winnerName = winner === 'w' ? 'Marble (White)' : 'Obsidian (Black)';
-      titleEl.textContent = 'Checkmate';
-      descEl.textContent = `${winnerName} shatters the opposing monarch and claims victory.`;
-      const humanWon = this.gameMode === 'local' || winner === this.humanColor;
-      this.audio.playGameOver(humanWon);
-    } else {
-      titleEl.textContent = 'Stalemate';
-      descEl.textContent = 'The chamber settles into an arcane draw.';
-      this.audio.playGameOver(false);
+  private logCombat(msg: string, isCapture: boolean): void {
+    const div = document.createElement('div');
+    div.className = `feed-item${isCapture ? ' capture' : ''}`;
+    div.textContent = msg;
+    this.combatFeedEl.prepend(div);
+    while (this.combatFeedEl.children.length > 16) {
+      this.combatFeedEl.lastChild?.remove();
     }
-    this.gameOverModalEl.classList.remove('hidden');
-  }
-
-  private logCombat(_msg: string, _isCapture: boolean): void {
-    // Combat log UI removed
   }
 
   private renderCapturedTokens(pieces: PieceType[], colorClass: 'white-piece' | 'black-piece'): string {
@@ -1725,15 +2518,13 @@ export class WizardChessGame {
     const turn = this.chess.turn();
     this.turnDotEl.classList.toggle('black', turn === 'b');
     const sideLabel = turn === 'w' ? 'Marble' : 'Obsidian';
-    const isThinking = this.gameMode === 'ai' && turn !== this.humanColor && !this.chess.isGameOver();
-    this.turnTextEl.textContent = isThinking ? `${sideLabel} Thinking…` : `${sideLabel} to Move`;
+    this.turnTextEl.textContent = this.matchEnded ? 'Match Concluded' : `${sideLabel} to Move`;
 
     const history = this.chess.history();
     const fullMoveNum = Math.floor(history.length / 2) + 1;
     this.turnCounterEl.textContent = `Turn ${fullMoveNum}`;
     this.checkBadgeEl.classList.toggle('hidden', !this.chess.inCheck());
 
-    // Fallen material — collapse empty rows so zero dead space sits on screen
     const hasBlackFallen = this.capturedBlack.length > 0;
     const hasWhiteFallen = this.capturedWhite.length > 0;
     this.fallenSectionEl.classList.toggle('hidden', !hasBlackFallen && !hasWhiteFallen);
@@ -1757,7 +2548,6 @@ export class WizardChessGame {
     this.advWhiteEl.textContent = diff > 0 ? `+${diff}` : '';
     this.advBlackEl.textContent = diff < 0 ? `+${-diff}` : '';
 
-    // Move Chronicle
     this.moveTotalEl.textContent = `${history.length} ${history.length === 1 ? 'ply' : 'plies'}`;
     if (history.length === 0) {
       this.movesListEl.innerHTML = '<div class="empty-chronicle">Awaiting opening move</div>';
@@ -1766,11 +2556,21 @@ export class WizardChessGame {
       for (let i = 0; i < history.length; i += 2) {
         const row = document.createElement('div');
         row.className = 'move-row';
+        const wPly = i + 1;
+        const bPly = i + 2;
         row.innerHTML = `
           <span class="move-num">${i / 2 + 1}.</span>
-          <span class="move-san">${history[i] ?? ''}</span>
-          <span class="move-san">${history[i + 1] ?? ''}</span>
+          <span class="move-san ${this.reviewActive ? 'is-clickable' : ''}" data-ply="${wPly}">${history[i] ?? ''}</span>
+          <span class="move-san ${this.reviewActive && history[i + 1] ? 'is-clickable' : ''}" data-ply="${history[i + 1] ? bPly : ''}">${history[i + 1] ?? ''}</span>
         `;
+        row.querySelectorAll('.move-san[data-ply]').forEach((el) => {
+          el.addEventListener('click', () => {
+            const p = Number(el.getAttribute('data-ply'));
+            if (this.reviewActive && p > 0) {
+              this.stepBattleReview(p);
+            }
+          });
+        });
         this.movesListEl.appendChild(row);
       }
       this.movesListEl.scrollTop = this.movesListEl.scrollHeight;
@@ -1814,7 +2614,13 @@ export class WizardChessGame {
     this.piecesGroup.updateMatrixWorld(true);
     this.pieceInstances.syncFromGroup(this.piecesGroup);
 
-    if (this.camTween && this.camTween.active) {
+    // Slow, controlled cinematic camera drift while Main Menu is open
+    if (this.mainMenuOpen && (!this.camTween || !this.camTween.active) && !this.prefs.reducedMotion) {
+      const angle = elapsed * 0.09;
+      const radius = 12.2;
+      this.camera.position.set(Math.sin(angle) * radius, 7.6 + Math.sin(elapsed * 0.18) * 0.45, Math.cos(angle) * radius);
+      this.controls.target.set(-1.4, 0.75, 0);
+    } else if (this.camTween && this.camTween.active) {
       this.camTween.progress += dt / this.camTween.duration;
       const t = Math.min(1, this.camTween.progress);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -1827,7 +2633,6 @@ export class WizardChessGame {
 
     this.controls.update();
 
-    // Prevent camera from clipping through nave piers, sanctuary stairs, or vaulted ceiling
     this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -15.4, 15.4);
     this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -16.6, 22.8);
     this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.15, 24.5);
@@ -1872,11 +2677,12 @@ export class WizardChessGame {
         triangles: this.renderer.info.render.triangles,
         geometries: this.renderer.info.memory.geometries,
         textures: this.renderer.info.memory.textures,
+        engineStatus: this.engine.getStatus(),
+        aiElo: this.prefs.aiElo,
       };
       (window as unknown as { __WIZARD_CHESS_DEBUG__?: unknown }).__WIZARD_CHESS_DEBUG__ = stats;
       this.updateAutoQuality(this.currentFps, elapsed);
 
-      // Only touch DOM if the optional Developer Performance Overlay is enabled
       if (this.prefs.showPerfOverlay) {
         this.perfFpsEl.textContent = String(stats.fps);
         this.perfMsEl.textContent = `${avgMs} ms`;
@@ -1968,7 +2774,16 @@ export class WizardChessGame {
   }
 
   private async previewAttack(type: PieceType): Promise<void> {
-    if (this.isAnimating) return;
+    if (this.isAnimating || this.isEndingCinematic) return;
+
+    const wasMenuOpen = this.mainMenuOpen;
+    if (wasMenuOpen) {
+      this.mainMenuOpen = false;
+      this.appEl.setAttribute('data-menu-open', 'false');
+      this.mainMenuEl.classList.add('hidden');
+      this.controls.enabled = true;
+    }
+
     this.isAnimating = true;
     this.clearSelection();
     this.setCinematicHudActive(true, `${PIECE_NAMES[type]} · ${ATTACK_TITLES[type]}`);
@@ -1990,7 +2805,7 @@ export class WizardChessGame {
     const savedTarget = this.controls.target.clone();
 
     try {
-      if (this.prefs.cinematicCam) {
+      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
         const pose = this.computeCinematicCapturePose(fromSq, toSq, savedCamPos, savedTarget, type);
         this.controls.minDistance = 3.2;
         this.tweenCameraTo(pose.pos, pose.target, 0.38);
@@ -2004,7 +2819,7 @@ export class WizardChessGame {
 
       await new Promise((r) => window.setTimeout(r, 650));
 
-      if (this.prefs.cinematicCam) {
+      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
         this.controls.minDistance = 3.2;
         this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
       }
@@ -2015,6 +2830,9 @@ export class WizardChessGame {
       this.setCinematicHudActive(false);
       this.isAnimating = false;
       this.refreshHighlights();
+      if (wasMenuOpen) {
+        this.openMainMenu(false);
+      }
     }
   }
 }
