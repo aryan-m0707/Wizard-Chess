@@ -662,4 +662,123 @@ export class WizardAudio {
       osc.stop(now + i * 0.14 + 0.62);
     });
   }
+
+  public playDrawChime(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [220.0, 329.63, 440.0].forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + i * 0.11);
+      g.gain.setValueAtTime(0.08, now + i * 0.11);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + i * 0.11 + 0.85);
+      osc.connect(g).connect(this.sfxTarget);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.88);
+    });
+  }
+
+  private lastUiHoverMs = 0;
+
+  public playUiHover(): void {
+    const nowMs = performance.now();
+    if (nowMs - this.lastUiHoverMs < 95) return;
+    this.lastUiHoverMs = nowMs;
+    if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(620, now);
+    osc.frequency.exponentialRampToValueAtTime(740, now + 0.035);
+    g.gain.setValueAtTime(0.018, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.045);
+    osc.connect(g).connect(this.sfxTarget);
+    osc.start(now);
+    osc.stop(now + 0.05);
+  }
+
+  public playUiSelect(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(590, now + 0.055);
+    g.gain.setValueAtTime(0.042, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+    osc.connect(g).connect(this.sfxTarget);
+    osc.start(now);
+    osc.stop(now + 0.08);
+  }
+
+  public playUiConfirm(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [392.0, 523.25].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.05);
+      g.gain.setValueAtTime(0.055, now + idx * 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.05 + 0.16);
+      osc.connect(g).connect(this.sfxTarget);
+      osc.start(now + idx * 0.05);
+      osc.stop(now + idx * 0.05 + 0.18);
+    });
+  }
+
+  public playMenuOpen(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(360, now + 0.12);
+    g.gain.setValueAtTime(0.04, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+    osc.connect(g).connect(this.sfxTarget);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  public playMenuClose(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(200, now + 0.1);
+    g.gain.setValueAtTime(0.036, now);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+    osc.connect(g).connect(this.sfxTarget);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  public playMatchStart(): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [146.83, 220.0, 293.66, 440.0].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f, now + idx * 0.06);
+      g.gain.setValueAtTime(0.065 / (idx * 0.35 + 1), now + idx * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + idx * 0.06 + 0.55);
+      osc.connect(g).connect(this.sfxTarget);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + idx * 0.06 + 0.58);
+    });
+  }
 }
