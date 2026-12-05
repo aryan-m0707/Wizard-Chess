@@ -66,3 +66,14 @@
 - `c85b3aa` — Checkpoint before King/Queen/Knight/Rook & chess notation refinement
 - `362f9a9` — Checkpoint before targeted Pawn, Queen, and lighting refinement
 - `16b9110` — Checkpoint: original Wizard's Chess 3D before visual overhaul
+
+
+### 2026-12-05 — Stockfish 17.1 WASM, Premium UI Overhaul & Match-Ending Cinematics
+- **Stockfish 17.1 Lite WASM & Elo System (`src/game/ai.ts`, `src/game/elo.ts`, `public/engine/`)**:
+  - Integrated `stockfish@17.1.0` (`stockfish-17.1-lite-single-03e3232.js` + `.wasm`) in a lazy-loaded Web Worker with `Hash=16`, `Threads=1`, request-ID cancellation on Undo/Restart/Timeout, and `THIRD_PARTY_LICENSES.md` + `public/engine/COPYING.txt` (GPL-3.0).
+  - Replaced the 3-button difficulty selector with a custom dark-fantasy horizontal Elo slider (`400–3000`, step `100`, default `1200`) across 9 rank tiers (`Newbie` to `Archmage`), using `UCI_LimitStrength` + `UCI_Elo` for `1320–3000` and calibrated `MultiPV` tactical-mistake selection for `400–1300`.
+- **Premium UI Overhaul (`index.html`, `src/style.css`, `src/ui/fantasySlider.ts`, `src/game/audio.ts`)**:
+  - Added Cinematic Main Menu over the live Forbidden Cathedral 3D scene (`Play`, conditional `Continue Match`, `Chamber Settings`, `Attack Showcase`, `Credits`).
+  - Redesigned **Prepare New Match** and **Chamber Settings** with shared Elo state, custom fantasy horizontal Volume/Bloom sliders, active-match confirmation guard, collapsible Combat Log, and subtle Web Audio UI cues.
+- **Unified Match-Ending Cinematics (`src/game/WizardChessGame.ts`, `src/game/animations.ts`, `src/game/cathedral.ts`)**:
+  - Implemented single-trigger `runUnifiedMatchEnding()` with `Full` / `Short` / `Disabled` modes, **Skip Cinematic** (`Space`/`Esc`/button), Checkmate Fallen King -> Sword Drop -> Collapse -> Victorious Kingdom Aura, peaceful Draw reveal (*"A Kingdom Undivided."*), Timeout brazier extinguishing, and read-only **Review Battle** Chronicle ply stepping.

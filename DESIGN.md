@@ -55,3 +55,19 @@
   - **Medium**: Full props, `1024x1024` shadows, reduced particles (60 dust / 24 embers), bloom bypassed.
   - **Low**: Core cathedral shell + baked `cathedral_floor_lightmap.jpg` + Blender vertex AO, shadows off, particles/shafts/banners/chandeliers hidden, `0.85x` resolution scale.
 - **Environmental Audio**: Four seamless CC0 OGG loops (`cathedral_ambience.ogg`, `cathedral_wind.ogg`, `hearth_crackle.ogg`, `arcane_hum.ogg`) decoded on first user interaction and mixed through `WizardAudio`'s `ambientGain` and `musicGain` buses.
+
+
+## 7. Stockfish AI, Main Menu & Match-Ending Cinematics (2026-12-05)
+- **Stockfish 17.1 Lite WASM & Elo Progression (`400–3000`)**:
+  - Dedicated Web Worker (`public/engine/stockfish-17.1-lite-single-03e3232.js` + `.wasm`, `Hash = 16`, `Threads = 1`) with request-ID cancellation on Undo, New Match, Main Menu, and Timeout.
+  - Custom fantasy horizontal Elo slider (`400–3000`, step `100`, default `1200`) with 9 evolving rank emblems (`Newbie`, `Beginner`, `Apprentice`, `Intermediate`, `Advanced`, `Expert`, `Master`, `Grandmaster`, `Archmage`) synchronized between **Prepare New Match** and **Chamber Settings → Match**.
+  - Ratings `>= 1320` use native `UCI_LimitStrength` + `UCI_Elo`; ratings `400–1300` use calibrated `MultiPV` tactical-mistake selection (documented as estimated approximations).
+- **Cinematic Main Menu & Redesigned Modals**:
+  - Live Forbidden Cathedral 3D background with slow controlled camera drift (`Play`, conditional `Continue Match`, `Chamber Settings`, `Attack Showcase`, `Credits`).
+  - Custom fantasy horizontal sliders (`src/ui/fantasySlider.ts`) for Volume & Bloom, faction-styled **Marble — White** / **Obsidian — Black** cards, active-match confirmation guard, and subtle Web Audio UI cues.
+- **Unified Match-Ending Cinematics & Battle Review**:
+  - Single-trigger `runUnifiedMatchEnding()` supporting `Full Cinematic`, `Short Cinematic`, and `Disabled` modes plus **Skip Cinematic** (`Space` / `Esc` / button).
+  - **Checkmate**: Recognition -> Low-angle Fallen King -> Sword Disarmament -> Collapse -> Victorious Kingdom Aura -> Result Overlay (`The Marble Kingdom Prevails.` / `The Obsidian Kingdom Reigns.` / `The Crown Has Fallen.`).
+  - **Draw**: Peaceful reveal of both standing kings (`A Kingdom Undivided.`) with exact reason (Stalemate, Insufficient Material, Threefold Repetition, Fifty-Move Rule).
+  - **Timeout**: Extinguishes losing faction's brazier flame and highlights expired plaque.
+  - **Review Battle**: Read-only Chronicle ply stepper (`|<`, `<`, `>`, `>|`) without mutating completed match state.

@@ -59,3 +59,16 @@
 - **`cinematic-combat-vfx` & `webgl-performance`**: Replaced basic fire cones with custom procedural FBM GLSL fire plumes (`makeFirePlumeMaterial`) and cached high-DPI canvas `THREE.Sprite` clock plaques (`lastKey` guard prevents per-frame canvas redraws/uploads).
 - **`game-level-design` & `game-hud-design`**: Preserved unobstructed board gameplay while placing Left (`BLACK`) and Right (`WHITE`) diegetic clocks in world space above the ceremonial braziers and expanding `OrbitControls` zoom (`3.2`–`21.0` desktop, `28.5` portrait mobile).
 - **`visual-quality-audit` & `chess-game-testing`**: Verified `npm run build`, 0 console errors, desktop close zoom-in, cathedral zoom-out, Preset 2 top-down opaque-plaque sharpness, live clock handoff on `1. e4 d5 2. exd5`, Undo/New Match synchronization, and `390x844` mobile framing (`docs/screenshots/brazier-clocks-*.png`).
+
+
+## Stockfish, UI Overhaul & Match-Ending Cinematics Pass (2026-12-05)
+- **`frontend-design`, `ui-ux-pro-max`, `impeccable`, `taste-skill`, `emil-design-eng`**:
+  - Built Cinematic Main Menu over the live Forbidden Cathedral 3D scene (`Play`, conditional `Continue Match`, `Chamber Settings`, `Attack Showcase`, `Credits`), custom fantasy horizontal Elo/Volume/Bloom sliders (`src/game/elo.ts`, `src/ui/fantasySlider.ts`), faction-styled Marble/Obsidian cards, and read-only Battle Review controls.
+- **`game-audio-design`**: Added subtle non-intrusive UI interaction cues (`playUiHover`, `playUiSelect`, `playUiConfirm`, `playMenuOpen`, `playMenuClose`, `playMatchStart`, `playDrawChime`) routed through `sfxGain`.
+- **`webgl-performance` & `chess-game-testing`**:
+  - Verified `npm run build` (`tsc && vite build`), Stockfish 17.1 Elo calibration matches in Node (`1600` defeated `500` `2–0` with `+38` net material), and live browser validation of Main Menu, Credits, Prepare New Match, Elo slider (`400–3000`), Chamber Settings sync, `e2 -> e4` AI response, Undo stability, Obsidian mode, and `Continue Match`.
+
+| Scenario (High Preset, 1440×900) | Baseline (`894693f`) | Post-Upgrade (Session A) |
+|---|---|---|
+| **Idle Gameplay** | `45–47 FPS` (`21.5–22.3 ms`) · `389 calls` · `669.4k tris` · `201g / 66t` | **`20–39 FPS` (`25.8–50.0 ms` sandboxed) · `389 calls` · `669.4k tris` · `218g / 78t`** |
+| **AI Thinking (`e2 → e4`)** | `43–52 FPS` (`19.2–23.2 ms`) · `396–401 calls` · `669.9k tris` · `203g / 66t` | **`20 FPS` (`50.0 ms` sandboxed) · `395 calls` · `669.9k tris` · `221g / 78t`** |
