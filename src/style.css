@@ -1127,12 +1127,53 @@ input:focus-visible,
   font-variant-numeric: tabular-nums;
 }
 
-.modal-new-match {
-  width: min(95vw, 860px);
+.modal-new-match,
+.modal-settings.rpg-modal {
+  width: clamp(760px, 78vw, 1240px);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
 }
 
-.modal-settings.rpg-modal {
-  width: min(95vw, 900px);
+@media (max-width: 860px) {
+  .modal-new-match,
+  .modal-settings.rpg-modal {
+    width: 95vw;
+  }
+}
+
+/* Custom Obsidian & Antique Gold Scrollbars (Firefox + Chromium) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #7c602d #090b11;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: #090b11;
+  border-left: 1px solid rgba(168, 134, 66, 0.14);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #7c602d;
+  border-radius: 2px;
+  border: 1px solid rgba(228, 195, 123, 0.28);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #a8843f;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: #c59b49;
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
 }
 
 /* =========================================================
@@ -1234,9 +1275,9 @@ input:focus-visible,
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: 176px 1fr;
-  gap: 14px;
-  padding: 10px 16px 14px;
+  grid-template-columns: 226px 1fr;
+  gap: 18px;
+  padding: 12px 20px 18px;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -1309,9 +1350,168 @@ input:focus-visible,
 .rpg-scroll-area {
   flex: 1 1 auto;
   overflow-y: auto;
-  padding-top: 8px;
-  padding-right: 2px;
-  max-height: min(68vh, 540px);
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  padding-top: 10px;
+  padding-right: 6px;
+  max-height: min(68vh, 620px);
+}
+
+.nm-panel {
+  display: none;
+}
+
+.nm-panel.active {
+  display: block;
+}
+
+/* Dedicated Attack Showcase Cards */
+.showcase-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.showcase-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(12, 15, 22, 0.9);
+  border: 1px solid rgba(168, 134, 66, 0.34);
+  border-radius: 2px;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.showcase-card:hover {
+  border-color: rgba(212, 175, 92, 0.68);
+  background: rgba(19, 24, 35, 0.94);
+}
+
+.showcase-card-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.showcase-thumb {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #090b11;
+  border: 1px solid rgba(168, 134, 66, 0.38);
+  border-radius: 2px;
+  color: #e4c37b;
+  flex-shrink: 0;
+}
+
+.showcase-thumb svg {
+  width: 24px;
+  height: 24px;
+}
+
+.showcase-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.showcase-meta strong {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: #f0dfb7;
+}
+
+.showcase-meta span {
+  font-size: 11.5px;
+  color: #9ba4b5;
+}
+
+.showcase-preview-btn {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #f2e2bd;
+  background: linear-gradient(180deg, #5e4923 0%, #3d2f16 100%);
+  border: 1px solid rgba(197, 155, 73, 0.72);
+  border-radius: 2px;
+  transition: filter 140ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.showcase-preview-btn:hover {
+  filter: brightness(1.14);
+}
+
+.showcase-preview-btn:active {
+  transform: scale(0.97);
+}
+
+/* Dedicated New Match Detail Panels */
+.elo-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.elo-preset-btn {
+  padding: 6px 11px;
+  font-size: 11.5px;
+  color: #cbd3e1;
+  background: #0d1018;
+  border: 1px solid rgba(168, 134, 66, 0.32);
+  border-radius: 2px;
+  transition: border-color 140ms var(--ease-out), color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.elo-preset-btn:hover,
+.elo-preset-btn.active {
+  color: #f4e2b8;
+  border-color: #c59b49;
+  background: rgba(197, 155, 73, 0.16);
+}
+
+.detail-note-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.detail-note-item {
+  padding: 10px 12px;
+  background: rgba(8, 10, 16, 0.75);
+  border: 1px solid rgba(168, 134, 66, 0.24);
+  border-radius: 2px;
+}
+
+.detail-note-item strong {
+  display: block;
+  font-size: 12px;
+  color: #e4c37b;
+  margin-bottom: 3px;
+}
+
+.detail-note-item small {
+  display: block;
+  font-size: 11.5px;
+  color: #9ba4b5;
+  line-height: 1.45;
+}
+
+@media (max-width: 780px) {
+  .showcase-cards-grid,
+  .detail-note-list {
+    grid-template-columns: 1fr;
+  }
 }
 
 .rpg-group {
@@ -1448,7 +1648,7 @@ input:focus-visible,
 
 .new-match-grid {
   display: grid;
-  grid-template-columns: 1.05fr 1fr;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -1457,6 +1657,7 @@ input:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
 }
 
 @media (max-width: 780px) {

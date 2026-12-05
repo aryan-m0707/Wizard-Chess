@@ -237,6 +237,7 @@ export class WizardChessGame {
 
   // Custom fantasy sliders
   private nmEloSlider!: EloSliderInstance;
+  private nmStrengthEloSlider!: EloSliderInstance;
   private settingsEloSlider!: EloSliderInstance;
   private bloomSlider!: FantasySliderInstance;
   private masterVolSlider!: FantasySliderInstance;
@@ -399,7 +400,11 @@ export class WizardChessGame {
     const onEloChanged = (elo: number) => {
       this.prefs.aiElo = clampElo(elo);
       this.nmEloSlider.setValue(this.prefs.aiElo, false);
+      this.nmStrengthEloSlider.setValue(this.prefs.aiElo, false);
       this.settingsEloSlider.setValue(this.prefs.aiElo, false);
+      document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets .elo-preset-btn').forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.elo) === this.prefs.aiElo);
+      });
       this.savePreferences();
     };
 
@@ -408,11 +413,23 @@ export class WizardChessGame {
       this.prefs.aiElo,
       onEloChanged
     );
+    this.nmStrengthEloSlider = mountEloSlider(
+      document.getElementById('nm-strength-elo-mount')!,
+      this.prefs.aiElo,
+      onEloChanged
+    );
     this.settingsEloSlider = mountEloSlider(
       document.getElementById('settings-elo-slider-mount')!,
       this.prefs.aiElo,
       onEloChanged
     );
+    document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets .elo-preset-btn').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.elo) === this.prefs.aiElo);
+      btn.addEventListener('click', () => {
+        const elo = Number(btn.dataset.elo);
+        if (Number.isFinite(elo)) onEloChanged(elo);
+      });
+    });
 
     this.bloomSlider = mountFantasySlider(document.getElementById('slider-bloom-mount')!, {
       label: 'Bloom Intensity',
@@ -852,7 +869,7 @@ export class WizardChessGame {
     this.handleEngineStatus(this.engine.getStatus());
   }
 
-  private openSettingsTab(tabName: 'match' | 'graphics' | 'audio' | 'camera'): void {
+  private openSettingsTab(tabName: 'match' | 'graphics' | 'audio' | 'camera' | 'showcase'): void {
     this.syncSettingsUIFromState();
     const tabs = this.settingsModalEl.querySelectorAll('.tab-btn');
     const panels = this.settingsModalEl.querySelectorAll('.tab-panel');
@@ -1006,7 +1023,7 @@ export class WizardChessGame {
     });
     document.getElementById('btn-menu-showcase')!.addEventListener('click', () => {
       this.audio.playUiSelect();
-      this.openSettingsTab('camera');
+      this.openSettingsTab('showcase');
     });
     document.getElementById('btn-menu-credits')!.addEventListener('click', () => {
       this.audio.playUiSelect();
@@ -1228,14 +1245,70 @@ export class WizardChessGame {
       applyDraftAndRestart();
     });
 
-    // Prepare New Match controls
-    bindGroup('nm-mode-select', '.opponent-card', (btn) => {
-      const mode = btn.dataset.mode === 'local' ? 'local' : 'ai';
+    // Prepare New Match sidebar navigation & synced detail panels
+    const nmTabs = Array.from(this.newMatchModalEl.querySelectorAll<HTMLButtonElement>('[data-nm-tab]'));
+    const nmPanels = Array.from(this.newMatchModalEl.querySelectorAll<HTMLElement>('[data-nm-panel]'));
+    nmTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.nmTab || 'overview';
+        nmTabs.forEach((t) => {
+          const active = t.dataset.nmTab === target;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        nmPanels.forEach((p) => {
+          p.classList.toggle('active', p.dataset.nmPanel === target);
+        });
+      });
+    });
+
+    const syncModeSelection = (mode: 'ai' | 'local') => {
+      ['nm-mode-select', 'nm-mode-detail-select'].forEach((id) => {
+        document.querySelectorAll<HTMLElement>(`#${id} .opponent-card`).forEach((b) => {
+          b.classList.toggle('active', b.dataset.mode === mode);
+        });
+      });
       document.getElementById('nm-ai-options')!.classList.toggle('hidden', mode !== 'ai');
       document.getElementById('nm-side-options')!.classList.toggle('hidden', mode !== 'ai');
+    };
+    const syncSideSelection = (side: 'w' | 'b') => {
+      ['nm-side-select', 'nm-side-detail-select'].forEach((id) => {
+        document.querySelectorAll<HTMLElement>(`#${id} .faction-card`).forEach((b) => {
+          b.classList.toggle('active', b.dataset.side === side);
+        });
+      });
+    };
+    const syncTimeSelection = (time: string, inc: string) => {
+      ['nm-time-select', 'nm-time-detail-select'].forEach((id) => {
+        document.querySelectorAll<HTMLElement>(`#${id} .time-btn`).forEach((b) => {
+          b.classList.toggle('active', b.dataset.time === time && b.dataset.inc === inc);
+        });
+      });
+    };
+
+    bindGroup('nm-mode-select', '.opponent-card', (btn) => {
+      syncModeSelection(btn.dataset.mode === 'local' ? 'local' : 'ai');
     });
-    bindGroup('nm-side-select', '.faction-card', () => {});
-    bindGroup('nm-time-select', '.time-btn', () => {});
+    bindGroup('nm-mode-detail-select', '.opponent-card', (btn) => {
+      syncModeSelection(btn.dataset.mode === 'local' ? 'local' : 'ai');
+    });
+    bindGroup('nm-side-select', '.faction-card', (btn) => {
+      syncSideSelection(btn.dataset.side === 'b' ? 'b' : 'w');
+    });
+    bindGroup('nm-side-detail-select', '.faction-card', (btn) => {
+      syncSideSelection(btn.dataset.side === 'b' ? 'b' : 'w');
+    });
+    bindGroup('nm-time-select', '.time-btn', (btn) => {
+      syncTimeSelection(btn.dataset.time || '300', btn.dataset.inc || '0');
+    });
+    bindGroup('nm-time-detail-select', '.time-btn', (btn) => {
+      syncTimeSelection(btn.dataset.time || '300', btn.dataset.inc || '0');
+    });
+
+    // Prevent wheel events inside modals from affecting the 3D chessboard camera
+    document.querySelectorAll<HTMLElement>('.modal-backdrop').forEach((backdrop) => {
+      backdrop.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+    });
 
     document.getElementById('btn-confirm-new-match')!.addEventListener('click', () => {
       const mode = (document.querySelector('#nm-mode-select .opponent-card.active')?.getAttribute('data-mode') || 'ai') as GameMode;
