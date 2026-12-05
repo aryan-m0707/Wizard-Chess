@@ -83,7 +83,7 @@ const DEFAULT_GRAPHICS: Pick<
   PersistedPreferences,
   'quality' | 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity' | 'showPerfOverlay'
 > = {
-  quality: 'high',
+  quality: 'auto',
   shadowQuality: 'high',
   particleQuality: 'high',
   renderScale: 1,

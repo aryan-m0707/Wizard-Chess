@@ -466,12 +466,12 @@
               <div class="setting-row">
                 <span class="setting-label">Quality Preset</span>
                 <div class="seg-group" id="quality-select">
-                  <button class="seg-btn" data-quality="auto">Auto</button>
+                  <button class="seg-btn active" data-quality="auto">Auto</button>
                   <button class="seg-btn" data-quality="low">Low</button>
                   <button class="seg-btn" data-quality="medium">Medium</button>
-                  <button class="seg-btn active" data-quality="high">High</button>
+                  <button class="seg-btn" data-quality="high">High</button>
                 </div>
-                <small class="setting-help" id="val-quality-status">High fidelity: full shadows, light shafts, wisps, and bloom</small>
+                <small class="setting-help" id="val-quality-status">Auto scaling active: adapts tier based on hardware &amp; FPS</small>
               </div>
 
               <div class="setting-row">
@@ -662,7 +662,7 @@
           <div class="modal-head-row">
             <div>
               <h2 id="new-match-title">Prepare New Match</h2>
-              <p class="modal-sub">Select your adversary, faction allegiance, and chamber clock.</p>
+              <p class="modal-sub">Configure adversary, faction allegiance, and chamber clock.</p>
             </div>
             <button class="icon-close-btn" id="btn-close-new-match" aria-label="Close Match Setup">
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -671,87 +671,91 @@
             </button>
           </div>
 
-          <div class="settings-body">
-            <div class="tab-panel active">
-              <div class="setting-row">
-                <span class="setting-label">Opponent</span>
-                <div class="opponent-grid" id="nm-mode-select">
-                  <button class="opponent-card active" data-mode="ai" type="button">
-                    <svg class="opp-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                      <path d="M6 22 20 8M17 6l5 5-2 2-5-5 2-2ZM22 22 8 8M11 6 6 11l2 2 5-5-2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                    <div>
-                      <strong>Vs. Wizard AI</strong>
-                      <small>Stockfish 17.1 Strategist</small>
-                    </div>
-                  </button>
-                  <button class="opponent-card" data-mode="local" type="button">
-                    <svg class="opp-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-                      <path d="M4 21h9M5 18l1-7 3.5 2.5L11.5 8l2 5.5 3.5-2.5 1 7H5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity="0.85" />
-                      <path d="M15 21h9M16 18l1-7 3.5 2.5L22.5 8l1 5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-                    </svg>
-                    <div>
-                      <strong>Two Players — Local</strong>
-                      <small>Pass &amp; Play Chamber</small>
-                    </div>
-                  </button>
+          <div class="new-match-body">
+            <div class="new-match-grid">
+              <div class="new-match-col">
+                <div class="setting-row">
+                  <span class="setting-label">Opponent</span>
+                  <div class="opponent-grid" id="nm-mode-select">
+                    <button class="opponent-card active" data-mode="ai" type="button">
+                      <svg class="opp-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                        <path d="M6 22 20 8M17 6l5 5-2 2-5-5 2-2ZM22 22 8 8M11 6 6 11l2 2 5-5-2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <div>
+                        <strong>Vs. Wizard AI</strong>
+                        <small>Stockfish 17.1 Strategist</small>
+                      </div>
+                    </button>
+                    <button class="opponent-card" data-mode="local" type="button">
+                      <svg class="opp-icon" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+                        <path d="M4 21h9M5 18l1-7 3.5 2.5L11.5 8l2 5.5 3.5-2.5 1 7H5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" opacity="0.85" />
+                        <path d="M15 21h9M16 18l1-7 3.5 2.5L22.5 8l1 5.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <div>
+                        <strong>Two Players — Local</strong>
+                        <small>Pass &amp; Play Chamber</small>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="setting-row" id="nm-ai-options">
+                  <span class="setting-label">Adversary Strength (Elo)</span>
+                  <div id="nm-elo-slider-mount"></div>
                 </div>
               </div>
 
-              <div class="setting-row" id="nm-ai-options">
-                <span class="setting-label">Adversary Strength (Elo)</span>
-                <div id="nm-elo-slider-mount"></div>
-              </div>
-
-              <div class="setting-row" id="nm-side-options">
-                <span class="setting-label">Command Faction</span>
-                <div class="faction-grid" id="nm-side-select">
-                  <button class="faction-card faction-marble active" data-side="w" type="button">
-                    <svg class="faction-king-svg" viewBox="0 0 36 42" fill="none" aria-hidden="true">
-                      <path d="M18 4v6M15 7h6M10 35h16l-2-15-6-3-6 3-2 15ZM12 17l6-4 6 4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
-                      <path d="M8 38h20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                    </svg>
-                    <div>
-                      <strong>Marble — White</strong>
-                      <small>Royal Ivory &amp; Cyan Arcana</small>
-                    </div>
-                  </button>
-                  <button class="faction-card faction-obsidian" data-side="b" type="button">
-                    <svg class="faction-king-svg" viewBox="0 0 36 42" fill="none" aria-hidden="true">
-                      <path d="M18 4v6M15 7h6M10 35h16l-2-15-6-3-6 3-2 15ZM12 17l6-4 6 4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
-                      <path d="M8 38h20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                    </svg>
-                    <div>
-                      <strong>Obsidian — Black</strong>
-                      <small>Dark Basalt &amp; Amber Fire</small>
-                    </div>
-                  </button>
+              <div class="new-match-col">
+                <div class="setting-row" id="nm-side-options">
+                  <span class="setting-label">Command Faction</span>
+                  <div class="faction-grid" id="nm-side-select">
+                    <button class="faction-card faction-marble active" data-side="w" type="button">
+                      <svg class="faction-king-svg" viewBox="0 0 36 42" fill="none" aria-hidden="true">
+                        <path d="M18 4v6M15 7h6M10 35h16l-2-15-6-3-6 3-2 15ZM12 17l6-4 6 4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+                        <path d="M8 38h20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                      </svg>
+                      <div>
+                        <strong>Marble — White</strong>
+                        <small>Royal Ivory &amp; Cyan Arcana</small>
+                      </div>
+                    </button>
+                    <button class="faction-card faction-obsidian" data-side="b" type="button">
+                      <svg class="faction-king-svg" viewBox="0 0 36 42" fill="none" aria-hidden="true">
+                        <path d="M18 4v6M15 7h6M10 35h16l-2-15-6-3-6 3-2 15ZM12 17l6-4 6 4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" />
+                        <path d="M8 38h20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                      </svg>
+                      <div>
+                        <strong>Obsidian — Black</strong>
+                        <small>Dark Basalt &amp; Amber Fire</small>
+                      </div>
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div class="setting-row">
-                <span class="setting-label">Time Control</span>
-                <div class="time-grid" id="nm-time-select">
-                  <button class="time-btn" data-time="180" data-inc="0" type="button"><strong>3+0</strong><small>3m · +0s</small></button>
-                  <button class="time-btn" data-time="180" data-inc="2" type="button"><strong>3+2</strong><small>3m · +2s</small></button>
-                  <button class="time-btn active" data-time="300" data-inc="0" type="button"><strong>5+0</strong><small>5m · +0s</small></button>
-                  <button class="time-btn" data-time="300" data-inc="5" type="button"><strong>5+5</strong><small>5m · +5s</small></button>
-                  <button class="time-btn" data-time="600" data-inc="0" type="button"><strong>10+0</strong><small>10m · +0s</small></button>
-                  <button class="time-btn" data-time="600" data-inc="5" type="button"><strong>10+5</strong><small>10m · +5s</small></button>
-                  <button class="time-btn" data-time="900" data-inc="10" type="button"><strong>15+10</strong><small>15m · +10s</small></button>
-                  <button class="time-btn" data-time="0" data-inc="0" type="button"><strong>Unlimited</strong><small>No Clock</small></button>
+                <div class="setting-row">
+                  <span class="setting-label">Time Control</span>
+                  <div class="time-grid" id="nm-time-select">
+                    <button class="time-btn" data-time="180" data-inc="0" type="button"><strong>3+0</strong><small>3m · +0s</small></button>
+                    <button class="time-btn" data-time="180" data-inc="2" type="button"><strong>3+2</strong><small>3m · +2s</small></button>
+                    <button class="time-btn active" data-time="300" data-inc="0" type="button"><strong>5+0</strong><small>5m · +0s</small></button>
+                    <button class="time-btn" data-time="300" data-inc="5" type="button"><strong>5+5</strong><small>5m · +5s</small></button>
+                    <button class="time-btn" data-time="600" data-inc="0" type="button"><strong>10+0</strong><small>10m · +0s</small></button>
+                    <button class="time-btn" data-time="600" data-inc="5" type="button"><strong>10+5</strong><small>10m · +5s</small></button>
+                    <button class="time-btn" data-time="900" data-inc="10" type="button"><strong>15+10</strong><small>15m · +10s</small></button>
+                    <button class="time-btn" data-time="0" data-inc="0" type="button"><strong>Unlimited</strong><small>No Clock</small></button>
+                  </div>
                 </div>
-              </div>
-
-              <div class="tab-footer-note">
-                <button class="hud-btn" id="btn-cancel-new-match" type="button">Cancel</button>
-                <button class="hud-btn hud-btn-primary begin-match-btn" id="btn-confirm-new-match" type="button">
-                  <span class="begin-ornament" aria-hidden="true"></span>
-                  <span>Begin Match</span>
-                  <span class="begin-ornament" aria-hidden="true"></span>
-                </button>
               </div>
             </div>
+          </div>
+
+          <div class="modal-footer">
+            <button class="hud-btn" id="btn-cancel-new-match" type="button">Cancel</button>
+            <button class="hud-btn hud-btn-primary begin-match-btn" id="btn-confirm-new-match" type="button">
+              <span class="begin-ornament" aria-hidden="true"></span>
+              <span>Begin Match</span>
+              <span class="begin-ornament" aria-hidden="true"></span>
+            </button>
           </div>
         </div>
       </div>

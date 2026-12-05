@@ -893,10 +893,13 @@ input:focus-visible,
 
 .modal-card {
   width: min(94vw, 560px);
-  background: var(--surface-elevated);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(180deg, rgba(22, 25, 34, 0.98) 0%, rgba(13, 15, 22, 0.99) 100%);
   border: 1px solid var(--border-brass);
   border-radius: var(--radius-md);
-  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(228, 195, 123, 0.12);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.84), inset 0 1px 0 rgba(228, 195, 123, 0.16);
   overflow: hidden;
   animation: modalCardIn 200ms var(--ease-out);
 }
@@ -1125,7 +1128,49 @@ input:focus-visible,
 }
 
 .modal-new-match {
-  width: min(92vw, 520px);
+  width: min(94vw, 760px);
+}
+
+.modal-new-match .modal-head-row {
+  padding: 15px 22px 13px;
+  background: rgba(10, 12, 18, 0.55);
+}
+
+.new-match-body {
+  padding: 16px 22px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.new-match-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.new-match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 22px;
+  background: rgba(10, 12, 18, 0.72);
+  border-top: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+@media (max-width: 680px) {
+  .new-match-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
 }
 
 /* Switch Control */
@@ -1555,6 +1600,23 @@ input:focus-visible,
   background: var(--surface-recessed);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .opponent-card:hover,
+  .faction-card:hover,
+  .time-btn:hover {
+    border-color: var(--border-brass);
+    background: rgba(255, 255, 255, 0.035);
+    transform: translateY(-1px);
+  }
+}
+
+.opponent-card:active,
+.faction-card:active,
+.time-btn:active {
+  transform: scale(0.98);
 }
 
 .opponent-card strong,
