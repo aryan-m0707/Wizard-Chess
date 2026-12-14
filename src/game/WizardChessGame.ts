@@ -111,6 +111,13 @@ const PIECE_SILHOUETTE_PATHS: Record<PieceType, string> = {
   p: '<path d="M6 17h8M7.5 14.5c.3-2.5 1-4.5 2.5-5.5 1.5 1 2.2 3 2.5 5.5h-5Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="10" cy="6.2" r="2.1" stroke="currentColor" stroke-width="1.4"/>',
 };
 
+// Only reduce the glow pyramid. The scene and output retain the requested resolution.
+class ScaledBloomPass extends UnrealBloomPass {
+  override setSize(width: number, height: number): void {
+    super.setSize(Math.max(1, Math.round(width * 0.75)), Math.max(1, Math.round(height * 0.75)));
+  }
+}
+
 export class WizardChessGame {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -330,14 +337,14 @@ export class WizardChessGame {
       }
     });
 
-    const renderTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
       samples: 2,
     });
     this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
+    this.bloomPass = new ScaledBloomPass(
+      new THREE.Vector2(1, 1),
       this.prefs.bloomIntensity,
       0.36,
       1.06
@@ -636,9 +643,17 @@ export class WizardChessGame {
     const dpr = tier === 'low' ? 1 : Math.min(window.devicePixelRatio, tier === 'medium' ? 1.5 : 2);
     const ratio = Math.max(0.6, dpr * this.prefs.renderScale);
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height);
+    if (this.canvas.width !== Math.floor(width * ratio) || this.canvas.height !== Math.floor(height * ratio) ||
+        this.canvas.style.width !== width + 'px' || this.canvas.style.height !== height + 'px') {
+      this.renderer.setSize(width, height);
+    }
     // Composer was created at DPR 1. Pass physical pixels once, including fractional DPR rounding.
-    this.composer.setSize(this.canvas.width, this.canvas.height);
+    // Release full-sized HDR targets when switching to direct rendering.
+    const w = this.useBloom ? this.canvas.width : 1;
+    const h = this.useBloom ? this.canvas.height : 1;
+    if (this.composer.readBuffer.width !== w || this.composer.readBuffer.height !== h) {
+      this.composer.setSize(w, h);
+    }
     this.resizeShadowMap();
   }
 
@@ -662,6 +677,9 @@ export class WizardChessGame {
       this.prefs.quality === 'auto' ? this.effectiveQuality : this.prefs.quality;
     this.effectiveQuality = tier;
 
+    this.useBloom = this.prefs.bloomIntensity > 0.01 &&
+      (this.renderer.extensions.has('EXT_color_buffer_float') ||
+       this.renderer.extensions.has('EXT_color_buffer_half_float'));
     this.resizeRenderer(tier);
 
     const pScale =
@@ -671,7 +689,6 @@ export class WizardChessGame {
     this.cathedral.applyQualityTier(tier);
 
     this.bloomPass.strength = this.prefs.bloomIntensity;
-    this.useBloom = this.prefs.bloomIntensity > 0.01;
 
     this.scene.environmentIntensity = tier === 'low' ? 0.38 : tier === 'medium' ? 0.44 : 0.48;
     this.board.setTorchShadowsEnabled(false);
