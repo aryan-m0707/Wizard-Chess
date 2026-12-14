@@ -114,7 +114,9 @@ const PIECE_SILHOUETTE_PATHS: Record<PieceType, string> = {
 // Only reduce the glow pyramid. The scene and output retain the requested resolution.
 class ScaledBloomPass extends UnrealBloomPass {
   override setSize(width: number, height: number): void {
-    super.setSize(Math.max(1, Math.round(width * 0.75)), Math.max(1, Math.round(height * 0.75)));
+    // Keep native bloom through 1080p. Limit bandwidth on high-DPI screens.
+    const factor = Math.min(1, Math.sqrt((1920 * 1080) / (width * height)));
+    super.setSize(Math.max(1, Math.round(width * factor)), Math.max(1, Math.round(height * factor)));
   }
 }
 

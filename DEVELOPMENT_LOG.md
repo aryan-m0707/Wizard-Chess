@@ -86,3 +86,6 @@ Validated 1536px High shadows at 1080p, Low map disposal, portrait resize, move 
 
 ### 2026-12-15 · Phase 2A
 Edge verified 720px bloom extraction at 1080p and inactive 1px targets on Medium and Low. Verified move and undo, resize and production build.
+
+### 2026-12-15 · Phase 2A
+Rolled back the 75% bloom reduction on regular screens after p95 worsened. Confirmed 2560x1440 scene with 960px bloom, 1080p native bloom and move/undo.
