@@ -95,3 +95,4 @@ Edge first orbit held at 104 programs. Verified build, 85% High, portrait and ta
 
 ### 2026-12-15 · Phase 2A preferences
 Verified Auto render scale override at 85%, preset reset, production build, move and undo, phone and tablet viewport sizes.
+Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Synthetic drag rejected e2-e5 and accepted e2-e4.
