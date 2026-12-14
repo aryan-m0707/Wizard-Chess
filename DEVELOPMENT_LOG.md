@@ -92,3 +92,6 @@ Rolled back the 75% bloom reduction on regular screens after p95 worsened. Confi
 
 ### 2026-12-15 · Phase 2A
 Edge first orbit held at 104 programs. Verified build, 85% High, portrait and tablet dimensions, move and undo.
+
+### 2026-12-15 · Phase 2A preferences
+Verified Auto render scale override at 85%, preset reset, production build, move and undo, phone and tablet viewport sizes.

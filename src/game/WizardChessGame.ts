@@ -43,7 +43,10 @@ export type AnimationPace = 'cinematic' | 'fast';
 export type OrbitFeel = 'smooth' | 'snappy';
 export type EndingCinematicMode = 'full' | 'short' | 'off';
 
+type GraphicsOverride = 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity';
+
 interface PersistedPreferences {
+  autoOverrides?: GraphicsOverride[];
   quality: GraphicsQuality;
   shadowQuality: ShadowQuality;
   particleQuality: ParticleQuality;
@@ -447,6 +450,7 @@ export class WizardChessGame {
       max: 100,
       initial: Math.round((this.prefs.bloomIntensity / 0.65) * 100),
       onChange: (pct) => {
+        this.markGraphicsOverride('bloomIntensity');
         this.prefs.bloomIntensity = (pct / 100) * 0.65;
         this.applyGraphicsSettings();
         this.savePreferences();
@@ -622,7 +626,14 @@ export class WizardChessGame {
     }
   }
 
+  private markGraphicsOverride(key: GraphicsOverride): void {
+    if (this.prefs.quality !== 'auto') return;
+    const keys = this.prefs.autoOverrides ??= [];
+    if (!keys.includes(key)) keys.push(key);
+  }
+
   private applyTierPresetDefaults(tier: CathedralQualityTier): void {
+    const { shadowQuality, particleQuality, renderScale, bloomIntensity } = this.prefs;
     this.effectiveQuality = tier;
     if (tier === 'low') {
       this.prefs.shadowQuality = 'off';
@@ -640,10 +651,19 @@ export class WizardChessGame {
       this.prefs.renderScale = 1;
       this.prefs.bloomIntensity = 0.36;
     }
+    // Explicit edits survive automatic tier changes and reloads until a preset is selected.
+    const overrides = this.prefs.autoOverrides;
+    if (this.prefs.quality === 'auto' && Array.isArray(overrides)) {
+      if (overrides.includes('shadowQuality')) this.prefs.shadowQuality = shadowQuality;
+      if (overrides.includes('particleQuality')) this.prefs.particleQuality = particleQuality;
+      if (overrides.includes('renderScale')) this.prefs.renderScale = renderScale;
+      if (overrides.includes('bloomIntensity')) this.prefs.bloomIntensity = bloomIntensity;
+    }
   }
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
     this.prefs.quality = quality;
+    this.prefs.autoOverrides = [];
     this.autoLowFpsStreak = 0;
     this.autoHighFpsStreak = 0;
     const tier: CathedralQualityTier = quality === 'auto' ? this.detectHardwareTier() : quality;
@@ -1387,16 +1407,19 @@ export class WizardChessGame {
       this.setGraphicsQuality((btn.dataset.quality || 'high') as GraphicsQuality);
     });
     bindGroup('shadow-select', '.seg-btn', (btn) => {
+      this.markGraphicsOverride('shadowQuality');
       this.prefs.shadowQuality = (btn.dataset.shadow || 'high') as ShadowQuality;
       this.applyGraphicsSettings();
       this.savePreferences();
     });
     bindGroup('particle-select', '.seg-btn', (btn) => {
+      this.markGraphicsOverride('particleQuality');
       this.prefs.particleQuality = (btn.dataset.particles || 'high') as ParticleQuality;
       this.applyGraphicsSettings();
       this.savePreferences();
     });
     bindGroup('res-select', '.seg-btn', (btn) => {
+      this.markGraphicsOverride('renderScale');
       this.prefs.renderScale = Number(btn.dataset.res || 1);
       this.applyGraphicsSettings();
       this.savePreferences();
