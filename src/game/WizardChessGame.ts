@@ -541,7 +541,8 @@ export class WizardChessGame {
     moon.shadow.mapSize.set(2048, 2048);
     moon.shadow.camera.near = 2;
     moon.shadow.camera.far = 36;
-    const d = 10.2;
+    // Cover the apron, elevated pieces and side braziers at the fixed moon angle.
+    const d = 8.9;
     moon.shadow.camera.left = -d;
     moon.shadow.camera.right = d;
     moon.shadow.camera.top = d;
@@ -621,7 +622,7 @@ export class WizardChessGame {
     if (this.prefs.quality === 'auto') {
       el.textContent = `Auto scaling active: currently running ${tierLabel} tier based on hardware & FPS`;
     } else if (this.effectiveQuality === 'high') {
-      el.textContent = 'High fidelity: 2048px shadows, volumetric shafts, mist, wisps, and selective bloom';
+      el.textContent = 'High fidelity: up to 2048px shadows, volumetric shafts, mist, wisps, and selective bloom';
     } else if (this.effectiveQuality === 'medium') {
       el.textContent = 'Balanced detail: 1024px shadows, full cathedral props, and restrained particles';
     } else {
@@ -638,6 +639,22 @@ export class WizardChessGame {
     this.renderer.setSize(width, height);
     // Composer was created at DPR 1. Pass physical pixels once, including fractional DPR rounding.
     this.composer.setSize(this.canvas.width, this.canvas.height);
+    this.resizeShadowMap();
+  }
+
+  private resizeShadowMap(): void {
+    const quality = this.prefs.shadowQuality;
+    const shadow = this.moonLight.shadow;
+    this.renderer.shadowMap.enabled = quality !== 'off';
+    // Use stable size bands so ordinary window resizing does not churn depth targets.
+    const pixels = this.canvas.width * this.canvas.height;
+    const high = pixels <= 1_100_000 ? 1280 : pixels <= 2_300_000 ? 1536 : 2048;
+    const size = quality === 'low' ? 512 : quality === 'medium' ? 1024 : high;
+    if (quality === 'off' || shadow.mapSize.x !== size) {
+      shadow.map?.dispose();
+      shadow.map = null;
+      shadow.mapSize.set(size, size);
+    }
   }
 
   private applyGraphicsSettings(): void {
@@ -646,19 +663,6 @@ export class WizardChessGame {
     this.effectiveQuality = tier;
 
     this.resizeRenderer(tier);
-
-    if (this.prefs.shadowQuality === 'off') {
-      this.renderer.shadowMap.enabled = false;
-    } else {
-      this.renderer.shadowMap.enabled = true;
-      const size =
-        this.prefs.shadowQuality === 'low' ? 512 : this.prefs.shadowQuality === 'medium' ? 1024 : 2048;
-      if (this.moonLight && this.moonLight.shadow.mapSize.x !== size) {
-        this.moonLight.shadow.mapSize.set(size, size);
-        this.moonLight.shadow.map?.dispose();
-        this.moonLight.shadow.map = null;
-      }
-    }
 
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;

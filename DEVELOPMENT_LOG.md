@@ -80,3 +80,6 @@
 
 ### 2026-12-15 · Phase 2A
 Verified build, Edge 1080p presets, 80% scale, portrait resize, move and undo. Raw frame intervals now drive FPS and p95 while simulation timing stays unchanged.
+
+### 2026-12-15 · Phase 2A
+Validated 1536px High shadows at 1080p, Low map disposal, portrait resize, move and undo in Edge. Kept dynamic PCF soft shadows.
