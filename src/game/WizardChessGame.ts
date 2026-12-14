@@ -188,7 +188,8 @@ export class WizardChessGame {
   private autoLastSwitchTime = 0;
   private envTexture: THREE.Texture | null = null;
   private fpsAccum = 0;
-  private fpsFrames = 0;
+  private frameIntervals: number[] = [];
+  private skipFrameSample = true;
   private currentFps = 60;
 
   private pendingPromotion: { from: string; to: string } | null = null;
@@ -366,7 +367,7 @@ export class WizardChessGame {
     this.initCustomSliders();
     this.bindEvents();
     if (this.prefs.quality === 'auto') {
-      this.effectiveQuality = this.detectHardwareTier();
+      this.applyTierPresetDefaults(this.detectHardwareTier());
     } else {
       this.effectiveQuality = this.prefs.quality;
     }
@@ -628,19 +629,23 @@ export class WizardChessGame {
     }
   }
 
+  private resizeRenderer(tier: CathedralQualityTier): void {
+    const width = Math.max(1, window.innerWidth);
+    const height = Math.max(1, window.innerHeight);
+    const dpr = tier === 'low' ? 1 : Math.min(window.devicePixelRatio, tier === 'medium' ? 1.5 : 2);
+    const ratio = Math.max(0.6, dpr * this.prefs.renderScale);
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(width, height);
+    // Composer was created at DPR 1. Pass physical pixels once, including fractional DPR rounding.
+    this.composer.setSize(this.canvas.width, this.canvas.height);
+  }
+
   private applyGraphicsSettings(): void {
     const tier: CathedralQualityTier =
       this.prefs.quality === 'auto' ? this.effectiveQuality : this.prefs.quality;
     this.effectiveQuality = tier;
 
-    const baseDpr =
-      tier === 'low'
-        ? 1
-        : tier === 'medium'
-          ? Math.min(window.devicePixelRatio, 1.5)
-          : Math.min(window.devicePixelRatio, 2);
-    const effectiveDpr = Math.max(0.6, baseDpr * this.prefs.renderScale);
-    this.renderer.setPixelRatio(effectiveDpr);
+    this.resizeRenderer(tier);
 
     if (this.prefs.shadowQuality === 'off') {
       this.renderer.shadowMap.enabled = false;
@@ -667,9 +672,6 @@ export class WizardChessGame {
     this.scene.environmentIntensity = tier === 'low' ? 0.38 : tier === 'medium' ? 0.44 : 0.48;
     this.board.setTorchShadowsEnabled(false);
 
-    this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.composer.setSize(window.innerWidth, window.innerHeight);
-    this.bloomPass.setSize(window.innerWidth, window.innerHeight);
 
     this.perfOverlayEl.classList.toggle('hidden', !this.prefs.showPerfOverlay);
     this.updateQualityStatusUI();
@@ -904,14 +906,18 @@ export class WizardChessGame {
       true
     );
 
+    document.addEventListener('visibilitychange', () => {
+      this.skipFrameSample = true;
+      this.frameIntervals.length = 0;
+      this.fpsAccum = 0;
+    });
+
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
       this.camera.fov = this.computeResponsiveFov();
       this.controls.maxDistance = this.computeResponsiveMaxDistance();
       this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
-      this.composer.setSize(window.innerWidth, window.innerHeight);
-      this.bloomPass.setSize(window.innerWidth, window.innerHeight);
+      this.resizeRenderer(this.effectiveQuality);
     });
 
     this.canvas.addEventListener(
@@ -2653,7 +2659,8 @@ export class WizardChessGame {
   private animateLoop = (): void => {
     requestAnimationFrame(this.animateLoop);
 
-    const dt = Math.min(0.05, this.clock.getDelta());
+    const interval = this.clock.getDelta();
+    const dt = Math.min(0.05, interval);
     const elapsed = this.clock.elapsedTime;
 
     if (this.isClockRunning()) {
@@ -2733,14 +2740,23 @@ export class WizardChessGame {
       renderFrame();
     }
 
-    this.fpsAccum += dt;
-    this.fpsFrames += 1;
+    // Keep simulation clamping independent of wall-clock diagnostics.
+    if (this.skipFrameSample || document.hidden || interval <= 0) {
+      this.skipFrameSample = false;
+      return;
+    }
+    this.fpsAccum += interval;
+    this.frameIntervals.push(interval * 1000);
     if (this.fpsAccum >= 0.5) {
-      this.currentFps = Math.round(this.fpsFrames / this.fpsAccum);
-      const avgMs = this.fpsFrames > 0 ? ((this.fpsAccum / this.fpsFrames) * 1000).toFixed(1) : '0.0';
+      const count = this.frameIntervals.length;
+      this.currentFps = Math.round(count / this.fpsAccum);
+      const avgMs = (this.fpsAccum * 1000 / count).toFixed(1);
+      this.frameIntervals.sort((a, b) => a - b);
+      const p95Ms = this.frameIntervals[Math.ceil(count * 0.95) - 1];
+      this.frameIntervals.length = 0;
       this.fpsAccum = 0;
-      this.fpsFrames = 0;
       const stats = {
+        p95Ms,
         fps: this.currentFps,
         frameMs: Number(avgMs),
         quality: this.prefs.quality,

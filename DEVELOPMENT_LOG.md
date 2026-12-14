@@ -77,3 +77,6 @@
   - Redesigned **Prepare New Match** and **Chamber Settings** with shared Elo state, custom fantasy horizontal Volume/Bloom sliders, active-match confirmation guard, collapsible Combat Log, and subtle Web Audio UI cues.
 - **Unified Match-Ending Cinematics (`src/game/WizardChessGame.ts`, `src/game/animations.ts`, `src/game/cathedral.ts`)**:
   - Implemented single-trigger `runUnifiedMatchEnding()` with `Full` / `Short` / `Disabled` modes, **Skip Cinematic** (`Space`/`Esc`/button), Checkmate Fallen King -> Sword Drop -> Collapse -> Victorious Kingdom Aura, peaceful Draw reveal (*"A Kingdom Undivided."*), Timeout brazier extinguishing, and read-only **Review Battle** Chronicle ply stepping.
+
+### 2026-12-15 · Phase 2A
+Verified build, Edge 1080p presets, 80% scale, portrait resize, move and undo. Raw frame intervals now drive FPS and p95 while simulation timing stays unchanged.
