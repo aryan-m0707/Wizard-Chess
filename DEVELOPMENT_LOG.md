@@ -89,3 +89,6 @@ Edge verified 720px bloom extraction at 1080p and inactive 1px targets on Medium
 
 ### 2026-12-15 · Phase 2A
 Rolled back the 75% bloom reduction on regular screens after p95 worsened. Confirmed 2560x1440 scene with 960px bloom, 1080p native bloom and move/undo.
+
+### 2026-12-15 · Phase 2A
+Edge first orbit held at 104 programs. Verified build, 85% High, portrait and tablet dimensions, move and undo.

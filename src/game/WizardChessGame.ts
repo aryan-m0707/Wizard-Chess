@@ -506,10 +506,39 @@ export class WizardChessGame {
     }
   }
 
+  private assetsReady = false;
+  private warmedVariant = '';
+
+  private warmArchitecture(): void {
+    if (!this.assetsReady || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    const key = [this.effectiveQuality, this.useBloom, this.renderer.shadowMap.enabled].join('/');
+    if (key === this.warmedVariant) return;
+    // Include off-camera architecture that becomes visible on the first orbit.
+    // Reference existing meshes without reparenting or adding any lights twice.
+    const batch = new THREE.Group();
+    this.cathedral.group.traverseVisible(object => {
+      if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) batch.children.push(object);
+    });
+    const previous = this.renderer.getRenderTarget();
+    try {
+      if (this.useBloom) this.renderer.setRenderTarget(this.composer.readBuffer);
+      void this.renderer.compileAsync(batch, this.camera, this.scene).catch(error => {
+        console.warn('Optional cathedral shader warm-up failed', error);
+      });
+      this.warmedVariant = key;
+    } catch (error) {
+      console.warn('Unable to start shader warm-up', error);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+    }
+  }
+
   private async initAssetsAndStart(): Promise<void> {
     await Promise.all([pieceAssets.preloadAll(), this.cathedral.loadAll()]);
     this.board.setCathedralEnvironmentActive(true);
     this.pieceInstances.initFromAssets();
+    this.assetsReady = true;
+    this.warmArchitecture();
     this.syncBoardFromChess();
     this.refreshHighlights();
     this.syncClockVisuals();
@@ -689,12 +718,12 @@ export class WizardChessGame {
     this.vfx.setParticleScale(pScale);
     this.board.setReflectionsQuality(tier !== 'low');
     this.cathedral.applyQualityTier(tier);
+    this.warmArchitecture();
 
     this.bloomPass.strength = this.prefs.bloomIntensity;
 
     this.scene.environmentIntensity = tier === 'low' ? 0.38 : tier === 'medium' ? 0.44 : 0.48;
     this.board.setTorchShadowsEnabled(false);
-
 
     this.perfOverlayEl.classList.toggle('hidden', !this.prefs.showPerfOverlay);
     this.updateQualityStatusUI();
