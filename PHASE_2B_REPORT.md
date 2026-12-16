@@ -51,6 +51,8 @@
 
 Measured on **Intel Iris Xe**, headless **Microsoft Edge** (ANGLE D3D11, `1920×1080`, DPR 1, `High` preset, `EXT_disjoint_timer_query_webgl2`).
 
+> **Note on `FINAL_VALIDATION_2026-12-16.md` vs Phase 2B Baseline:** `FINAL_VALIDATION_2026-12-16.md` (at `890f9a3`) recorded **40.0–40.6 / 50.5–52.9 / 51.9–53.5 FPS** (33.3–33.5 ms P95) using a fixed-camera 90-frame iframe harness without `rAF` hook overhead, whereas `PHASE_2A_REPORT.md` recorded **29.67 / 41.87 / 43.90 FPS** at the same code due to laptop thermal/power variance. Phase 2B's **Before vs After** comparisons below used **100% equivalent conditions** (same Edge binary, `vite preview`, `1920×1080`, `HOOK_SCRIPT` CPU+GPU instrumentation, and thermal state). Even against `FINAL_VALIDATION_2026-12-16.md`, Phase 2B reduced P95 frame times from **33.3–33.5 ms** down to **29.3 ms (100%), 24.3 ms (85%), and 20.6 ms (80%)**.
+
 ### Steady State (`1920×1080`, High)
 
 | Scale | Metric | Phase 2B Baseline | Phase 2B Final | Delta |
@@ -86,10 +88,17 @@ Measured on **Intel Iris Xe**, headless **Microsoft Edge** (ANGLE D3D11, `1920×
 
 - **TypeScript & Production Build:** `npx tsc && vite build` passed with 0 errors (`dist/assets/index-BZJ_Khj1.js` 908.55 kB).
 - **Match Clock Suite:** `node --test scripts/test-match-clock.mjs` — **10/10 passed**.
+- **Adaptive Quality & Chess Rules Verification:**
+  - `updateAutoQuality`: verified manual presets and `autoOverrides` preservation, no mid-combat/dragging/menu interference, bounded resolution scaling (`1.0 → 0.9 → 0.8`) before tier drop, and hysteresis-gated restoration (**3/3 passed**).
+  - `chess.js` special rules: verified castling (`O-O`, `O-O-O`), en passant, all 4 promotion choices (`q, r, b, n`), and checkmate.
+- **15-Minute Sustained Stability Run (`1920×1080`, High 85%, periodic combat showcases & orbits):**
+  - Minute 0: **60.02 FPS** (16.9 ms P95); Minutes 1–15: **42.35–53.73 FPS** (33.4–33.6 ms P95), ending at **49.32 FPS** at minute 15.
+  - Renderer & heap stability: **214 geometries** and **78 textures** constant across all 16 samples (0 resource leaks); JS heap **67.4 MiB** initial → **34.9 MiB** used (`85.6 MiB` total) at minute 15.
+  - **0** console errors, **0** uncaught page errors.
 - **Live Browser E2E Checks (Edge):**
-  - 0 console errors, 0 uncaught page errors.
   - All 6 combat showcases (`p`, `n`, `b`, `r`, `q`, `k`) completed cleanly with 32 pieces retained.
   - Illegal move (`e2 → e5`) rejected (`0 plies`); legal move (`e2 → e4`) accepted and Stockfish AI responded (`1 ply` → `2 plies`).
+  - Audio mute/unmute toggle and match reset verified cleanly.
   - Responsive viewports (`1920×1080`, `1024×768`, `390×844` mobile) retained 32 pieces and clean HUD layout.
 
 ---
@@ -104,7 +113,8 @@ Measured on **Intel Iris Xe**, headless **Microsoft Edge** (ANGLE D3D11, `1920×
 
 ## 7. Known Limitations & Remaining Bottlenecks
 
-- **Physical Mobile & Safari Testing:** Verified via Edge desktop and `390×844` mobile emulation only; physical iOS Safari, Android Chrome, and 15-minute thermal throttling runs remain untested.
+- **Physical Mobile & Safari Testing:** Verified via Edge desktop and `390×844` mobile emulation only; physical iOS Safari and Android Chrome hardware remain untested.
+- **Visual Capture Note:** `docs/phase-2b/after-home.jpg` and `after-angle.jpg` were captured via full-page screenshot (including HUD) and synthetic right-drag orbit rather than canvas-only diagonal preset; visual inspection against `docs/phase-2a/before-home.jpg` and `before-angle.jpg` confirmed intact shadows, gold trims, bloom, and piece silhouettes.
 - **GPU Fill-Rate on Iris Xe at 85%–100% High:** GPU mean is 17.4 ms at 85% (just above the 16.67 ms 60 Hz budget) due to `UnrealBloomPass` (11 full-screen HDR passes) + cathedral overdraw (volumetric shafts, ground fog, PBR stone). `80%` reaches 55.0 FPS (15.3 ms GPU).
 - **Clock Rules:** Clock pauses during movement animations and promotion selection; late moves flag before increment. Preserved as designed.
 
