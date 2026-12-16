@@ -206,6 +206,9 @@ export class WizardChessGame {
   private frameIntervals: number[] = [];
   private skipFrameSample = true;
   private currentFps = 60;
+  private shadowDirty = true;
+  private shadowIdleCounter = 0;
+  private modalThrottleCounter = 0;
 
   private pendingPromotion: { from: string; to: string } | null = null;
   private pointerDownPos = new THREE.Vector2();
@@ -319,6 +322,7 @@ export class WizardChessGame {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 0.96;
@@ -345,9 +349,19 @@ export class WizardChessGame {
       }
     });
 
+    let isDiscreteGpu = false;
+    try {
+      const gl = this.renderer.getContext();
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase() : '';
+      isDiscreteGpu = /nvidia|radeon|rx |rtx|gtx|geforce/.test(rendererStr);
+    } catch {
+      isDiscreteGpu = false;
+    }
+
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
-      samples: 2,
+      samples: isDiscreteGpu ? 2 : 0,
     });
     this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -520,12 +534,20 @@ export class WizardChessGame {
     if (!this.assetsReady || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
     const key = [this.effectiveQuality, this.useBloom, this.renderer.shadowMap.enabled].join('/');
     if (key === this.warmedVariant) return;
-    // Include off-camera architecture that becomes visible on the first orbit.
+    // Include off-camera cathedral architecture, board, instanced pieces, and pooled VFX.
     // Reference existing meshes without reparenting or adding any lights twice.
     const batch = new THREE.Group();
-    this.cathedral.group.traverseVisible(object => {
-      if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) batch.children.push(object);
-    });
+    const collect = (root: THREE.Object3D, includeHidden: boolean) => {
+      const fn = (object: THREE.Object3D) => {
+        if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) batch.children.push(object);
+      };
+      if (includeHidden) root.traverse(fn);
+      else root.traverseVisible(fn);
+    };
+    collect(this.cathedral.group, false);
+    collect(this.board.group, false);
+    collect(this.pieceInstances.group, false);
+    collect(this.vfx.group, true);
     const previous = this.renderer.getRenderTarget();
     try {
       if (this.useBloom) this.renderer.setRenderTarget(this.composer.readBuffer);
@@ -724,6 +746,7 @@ export class WizardChessGame {
       shadow.map = null;
       shadow.mapSize.set(size, size);
     }
+    this.shadowDirty = true;
   }
 
   private applyGraphicsSettings(): void {
@@ -749,6 +772,7 @@ export class WizardChessGame {
     this.board.setTorchShadowsEnabled(false);
 
     this.perfOverlayEl.classList.toggle('hidden', !this.prefs.showPerfOverlay);
+    this.shadowDirty = true;
     this.updateQualityStatusUI();
   }
 
@@ -2668,6 +2692,7 @@ export class WizardChessGame {
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
     this.piecesGroup.clear();
     this.pieceRigs.clear();
+    this.shadowDirty = true;
 
     const board = sourceChess.board();
     for (let r = 0; r < 8; r++) {
@@ -2774,6 +2799,24 @@ export class WizardChessGame {
     const elapsed = this.clock.elapsedTime;
 
     this.updateMatchClock();
+    if (document.hidden) {
+      this.skipFrameSample = true;
+      return;
+    }
+
+    const blockingModalOpen =
+      !this.settingsModalEl.classList.contains('hidden') ||
+      !this.newMatchModalEl.classList.contains('hidden') ||
+      !this.creditsModalEl.classList.contains('hidden');
+    if (blockingModalOpen) {
+      this.modalThrottleCounter = (this.modalThrottleCounter + 1) % 3;
+      if (this.modalThrottleCounter !== 0) {
+        this.skipFrameSample = true;
+        return;
+      }
+    } else {
+      this.modalThrottleCounter = 0;
+    }
     if (this.clockOwner !== null) {
       if (elapsed - this.clockLastSyncTime >= 0.2) {
         this.clockLastSyncTime = elapsed;
@@ -2820,6 +2863,18 @@ export class WizardChessGame {
     this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.15, 24.5);
 
     const renderFrame = () => {
+      if (this.renderer.shadowMap.enabled) {
+        if (this.shadowDirty || this.isAnimating || this.isEndingCinematic || this.isDraggingPiece) {
+          this.renderer.shadowMap.needsUpdate = true;
+          this.shadowDirty = false;
+          this.shadowIdleCounter = 0;
+        } else {
+          this.shadowIdleCounter = (this.shadowIdleCounter + 1) % 4;
+          if (this.shadowIdleCounter === 0) {
+            this.renderer.shadowMap.needsUpdate = true;
+          }
+        }
+      }
       this.renderer.info.reset();
       if (this.useBloom) {
         this.composer.render();

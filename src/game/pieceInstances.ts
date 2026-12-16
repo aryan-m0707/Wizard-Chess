@@ -24,6 +24,7 @@ const COLORS: PieceColor[] = ['w', 'b'];
 export class PieceInstancePool {
   public readonly group = new THREE.Group();
   private readonly pools = new Map<string, PieceTypePool>();
+  private readonly counts = new Map<string, number>();
   private readonly nodeCache = new WeakMap<PieceRig, Map<string, THREE.Object3D>>();
   private readonly tmpMatrix = new THREE.Matrix4();
   private initialized = false;
@@ -83,7 +84,7 @@ export class PieceInstancePool {
     }
     this.group.visible = true;
 
-    const counts = new Map<string, number>();
+    const counts = this.counts;
     for (const key of this.pools.keys()) {
       counts.set(key, 0);
     }

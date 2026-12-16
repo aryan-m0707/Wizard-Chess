@@ -77,7 +77,11 @@ interface ArcaneBeam {
 }
 
 interface MagicCircle {
+  active: boolean;
   group: THREE.Group;
+  outerMat: THREE.MeshBasicMaterial;
+  innerMat: THREE.MeshBasicMaterial;
+  coreMat: THREE.MeshBasicMaterial;
   age: number;
   duration: number;
   spinSpeed: number;
@@ -85,7 +89,9 @@ interface MagicCircle {
 }
 
 interface LightPillar {
+  active: boolean;
   mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
   age: number;
   duration: number;
   baseRadius: number;
@@ -93,22 +99,38 @@ interface LightPillar {
 }
 
 interface CelestialVortex {
+  active: boolean;
   group: THREE.Group;
   ringOuter: THREE.Mesh;
   ringInner: THREE.Mesh;
+  outerMat: THREE.MeshBasicMaterial;
+  innerMat: THREE.MeshBasicMaterial;
+  coreMat: THREE.MeshBasicMaterial;
   age: number;
   duration: number;
   baseRadius: number;
 }
 
 interface CelestialColumn {
+  active: boolean;
   group: THREE.Group;
   core: THREE.Mesh;
   shell: THREE.Mesh;
+  shellMat: THREE.MeshBasicMaterial;
+  coreMat: THREE.MeshBasicMaterial;
   age: number;
   duration: number;
   baseRadius: number;
   baseHeight: number;
+}
+
+interface SwordTrail {
+  active: boolean;
+  group: THREE.Group;
+  outerMat: THREE.MeshBasicMaterial;
+  coreMat: THREE.MeshBasicMaterial;
+  age: number;
+  duration: number;
 }
 
 const NOOP_RAYCAST = () => {};
@@ -119,6 +141,11 @@ const MAX_SHOCKWAVES = 12;
 const MAX_SLASHES = 6;
 const MAX_PROJECTILES = 4;
 const MAX_FLASH_LIGHTS = 2;
+const MAX_CIRCLES = 4;
+const MAX_PILLARS = 4;
+const MAX_VORTICES = 3;
+const MAX_COLUMNS = 3;
+const MAX_TRAILS = 6;
 
 export class WizardVFX {
   public readonly group = new THREE.Group();
@@ -138,12 +165,13 @@ export class WizardVFX {
   private readonly projectilePool: PooledProjectile[] = [];
   private readonly flashPool: ImpactFlash[] = [];
 
-  // Ephemeral multi-mesh VFX (sharing pre-built geometries)
+  // Pooled combat overlays & beams (zero runtime allocations / shader recompiles)
   private readonly beams: ArcaneBeam[] = [];
-  private readonly circles: MagicCircle[] = [];
-  private readonly pillars: LightPillar[] = [];
-  private readonly vortices: CelestialVortex[] = [];
-  private readonly columns: CelestialColumn[] = [];
+  private readonly circlePool: MagicCircle[] = [];
+  private readonly pillarPool: LightPillar[] = [];
+  private readonly vortexPool: CelestialVortex[] = [];
+  private readonly columnPool: CelestialColumn[] = [];
+  private readonly trailPool: SwordTrail[] = [];
 
   // Shared unit geometries (never recreated or disposed mid-match)
   private readonly chunkGeo = new THREE.DodecahedronGeometry(0.105, 0);
@@ -315,6 +343,82 @@ export class WizardVFX {
       this.group.add(light);
       this.flashPool.push({ active: false, light, age: 0, duration: 0.35, peakIntensity: 12 });
     }
+
+    // 8. Pooled Magic Circles
+    for (let i = 0; i < MAX_CIRCLES; i++) {
+      const g = new THREE.Group();
+      g.visible = false;
+      const outerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+      const innerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false });
+      const outer = new THREE.Mesh(this.circleOuterGeo, outerMat);
+      const inner = new THREE.Mesh(this.circleInnerGeo, innerMat);
+      const core = new THREE.Mesh(this.circleCoreGeo, coreMat);
+      outer.raycast = NOOP_RAYCAST;
+      inner.raycast = NOOP_RAYCAST;
+      core.raycast = NOOP_RAYCAST;
+      g.add(outer, inner, core);
+      this.group.add(g);
+      this.circlePool.push({ active: false, group: g, outerMat, innerMat, coreMat, age: 0, duration: 0.75, spinSpeed: 3.4, baseScale: 0.72 });
+    }
+
+    // 9. Pooled Light Pillars
+    for (let i = 0; i < MAX_PILLARS; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+      const mesh = new THREE.Mesh(this.pillarGeo, mat);
+      mesh.visible = false;
+      mesh.raycast = NOOP_RAYCAST;
+      this.group.add(mesh);
+      this.pillarPool.push({ active: false, mesh, mat, age: 0, duration: 0.52, baseRadius: 0.55, baseHeight: 4.2 });
+    }
+
+    // 10. Pooled Celestial Vortices
+    for (let i = 0; i < MAX_VORTICES; i++) {
+      const g = new THREE.Group();
+      g.visible = false;
+      const outerMat = new THREE.MeshBasicMaterial({ color: 0x2cb8ff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+      const innerMat = new THREE.MeshBasicMaterial({ color: 0xa6ebff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false });
+      const ringOuter = new THREE.Mesh(this.vortexOuterGeo, outerMat);
+      const ringInner = new THREE.Mesh(this.vortexInnerGeo, innerMat);
+      const core = new THREE.Mesh(this.vortexCoreGeo, coreMat);
+      ringOuter.raycast = NOOP_RAYCAST;
+      ringInner.raycast = NOOP_RAYCAST;
+      core.raycast = NOOP_RAYCAST;
+      g.add(ringOuter, ringInner, core);
+      this.group.add(g);
+      this.vortexPool.push({ active: false, group: g, ringOuter, ringInner, outerMat, innerMat, coreMat, age: 0, duration: 1.25, baseRadius: 1.45 });
+    }
+
+    // 11. Pooled Celestial Columns
+    for (let i = 0; i < MAX_COLUMNS; i++) {
+      const g = new THREE.Group();
+      g.visible = false;
+      const shellMat = new THREE.MeshBasicMaterial({ color: 0x2cb8ff, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xe6f8ff, transparent: true, opacity: 0.98, side: THREE.DoubleSide, depthWrite: false });
+      const shell = new THREE.Mesh(this.columnShellGeo, shellMat);
+      const core = new THREE.Mesh(this.columnCoreGeo, coreMat);
+      shell.raycast = NOOP_RAYCAST;
+      core.raycast = NOOP_RAYCAST;
+      g.add(shell, core);
+      this.group.add(g);
+      this.columnPool.push({ active: false, group: g, core, shell, shellMat, coreMat, age: 0, duration: 0.72, baseRadius: 0.56, baseHeight: 4.5 });
+    }
+
+    // 12. Pooled Sword Trails
+    for (let i = 0; i < MAX_TRAILS; i++) {
+      const g = new THREE.Group();
+      g.visible = false;
+      const outerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false });
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false });
+      const m1 = new THREE.Mesh(this.trailOuterGeo, outerMat);
+      const m2 = new THREE.Mesh(this.trailCoreGeo, coreMat);
+      m1.raycast = NOOP_RAYCAST;
+      m2.raycast = NOOP_RAYCAST;
+      g.add(m1, m2);
+      this.group.add(g);
+      this.trailPool.push({ active: false, group: g, outerMat, coreMat, age: 0, duration: 0.26 });
+    }
   }
 
   public setParticleScale(scale: number): void {
@@ -357,44 +461,35 @@ export class WizardVFX {
   }
 
   public spawnMagicCircle(pos: THREE.Vector3, colorHex: number, radius = 0.72, duration = 0.75): void {
-    const g = new THREE.Group();
-    g.position.set(pos.x, 0.04, pos.z);
-
-    const outer = new THREE.Mesh(
-      this.circleOuterGeo,
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
-    );
-    const inner = new THREE.Mesh(
-      this.circleInnerGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
-    );
-    const core = new THREE.Mesh(
-      this.circleCoreGeo,
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
-    );
-    outer.raycast = NOOP_RAYCAST;
-    inner.raycast = NOOP_RAYCAST;
-    core.raycast = NOOP_RAYCAST;
-    g.add(outer, inner, core);
-    g.scale.setScalar(radius);
-    this.group.add(g);
-    this.circles.push({ group: g, age: 0, duration, spinSpeed: 3.4, baseScale: radius });
+    const c = this.circlePool.find((item) => !item.active) ?? this.circlePool[0];
+    c.active = true;
+    c.group.position.set(pos.x, 0.04, pos.z);
+    c.group.rotation.y = 0;
+    c.group.scale.setScalar(radius * 0.01);
+    c.outerMat.color.setHex(colorHex);
+    c.outerMat.opacity = 0.95;
+    c.innerMat.opacity = 0.9;
+    c.coreMat.color.setHex(colorHex);
+    c.coreMat.opacity = 0.45;
+    c.group.visible = true;
+    c.age = 0;
+    c.duration = duration;
+    c.spinSpeed = 3.4;
+    c.baseScale = radius;
   }
 
   public spawnLightPillar(pos: THREE.Vector3, colorHex: number, height = 4.2, maxRadius = 0.55, duration = 0.52): void {
-    const mat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.75,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const mesh = new THREE.Mesh(this.pillarGeo, mat);
-    mesh.position.set(pos.x, height / 2, pos.z);
-    mesh.scale.set(maxRadius, height, maxRadius);
-    mesh.raycast = NOOP_RAYCAST;
-    this.group.add(mesh);
-    this.pillars.push({ mesh, age: 0, duration, baseRadius: maxRadius, baseHeight: height });
+    const p = this.pillarPool.find((item) => !item.active) ?? this.pillarPool[0];
+    p.active = true;
+    p.mat.color.setHex(colorHex);
+    p.mat.opacity = 0.75;
+    p.mesh.position.set(pos.x, height / 2, pos.z);
+    p.mesh.scale.set(maxRadius, height, maxRadius);
+    p.mesh.visible = true;
+    p.age = 0;
+    p.duration = duration;
+    p.baseRadius = maxRadius;
+    p.baseHeight = height;
   }
 
   public spawnDebrisExplosion(
@@ -572,32 +667,16 @@ export class WizardVFX {
     colorHex: number,
     duration = 0.26
   ): void {
-    const g = new THREE.Group();
-    g.position.copy(center);
-    g.rotation.y = yaw;
-    g.rotation.z = tiltZ;
-
-    const outerMat = new THREE.MeshBasicMaterial({
-      color: colorHex,
-      transparent: true,
-      opacity: 0.95,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 1,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-    const m1 = new THREE.Mesh(this.trailOuterGeo, outerMat);
-    const m2 = new THREE.Mesh(this.trailCoreGeo, coreMat);
-    m1.raycast = NOOP_RAYCAST;
-    m2.raycast = NOOP_RAYCAST;
-    g.add(m1, m2);
-    this.group.add(g);
-    this.beams.push({ group: g, age: 0, duration });
+    const tr = this.trailPool.find((item) => !item.active) ?? this.trailPool[0];
+    tr.active = true;
+    tr.group.position.copy(center);
+    tr.group.rotation.set(0, yaw, tiltZ);
+    tr.outerMat.color.setHex(colorHex);
+    tr.outerMat.opacity = 0.95;
+    tr.coreMat.opacity = 1;
+    tr.group.visible = true;
+    tr.age = 0;
+    tr.duration = duration;
   }
 
   public spawnCelestialVortex(
@@ -607,28 +686,19 @@ export class WizardVFX {
     duration = 1.25,
     brightHex = 0xa6ebff
   ): void {
-    const g = new THREE.Group();
-    g.position.set(pos.x, 4.4, pos.z);
-    g.scale.setScalar(radius);
-
-    const ringOuter = new THREE.Mesh(
-      this.vortexOuterGeo,
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
-    );
-    const ringInner = new THREE.Mesh(
-      this.vortexInnerGeo,
-      new THREE.MeshBasicMaterial({ color: brightHex, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
-    );
-    const core = new THREE.Mesh(
-      this.vortexCoreGeo,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
-    );
-    ringOuter.raycast = NOOP_RAYCAST;
-    ringInner.raycast = NOOP_RAYCAST;
-    core.raycast = NOOP_RAYCAST;
-    g.add(ringOuter, ringInner, core);
-    this.group.add(g);
-    this.vortices.push({ group: g, ringOuter, ringInner, age: 0, duration, baseRadius: radius });
+    const v = this.vortexPool.find((item) => !item.active) ?? this.vortexPool[0];
+    v.active = true;
+    v.group.position.set(pos.x, 4.4, pos.z);
+    v.group.scale.setScalar(radius * 0.01);
+    v.outerMat.color.setHex(colorHex);
+    v.outerMat.opacity = 0.95;
+    v.innerMat.color.setHex(brightHex);
+    v.innerMat.opacity = 0.95;
+    v.coreMat.opacity = 0.88;
+    v.group.visible = true;
+    v.age = 0;
+    v.duration = duration;
+    v.baseRadius = radius;
   }
 
   public spawnCelestialColumn(
@@ -639,23 +709,19 @@ export class WizardVFX {
     duration = 0.72,
     coreHex = 0xe6f8ff
   ): void {
-    const g = new THREE.Group();
-    g.position.set(pos.x, height, pos.z);
-    g.scale.set(maxRadius, height, maxRadius);
-
-    const shell = new THREE.Mesh(
-      this.columnShellGeo,
-      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false })
-    );
-    const core = new THREE.Mesh(
-      this.columnCoreGeo,
-      new THREE.MeshBasicMaterial({ color: coreHex, transparent: true, opacity: 0.98, side: THREE.DoubleSide, depthWrite: false })
-    );
-    shell.raycast = NOOP_RAYCAST;
-    core.raycast = NOOP_RAYCAST;
-    g.add(shell, core);
-    this.group.add(g);
-    this.columns.push({ group: g, core, shell, age: 0, duration, baseRadius: maxRadius, baseHeight: height });
+    const col = this.columnPool.find((item) => !item.active) ?? this.columnPool[0];
+    col.active = true;
+    col.group.position.set(pos.x, height, pos.z);
+    col.group.scale.set(maxRadius, height * 0.01, maxRadius);
+    col.shellMat.color.setHex(colorHex);
+    col.shellMat.opacity = 0.82;
+    col.coreMat.color.setHex(coreHex);
+    col.coreMat.opacity = 0.98;
+    col.group.visible = true;
+    col.age = 0;
+    col.duration = duration;
+    col.baseRadius = maxRadius;
+    col.baseHeight = height;
   }
 
   public spawnCelestialMotes(
@@ -886,87 +952,71 @@ export class WizardVFX {
       });
     }
 
-    // 8. Magic Circles (shared geo, dispose only per-instance materials)
-    for (let i = this.circles.length - 1; i >= 0; i--) {
-      const c = this.circles[i];
+    // 8. Pooled Magic Circles
+    for (let i = 0; i < this.circlePool.length; i++) {
+      const c = this.circlePool[i];
+      if (!c.active) continue;
       c.age += dt;
       if (c.age >= c.duration) {
-        this.group.remove(c.group);
-        c.group.traverse((m) => {
-          if ((m as THREE.Mesh).isMesh) {
-            ((m as THREE.Mesh).material as THREE.Material).dispose();
-          }
-        });
-        this.circles.splice(i, 1);
+        c.active = false;
+        c.group.visible = false;
         continue;
       }
       const t = c.age / c.duration;
       c.group.rotation.y += c.spinSpeed * dt;
       const pop = t < 0.18 ? t / 0.18 : 1;
       c.group.scale.setScalar(c.baseScale * pop * (1 + t * 0.18));
-      const fade = t > 0.72 ? 1 - (t - 0.72) / 0.28 : 1;
-      c.group.traverse((m) => {
-        if ((m as THREE.Mesh).isMesh) {
-          ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = fade * 0.85;
-        }
-      });
+      const op = (t > 0.72 ? 1 - (t - 0.72) / 0.28 : 1) * 0.85;
+      c.outerMat.opacity = op;
+      c.innerMat.opacity = op;
+      c.coreMat.opacity = op * 0.5;
     }
 
-    // 9. Light Pillars (shared geo)
-    for (let i = this.pillars.length - 1; i >= 0; i--) {
-      const p = this.pillars[i];
+    // 9. Pooled Light Pillars
+    for (let i = 0; i < this.pillarPool.length; i++) {
+      const p = this.pillarPool[i];
+      if (!p.active) continue;
       p.age += dt;
       if (p.age >= p.duration) {
-        this.group.remove(p.mesh);
-        (p.mesh.material as THREE.Material).dispose();
-        this.pillars.splice(i, 1);
+        p.active = false;
+        p.mesh.visible = false;
         continue;
       }
       const t = p.age / p.duration;
       const wScale = p.baseRadius * (1 - t * 0.45);
       p.mesh.scale.set(wScale, p.baseHeight * (1 + t * 0.35), wScale);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.8;
+      p.mat.opacity = (1 - t) * 0.8;
     }
 
-    // 10. Celestial Vortices (shared geo)
-    for (let i = this.vortices.length - 1; i >= 0; i--) {
-      const v = this.vortices[i];
+    // 10. Pooled Celestial Vortices
+    for (let i = 0; i < this.vortexPool.length; i++) {
+      const v = this.vortexPool[i];
+      if (!v.active) continue;
       v.age += dt;
       if (v.age >= v.duration) {
-        this.group.remove(v.group);
-        v.group.traverse((m) => {
-          if ((m as THREE.Mesh).isMesh) {
-            ((m as THREE.Mesh).material as THREE.Material).dispose();
-          }
-        });
-        this.vortices.splice(i, 1);
+        v.active = false;
+        v.group.visible = false;
         continue;
       }
       const t = v.age / v.duration;
       const pop = t < 0.2 ? t / 0.2 : 1;
-      const fade = t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1;
+      const op = (t > 0.75 ? 1 - (t - 0.75) / 0.25 : 1) * 0.92;
       v.group.scale.setScalar(pop * (1 + t * 0.14) * v.baseRadius);
       v.ringOuter.rotation.y += dt * 4.5;
       v.ringInner.rotation.y -= dt * 7.2;
-      v.group.traverse((m) => {
-        if ((m as THREE.Mesh).isMesh) {
-          ((m as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = fade * 0.92;
-        }
-      });
+      v.outerMat.opacity = op;
+      v.innerMat.opacity = op;
+      v.coreMat.opacity = op;
     }
 
-    // 11. Celestial Columns (shared geo)
-    for (let i = this.columns.length - 1; i >= 0; i--) {
-      const col = this.columns[i];
+    // 11. Pooled Celestial Columns
+    for (let i = 0; i < this.columnPool.length; i++) {
+      const col = this.columnPool[i];
+      if (!col.active) continue;
       col.age += dt;
       if (col.age >= col.duration) {
-        this.group.remove(col.group);
-        col.group.traverse((m) => {
-          if ((m as THREE.Mesh).isMesh) {
-            ((m as THREE.Mesh).material as THREE.Material).dispose();
-          }
-        });
-        this.columns.splice(i, 1);
+        col.active = false;
+        col.group.visible = false;
         continue;
       }
       const t = col.age / col.duration;
@@ -978,8 +1028,23 @@ export class WizardVFX {
         strikeY * col.baseHeight,
         Math.max(0.15, widthScale) * col.baseRadius
       );
-      (col.shell.material as THREE.MeshBasicMaterial).opacity = fade * 0.84;
-      (col.core.material as THREE.MeshBasicMaterial).opacity = fade * 0.98;
+      col.shellMat.opacity = fade * 0.84;
+      col.coreMat.opacity = fade * 0.98;
+    }
+
+    // 12. Pooled Sword Trails
+    for (let i = 0; i < this.trailPool.length; i++) {
+      const tr = this.trailPool[i];
+      if (!tr.active) continue;
+      tr.age += dt;
+      if (tr.age >= tr.duration) {
+        tr.active = false;
+        tr.group.visible = false;
+        continue;
+      }
+      const op = 1 - tr.age / tr.duration;
+      tr.outerMat.opacity = op * 0.95;
+      tr.coreMat.opacity = op;
     }
 
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 1.35);
