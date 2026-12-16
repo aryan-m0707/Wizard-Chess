@@ -12,7 +12,7 @@
 ## 2. Cross-Environment Portability
 
 - **Antigravity IDE:** Configured in `C:\Users\Palash\.gemini\antigravity\mcp_config.json` (backup: `mcp_config.json.bak-pre-sculta`). Requires IDE reload to surface native MCP tools.
-- **Codex:** Register in `~/.codex/config.toml` under `[mcp_servers.sculta]` with `command = "npx"` and `args = ["-y", "-p", "sculta-3d@0.4.7", "sculta-mcp"]`.
+- **Codex on Windows:** The pinned `npx.cmd` server and repo-scoped Sculta skill are available in Codex. See [Phase 3B setup and verification](SCULTA_SETUP.md#4-codex-mcp-on-windows-phase-3b). Select GPT-6.3 Astra for the design session in the desktop model picker, or launch `codex -m gpt-6.3-astra` from the Chess workspace. [Codex models](https://learn.chatgpt.com/docs/models?surface=cli)
 - **ChatGPT Work / Cloud Sandboxes:** Local Antigravity MCP servers are **not** automatically reachable from ChatGPT Work. Either run `npx -y sculta-3d@0.4.7` via CLI in a Node-enabled workspace, or configure a local stdio/bridge client where supported.
 - **Security:** Never commit credentials, tokens, or personal `mcp_config.json` files to Git.
 

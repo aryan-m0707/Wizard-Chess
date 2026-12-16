@@ -96,3 +96,9 @@ Edge first orbit held at 104 programs. Verified build, 85% High, portrait and ta
 ### 2026-12-15 · Phase 2A preferences
 Verified Auto render scale override at 85%, preset reset, production build, move and undo, phone and tablet viewport sizes.
 Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Synthetic drag rejected e2-e5 and accepted e2-e4.
+
+## 2026-12-17 — Phase 3B Codex and Sculta verification
+
+- Confirmed checkpoint `6bfcdd0` on `experiment/phase-3-sculta` and reused the existing Windows Codex stdio configuration, repo-scoped Sculta skill, and cached `sculta-3d@0.4.7` package.
+- Verified Codex MCP `tx`, `eval`, `inspect`, and `export` with a watertight box and rollback. Verified the offline CLI fallback and both GLB 2.0 exports outside the repository.
+- Recorded the Windows configuration and GPT-6.3 Astra session setup in the Sculta docs.
