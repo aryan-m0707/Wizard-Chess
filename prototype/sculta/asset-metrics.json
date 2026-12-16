@@ -1,0 +1,50 @@
+[
+  {
+    "asset": "gothic_arch",
+    "evalMs": 100.38,
+    "exportHighMs": 54.84,
+    "optEvalMs": 15,
+    "exportOptMs": 3.48,
+    "highGlbBytes": 24680,
+    "optGlbBytes": 16356,
+    "evalText": "OK [93.53ms] parts=2\n- arch_stone: V=306 F=608 WT=ok NM=0 B=0 g=0 vol=5.272 bbox=[-2.36,-0.46,-0.00]..[2.36,0.46,5.75] size=[4.72,0.92,5.75]\n  tags: back(8) bottom(159) front(8) left(12) right(12) side(250) top(159)\n- keystone_gold: V=24 F=26 WT=ok NM=0 B=0 g=0 vol=0.091 bbox=[-0.13,-0.43,5.23]..[0.13,0.43,5.65] size=[0.26,0.86,0.42]\n  tags: back(1) bevel(12) bevel_corner(8) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +arch_stone (vol=5.272); +keystone_gold (vol=0.091)\nlint[WARN|PART_INTERSECTION]: arch_stone<->keystone_gold: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "decText": "OK [13.85ms] parts=2\n- arch_stone: V=154 F=304 WT=ok NM=0 B=0 g=0 vol=5.277 bbox=[-2.36,-0.46,0.00]..[2.36,0.46,5.75] size=[4.72,0.92,5.75]\n  tags: back(8) bottom(69) front(8) left(9) right(9) side(114) top(87)\n- keystone_gold: V=24 F=26 WT=ok NM=0 B=0 g=0 vol=0.091 bbox=[-0.13,-0.43,5.23]..[0.13,0.43,5.65] size=[0.26,0.86,0.42]\n  tags: back(1) bevel(12) bevel_corner(8) bottom(1) front(1) left(1) right(1) top(1)\ndiff: arch_stone: vol +0.00515 -> 5.277 | F -304\nsync: rev=r2 render=r1(stale) export=r1(stale)\nlint[WARN|PART_INTERSECTION]: arch_stone<->keystone_gold: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "expText": "OK exported multi-node scene 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\gothic_arch_high.glb' (24680 bytes, parts=2)\nOK rendered 512x512 scene quad preview 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\gothic_arch_preview.png' (parts=2) [26.17ms]\nOK drew scene engineering blueprint 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\gothic_arch_blueprint.svg' (parts=2) [8.71ms]"
+  },
+  {
+    "asset": "cathedral_pillar",
+    "evalMs": 63.2,
+    "exportHighMs": 43.68,
+    "optEvalMs": 26.1,
+    "exportOptMs": 6.61,
+    "highGlbBytes": 87492,
+    "optGlbBytes": 62672,
+    "evalText": "OK [58.10ms] parts=2\n- pillar_gold: V=384 F=384 WT=ok NM=0 B=0 g=2 vol=0.022 bbox=[-0.56,-0.56,0.69]..[0.56,0.56,6.28] size=[1.12,1.12,5.59]\n  tags: surface(384)\n- pillar_stone: V=888 F=1804 WT=ok NM=0 B=0 g=8 vol=6.381 bbox=[-0.91,-0.91,0.00]..[0.91,0.91,7.14] size=[1.81,1.81,7.14]\n  tags: bevel(128) bevel_corner(16) bottom(86) side(524) surface(948) top(102)\ndiff: +pillar_gold (vol=0.022); +pillar_stone (vol=6.381)\nlint[WARN|FLOATING_SHELL]: pillar_gold: 2 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: pillar_gold<->pillar_stone: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "decText": "OK [23.77ms] parts=2\n- pillar_gold: V=384 F=384 WT=ok NM=0 B=0 g=2 vol=0.022 bbox=[-0.56,-0.56,0.69]..[0.56,0.56,6.28] size=[1.12,1.12,5.59]\n  tags: surface(384)\n- pillar_stone: V=392 F=812 WT=ok NM=0 B=0 g=8 vol=6.379 bbox=[-0.92,-0.92,0.00]..[0.92,0.92,7.14] size=[1.84,1.84,7.14]\n  tags: bevel(72) bottom(70) side(315) surface(298) top(57)\ndiff: pillar_stone: vol -0.00142 -> 6.379 | F -992\nsync: rev=r2 render=r1(stale) export=r1(stale)\nlint[WARN|FLOATING_SHELL]: pillar_gold: 2 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: pillar_gold<->pillar_stone: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "expText": "OK exported multi-node scene 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\cathedral_pillar_high.glb' (87492 bytes, parts=2)\nOK rendered 512x512 scene quad preview 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\cathedral_pillar_preview.png' (parts=2) [19.50ms]\nOK drew scene engineering blueprint 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\cathedral_pillar_blueprint.svg' (parts=2) [10.95ms]"
+  },
+  {
+    "asset": "royal_brazier",
+    "evalMs": 35.69,
+    "exportHighMs": 38.96,
+    "optEvalMs": 16.1,
+    "exportOptMs": 5.35,
+    "highGlbBytes": 53668,
+    "optGlbBytes": 36912,
+    "evalText": "OK [30.67ms] parts=2\n- brazier_gold: V=488 F=784 WT=ok NM=0 B=0 g=2 vol=0.032 bbox=[-0.62,-0.61,0.91]..[0.62,0.61,1.52] size=[1.24,1.23,0.61]\n  tags: bottom(40) side(176) surface(536) top(32)\n- brazier_iron: V=252 F=500 WT=ok NM=0 B=0 g=0 vol=0.572 bbox=[-0.62,-0.62,0.00]..[0.62,0.62,1.32] size=[1.24,1.24,1.32]\n  tags: back(8) bevel(84) bevel_corner(16) cap(52) front(8) left(8) profile(304) right(12)\ndiff: +brazier_gold (vol=0.032); +brazier_iron (vol=0.572)\nlint[WARN|FLOATING_SHELL]: brazier_gold: 2 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: brazier_gold<->brazier_iron: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "decText": "OK [14.29ms] parts=2\n- brazier_gold: V=244 F=488 WT=ok NM=0 B=0 g=2 vol=0.031 bbox=[-0.62,-0.61,0.91]..[0.62,0.62,1.52] size=[1.24,1.23,0.61]\n  tags: bottom(4) side(66) surface(418)\n- brazier_iron: V=127 F=250 WT=ok NM=0 B=0 g=0 vol=0.584 bbox=[-0.62,-0.62,0.00]..[0.62,0.62,1.32] size=[1.24,1.24,1.32]\n  tags: back(8) bevel(4) cap(8) front(8) left(8) profile(194) right(12) top(8)\ndiff: brazier_gold: vol -0.00117 -> 0.031 | F -296; brazier_iron: vol +0.013 -> 0.584 | F -250\nsync: rev=r2 render=r1(stale) export=r1(stale)\nlint[WARN|FLOATING_SHELL]: brazier_gold: 2 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: brazier_gold<->brazier_iron: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "expText": "OK exported multi-node scene 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\royal_brazier_high.glb' (53668 bytes, parts=2)\nOK rendered 512x512 scene quad preview 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\royal_brazier_preview.png' (parts=2) [22.04ms]\nOK drew scene engineering blueprint 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\royal_brazier_blueprint.svg' (parts=2) [6.62ms]"
+  },
+  {
+    "asset": "rose_window",
+    "evalMs": 73.21,
+    "exportHighMs": 52.92,
+    "optEvalMs": 42.52,
+    "exportOptMs": 7.42,
+    "highGlbBytes": 108048,
+    "optGlbBytes": 72008,
+    "evalText": "OK [66.01ms] parts=2\n- rose_glass: V=72 F=38 WT=ok NM=0 B=0 g=0 vol=0.331 bbox=[-1.88,-0.02,-1.88]..[1.88,0.02,1.88] size=[3.76,0.03,3.76]\n  tags: bottom(1) side(36) top(1)\n- rose_stone: V=1602 F=3308 WT=ok NM=0 B=0 g=49 vol=1.890 bbox=[-2.10,-0.17,-2.10]..[2.10,0.17,2.10] size=[4.20,0.34,4.20]\n  tags: back(230) bore(840) bottom(591) front(230) left(72) right(72) side(708) top(565)\ndiff: +rose_glass (vol=0.331); +rose_stone (vol=1.890)\nlint[WARN|FLOATING_SHELL]: rose_stone: 13 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: rose_glass<->rose_stone: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "decText": "OK [38.87ms] parts=2\n- rose_glass: V=72 F=38 WT=ok NM=0 B=0 g=0 vol=0.331 bbox=[-1.88,-0.02,-1.88]..[1.88,0.02,1.88] size=[3.76,0.03,3.76]\n  tags: bottom(1) side(36) top(1)\n- rose_stone: V=765 F=1674 WT=ok NM=0 B=0 g=49 vol=1.893 bbox=[-2.10,-0.17,-2.10]..[2.10,0.17,2.10] size=[4.20,0.34,4.20]\n  tags: back(87) bore(383) bottom(314) front(87) left(72) right(72) side(356) top(303)\ndiff: rose_stone: vol +0.00227 -> 1.893 | F -1634\nsync: rev=r2 render=r1(stale) export=r1(stale)\nlint[WARN|FLOATING_SHELL]: rose_stone: 13 disconnected shells in one part (overlap/union or split into named parts)\nlint[WARN|PART_INTERSECTION]: rose_glass<->rose_stone: parts volumetrically interpenetrate (add clearance or boolean-union)",
+    "expText": "OK exported multi-node scene 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\rose_window_high.glb' (108048 bytes, parts=2)\nOK rendered 512x512 scene quad preview 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\rose_window_preview.png' (parts=2) [24.02ms]\nOK drew scene engineering blueprint 'c:\\Users\\Palash\\Downloads\\Chess\\prototype\\sculta\\exports\\rose_window_blueprint.svg' (parts=2) [12.73ms]"
+  }
+]

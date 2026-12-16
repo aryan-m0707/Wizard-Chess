@@ -1,0 +1,27 @@
+# Asset D: Gothic Rose Window (metres, Z-up, upright on XZ plane)
+outer_r = 2.10
+frame_w = 0.24
+depth = 0.34
+n_spokes = 12
+
+# Outer stone frame & inner tracery rings
+_outer_ring = pipe(outer_r, outer_r - frame_w, depth, segs=36) | rot(90, 0, 0)
+_mid_ring = pipe(1.32, 1.20, depth * 0.72, segs=32) | rot(90, 0, 0)
+_hub_ring = pipe(0.46, 0.34, depth * 0.80, segs=24) | rot(90, 0, 0)
+
+# 12 radial stone mullions
+_spokes = [box(0.085, depth * 0.65, outer_r - 0.12) | move(0, 0, (outer_r - 0.12) / 2 + 0.04) | rot(0, 360 * i / n_spokes, 0) for i in range(n_spokes)]
+
+# 12 outer oculus rings between spokes
+_oculi = [pipe(0.24, 0.17, depth * 0.62, segs=16) | rot(90, 0, 0) | move(1.58 * cos(2*pi*(i + 0.5)/n_spokes), 0, 1.58 * sin(2*pi*(i + 0.5)/n_spokes)) for i in range(n_spokes)]
+
+rose_stone = _outer_ring
+  | add(_mid_ring)
+  | add(_hub_ring)
+  | add(_spokes)
+  | add(_oculi)
+  | mat("cathedral_stone", color=(0.24, 0.23, 0.27), roughness=0.80)
+
+# Separate stained-glass disc recessed inside the stone tracery
+rose_glass = cyl(outer_r - frame_w + 0.02, 0.03, segs=36, axis=y)
+  | mat("stained_glass", color=(0.14, 0.28, 0.58), roughness=0.18, alpha=0.84, emissive=(0.16, 0.38, 0.90), emissive_strength=0.95)

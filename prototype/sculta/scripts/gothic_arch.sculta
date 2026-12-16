@@ -1,0 +1,45 @@
+# Asset A: Gothic Pointed Arch (metres, Z-up)
+# Reusable parameters
+span = 3.6
+half = span / 2
+pier_h = 3.0
+rise = 2.2
+depth = 0.72
+arch_t = 0.44
+n_arc = 14
+
+# Pointed arch profile via two circular arcs meeting at apex (0, pier_h + rise)
+# Build left and right arch voussoir ribs + inner chamfered molding + outer hood-mold
+# Arc center offset so arc passes through (half, pier_h) and (0, pier_h + rise)
+r_arc = (half * half + rise * rise) / (2 * half)
+cx_r = half - r_arc
+ang_top = atan2(rise, -cx_r)
+
+def arch_pt(side, r_off, t) = (side * (cx_r + (r_arc + r_off) * cos(t * ang_top)), pier_h + (r_arc + r_off) * sin(t * ang_top))
+
+# Outer & inner arch polygons extruded along Y (depth) then rotated upright to Z-up
+_outer_pts = [arch_pt(1, arch_t, i / n_arc) for i in range(n_arc + 1)] + [arch_pt(-1, arch_t, 1 - i / n_arc) for i in range(n_arc + 1)] + [(-half - arch_t, 0.0), (half + arch_t, 0.0)]
+_inner_pts = [arch_pt(1, 0.0, i / n_arc) for i in range(n_arc + 1)] + [arch_pt(-1, 0.0, 1 - i / n_arc) for i in range(n_arc + 1)] + [(-half, -0.05), (half, -0.05)]
+
+_arch_outer = extrude2d(_outer_pts, -depth / 2, depth / 2) | rot(90, 0, 0)
+_arch_hole = extrude2d(_inner_pts, -depth / 2 - 0.1, depth / 2 + 0.1) | rot(90, 0, 0)
+
+# Layered recessed hood-mold & intrados rib
+_hood_pts = [arch_pt(1, arch_t + 0.12, i / n_arc) for i in range(n_arc + 1)] + [arch_pt(-1, arch_t + 0.12, 1 - i / n_arc) for i in range(n_arc + 1)] + [(-half - arch_t - 0.12, pier_h), (half + arch_t + 0.12, pier_h)]
+_hood_hole = [arch_pt(1, arch_t - 0.06, i / n_arc) for i in range(n_arc + 1)] + [arch_pt(-1, arch_t - 0.06, 1 - i / n_arc) for i in range(n_arc + 1)] + [(-half - arch_t + 0.06, pier_h - 0.05), (half + arch_t - 0.06, pier_h - 0.05)]
+_hood = extrude2d(_hood_pts, -depth / 2 - 0.08, depth / 2 + 0.08) | rot(90, 0, 0) | cut(extrude2d(_hood_hole, -depth / 2 - 0.15, depth / 2 + 0.15) | rot(90, 0, 0))
+
+# Impost capitals and base plinths
+_plinths = union([
+  box(arch_t + 0.24, depth + 0.20, 0.36, at=(-half - arch_t / 2, 0, 0.18)),
+  box(arch_t + 0.24, depth + 0.20, 0.36, at=(half + arch_t / 2, 0, 0.18)),
+  box(arch_t + 0.22, depth + 0.18, 0.22, at=(-half - arch_t / 2, 0, pier_h)),
+  box(arch_t + 0.22, depth + 0.18, 0.22, at=(half + arch_t / 2, 0, pier_h))
+])
+
+arch_stone = _arch_outer | cut(_arch_hole) | add(_hood) | add(_plinths) | mat("cathedral_stone", color=(0.24, 0.23, 0.27), roughness=0.84)
+
+# Royal gold keystone crest at the apex
+keystone_gold = box(0.26, depth + 0.14, 0.42, at=(0, 0, pier_h + rise + arch_t * 0.55))
+  | bevel(sharp, 0.03, segs=1)
+  | mat("royal_gold", color=(0.80, 0.63, 0.26), metallic=0.88, roughness=0.28)

@@ -1,0 +1,39 @@
+# Asset B: Cathedral Compound Pillar (metres, Z-up)
+height = 7.2
+core_r = 0.42
+shaft_r = 0.115
+n_shafts = 8
+shaft_ring_r = core_r - 0.02
+
+# Stepped octagonal plinth base
+_base_low = cyl(0.86, 0.32, segs=8, z0=0) | bevel(top_rim, 0.04, segs=1)
+_base_mid = cyl(0.70, 0.34, segs=8, z0=0.30) | bevel(top_rim, 0.05, segs=2)
+_base_torus = torus(0.56, 0.07, segs=24, rings=10) | move(0, 0, 0.66)
+
+# Clustered vertical shafts overlapping core (single watertight solid)
+_core = cyl(core_r, height - 1.1, segs=16, z0=0.62)
+_shafts = [cyl(shaft_r, height - 1.25, segs=10, z0=0.64) | move(shaft_ring_r * cos(2*pi*i/n_shafts), shaft_ring_r * sin(2*pi*i/n_shafts), 0) for i in range(n_shafts)]
+
+# Mid-height shaft collar band
+_mid_band = torus(core_r + 0.09, 0.055, segs=24, rings=10) | move(0, 0, height * 0.52)
+
+# Sculpted flaring gothic capital + octagonal abacus
+_cap_flare = cone(core_r + 0.08, 0.78, 0.65, segs=16, z0=height - 0.95)
+_abacus = cyl(0.92, 0.26, segs=8, z0=height - 0.32) | bevel(sharp, 0.035, segs=1)
+
+pillar_stone = _base_low
+  | add(_base_mid)
+  | add(_base_torus)
+  | add(_core)
+  | add(_shafts)
+  | add(_mid_band)
+  | add(_cap_flare)
+  | add(_abacus)
+  | smooth(angle=35)
+  | mat("cathedral_stone", color=(0.25, 0.24, 0.28), roughness=0.82)
+
+# Subtle royal gold capital & base accent rings
+pillar_gold = torus(0.51, 0.038, segs=24, rings=8)
+  | move(0, 0, height - 0.96)
+  | add(torus(0.53, 0.032, segs=24, rings=8) | move(0, 0, 0.72))
+  | mat("royal_gold", color=(0.80, 0.63, 0.26), metallic=0.88, roughness=0.28)

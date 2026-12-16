@@ -1,0 +1,43 @@
+# Asset C: Royal Magical Brazier (metres, Z-up)
+# Open central bowl at z=1.08..1.34 for Three.js volumetric flame & PointLight
+_pedestal = revolve([
+  (0.54, 0.00),
+  (0.54, 0.14),
+  (0.42, 0.24),
+  (0.32, 0.34),
+  (0.24, 0.88),
+  (0.36, 0.98),
+  (0.00, 0.98)
+], segs=8)
+
+# 4 gothic buttress fins around the pedestal
+_fin = box(0.10, 0.34, 0.64, at=(0.30, 0, 0.48)) | bevel(sharp, 0.02, segs=1)
+_fins = [box(0.10, 0.34, 0.64) | bevel(sharp, 0.02, segs=1) | move(0.30, 0, 0.48) | rot(0, 0, 90 * i) for i in range(4)]
+
+# Hollow fire bowl (outer shell with open central cavity)
+_bowl = revolve([
+  (0.00, 0.94),
+  (0.34, 0.96),
+  (0.56, 1.12),
+  (0.62, 1.32),
+  (0.52, 1.32),
+  (0.45, 1.14),
+  (0.22, 1.06),
+  (0.00, 1.06)
+], segs=16)
+
+brazier_iron = _pedestal
+  | add(_fins)
+  | add(_bowl)
+  | smooth(angle=35)
+  | mat("dark_iron", color=(0.14, 0.15, 0.19), metallic=0.86, roughness=0.38)
+
+# Royal gold rim ring + 8 crown finials + collar
+_crown_ring = torus(0.57, 0.045, segs=24, rings=8) | move(0, 0, 1.32)
+_collar = torus(0.31, 0.04, segs=16, rings=8) | move(0, 0, 0.95)
+_spikes = [cone(0.05, 0.008, 0.18, segs=6, z0=1.34) | move(0.57 * cos(2*pi*i/8), 0.57 * sin(2*pi*i/8), 0) for i in range(8)]
+
+brazier_gold = _crown_ring
+  | add(_collar)
+  | add(_spikes)
+  | mat("royal_gold", color=(0.84, 0.66, 0.27), metallic=0.90, roughness=0.25)

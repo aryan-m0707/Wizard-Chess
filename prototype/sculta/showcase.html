@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sculta Prototype Showcase — Wizard's Chess 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #070a12; color: #e8e2d5; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    #panel {
+      position: fixed; top: 14px; left: 14px; width: 320px; max-height: calc(100vh - 28px); overflow-y: auto;
+      background: rgba(12, 16, 26, 0.88); border: 1px solid rgba(212, 168, 75, 0.35);
+      padding: 14px; font-size: 12px; line-height: 1.45; backdrop-filter: blur(8px);
+    }
+    h1 { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; color: #e2b656; margin-bottom: 10px; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+    button {
+      background: #141a29; color: #dcd5c7; border: 1px solid rgba(212, 168, 75, 0.3);
+      padding: 6px 9px; font-size: 11px; cursor: pointer;
+    }
+    button.active { background: #2c2414; color: #f4d383; border-color: #e2b656; }
+    .section { border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; margin-top: 8px; }
+    .label { color: #9aa3b5; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+    pre { font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: pre-wrap; color: #cfd6e6; }
+  </style>
+</head>
+<body>
+  <canvas id="showcase-canvas"></canvas>
+  <aside id="panel">
+    <h1>Sculta Prototype Showcase</h1>
+    <div class="label">Asset</div>
+    <div class="row" id="asset-btns">
+      <button data-asset="gothic_arch" class="active">Gothic Arch</button>
+      <button data-asset="cathedral_pillar">Pillar</button>
+      <button data-asset="royal_brazier">Brazier</button>
+      <button data-asset="rose_window">Rose Window</button>
+    </div>
+    <div class="label">LOD Variant &amp; Shading</div>
+    <div class="row">
+      <button id="btn-lod-high" class="active">High Detail</button>
+      <button id="btn-lod-opt">Optimized</button>
+      <button id="btn-wireframe">Wireframe</button>
+    </div>
+    <div class="label">Stress Test Mode</div>
+    <div class="row" id="stress-btns">
+      <button data-stress="single" class="active">Single (1x)</button>
+      <button data-stress="individual">Individual (16x)</button>
+      <button data-stress="instanced">Instanced (16x)</button>
+    </div>
+    <div class="section">
+      <div class="label">Live Renderer Telemetry</div>
+      <pre id="perf-stats">Loading...</pre>
+    </div>
+    <div class="section">
+      <div class="label">Geometry &amp; Normals Validation</div>
+      <pre id="geo-stats">Loading...</pre>
+    </div>
+    <div class="section">
+      <div class="label">Material Inspection</div>
+      <pre id="mat-stats">Loading...</pre>
+    </div>
+  </aside>
+  <script type="module" src="/prototype/sculta/showcase.ts"></script>
+</body>
+</html>
