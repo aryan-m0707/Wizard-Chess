@@ -189,6 +189,9 @@ export class WizardChessGame {
 
   private whiteTimeMs = 300_000;
   private blackTimeMs = 300_000;
+  // Only the previously active side owns the interval since this monotonic sample.
+  private clockOwner: PieceColor | null = null;
+  private clockSampleMs = 0;
   private clockExpired = false;
   private clockSnapshots: Array<{ whiteMs: number; blackMs: number }> = [];
   private clockLastSyncTime = -1;
@@ -915,6 +918,7 @@ export class WizardChessGame {
     }
 
     this.mainMenuOpen = true;
+    this.updateMatchClock();
     this.appEl.setAttribute('data-menu-open', 'true');
     this.mainMenuEl.classList.remove('hidden');
     this.controls.enabled = false;
@@ -935,6 +939,7 @@ export class WizardChessGame {
 
   private closeMainMenuToGameplay(): void {
     this.mainMenuOpen = false;
+    this.updateMatchClock();
     this.appEl.setAttribute('data-menu-open', 'false');
     this.mainMenuEl.classList.add('hidden');
     this.controls.enabled = true;
@@ -955,7 +960,7 @@ export class WizardChessGame {
     panels.forEach((p) => {
       p.classList.toggle('active', p.getAttribute('data-panel') === tabName);
     });
-    this.settingsModalEl.classList.remove('hidden');
+    this.setClockModalVisible(this.settingsModalEl, true);
     this.audio.playMenuOpen();
   }
 
@@ -979,6 +984,7 @@ export class WizardChessGame {
     );
 
     document.addEventListener('visibilitychange', () => {
+      this.updateMatchClock();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;
       this.fpsAccum = 0;
@@ -1051,7 +1057,7 @@ export class WizardChessGame {
             const needsPromotion = moveMatch.some((m) => m.promotion);
             if (needsPromotion) {
               this.pendingPromotion = { from: fromSq, to: targetSq };
-              this.promoModalEl.classList.remove('hidden');
+              this.setClockModalVisible(this.promoModalEl, true);
             } else {
               void this.performMove(fromSq, targetSq);
             }
@@ -1105,19 +1111,19 @@ export class WizardChessGame {
     });
     document.getElementById('btn-menu-credits')!.addEventListener('click', () => {
       this.audio.playUiSelect();
-      this.creditsModalEl.classList.remove('hidden');
+      this.setClockModalVisible(this.creditsModalEl, true);
     });
     document.getElementById('btn-close-credits')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.creditsModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.creditsModalEl, false);
     });
     document.getElementById('btn-credits-done')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.creditsModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.creditsModalEl, false);
     });
     this.creditsModalEl.addEventListener('click', (e) => {
       if (e.target === this.creditsModalEl) {
-        this.creditsModalEl.classList.add('hidden');
+        this.setClockModalVisible(this.creditsModalEl, false);
       }
     });
 
@@ -1132,12 +1138,12 @@ export class WizardChessGame {
     });
     document.getElementById('btn-rematch')!.addEventListener('click', () => {
       this.audio.playMatchStart();
-      this.gameOverModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.gameOverModalEl, false);
       void this.startConfiguredMatch(this.gameMode, this.humanColor, this.prefs.timeControlSec, this.prefs.timeIncrementSec);
     });
     document.getElementById('btn-play-again')!.addEventListener('click', () => {
       this.audio.playUiSelect();
-      this.gameOverModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.gameOverModalEl, false);
       this.openNewMatchModal();
     });
     document.getElementById('btn-review-battle')!.addEventListener('click', () => {
@@ -1145,12 +1151,12 @@ export class WizardChessGame {
       this.enterBattleReview();
     });
     document.getElementById('btn-result-menu')!.addEventListener('click', () => {
-      this.gameOverModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.gameOverModalEl, false);
       this.openMainMenu(true);
     });
     document.getElementById('btn-inspect-board')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.gameOverModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.gameOverModalEl, false);
     });
 
     // Skip ending cinematic
@@ -1167,15 +1173,15 @@ export class WizardChessGame {
 
     document.getElementById('btn-close-new-match')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.newMatchModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.newMatchModalEl, false);
     });
     document.getElementById('btn-cancel-new-match')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.newMatchModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.newMatchModalEl, false);
     });
     this.newMatchModalEl.addEventListener('click', (e) => {
       if (e.target === this.newMatchModalEl) {
-        this.newMatchModalEl.classList.add('hidden');
+        this.setClockModalVisible(this.newMatchModalEl, false);
       }
     });
 
@@ -1192,11 +1198,11 @@ export class WizardChessGame {
     });
     document.getElementById('btn-close-settings')!.addEventListener('click', () => {
       this.audio.playMenuClose();
-      this.settingsModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.settingsModalEl, false);
     });
     this.settingsModalEl.addEventListener('click', (e) => {
       if (e.target === this.settingsModalEl) {
-        this.settingsModalEl.classList.add('hidden');
+        this.setClockModalVisible(this.settingsModalEl, false);
       }
     });
 
@@ -1260,7 +1266,7 @@ export class WizardChessGame {
         if (this.pendingPromotion) {
           const { from, to } = this.pendingPromotion;
           this.pendingPromotion = null;
-          this.promoModalEl.classList.add('hidden');
+          this.setClockModalVisible(this.promoModalEl, false);
           void this.performMove(from, to, piece);
         }
       });
@@ -1305,7 +1311,7 @@ export class WizardChessGame {
       this.prefs.aiElo = d.elo;
       this.savePreferences();
       this.matchConfirmBoxEl.classList.add('hidden');
-      this.settingsModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.settingsModalEl, false);
       void this.startConfiguredMatch(d.mode, d.side, d.timeSec, d.incSec);
     };
 
@@ -1398,7 +1404,7 @@ export class WizardChessGame {
       const incSec = timeSec > 0 && Number.isFinite(incRaw) && incRaw >= 0 ? incRaw : 0;
       this.prefs.aiElo = this.nmEloSlider.getValue();
       this.savePreferences();
-      this.newMatchModalEl.classList.add('hidden');
+      this.setClockModalVisible(this.newMatchModalEl, false);
       void this.startConfiguredMatch(mode, side, timeSec, incSec);
     });
 
@@ -1501,7 +1507,7 @@ export class WizardChessGame {
       btn.addEventListener('click', () => {
         this.audio.playUiConfirm();
         const piece = (btn as HTMLElement).dataset.attack as PieceType;
-        this.settingsModalEl.classList.add('hidden');
+        this.setClockModalVisible(this.settingsModalEl, false);
         void this.previewAttack(piece);
       });
     });
@@ -1519,13 +1525,13 @@ export class WizardChessGame {
 
       if (e.key === 'Escape') {
         if (!this.creditsModalEl.classList.contains('hidden')) {
-          this.creditsModalEl.classList.add('hidden');
+          this.setClockModalVisible(this.creditsModalEl, false);
         } else if (!this.newMatchModalEl.classList.contains('hidden')) {
-          this.newMatchModalEl.classList.add('hidden');
+          this.setClockModalVisible(this.newMatchModalEl, false);
         } else if (!this.settingsModalEl.classList.contains('hidden')) {
-          this.settingsModalEl.classList.add('hidden');
+          this.setClockModalVisible(this.settingsModalEl, false);
         } else if (!this.gameOverModalEl.classList.contains('hidden')) {
-          this.gameOverModalEl.classList.add('hidden');
+          this.setClockModalVisible(this.gameOverModalEl, false);
         }
         return;
       }
@@ -1568,17 +1574,21 @@ export class WizardChessGame {
     this.prefs.timeIncrementSec = timeSec > 0 ? incSec : 0;
     this.savePreferences();
 
-    this.matchStarted = true;
+    const startingGeneration = ++this.aiGeneration;
+    this.clockOwner = null;
+    this.matchStarted = false;
     this.closeMainMenuToGameplay();
 
     if (this.gameMode === 'ai') {
       // Lazy-load Stockfish WASM worker cleanly before starting AI clock/match
       this.handleEngineStatus('loading', 'Summoning Stockfish engine…');
       await this.engine.ensureReady();
+      if (startingGeneration !== this.aiGeneration) return;
     } else {
       this.aiStatusPillEl.classList.add('hidden');
     }
 
+    this.matchStarted = true;
     this.audio.playMatchStart();
     this.resetMatch();
   }
@@ -1774,7 +1784,7 @@ export class WizardChessGame {
       const needsPromotion = moveMatch.some((m) => m.promotion);
       if (needsPromotion) {
         this.pendingPromotion = { from: this.selectedSquare, to: sq };
-        this.promoModalEl.classList.remove('hidden');
+        this.setClockModalVisible(this.promoModalEl, true);
       } else {
         void this.performMove(this.selectedSquare, sq);
       }
@@ -1873,6 +1883,8 @@ export class WizardChessGame {
   }
 
   private async performMove(fromSq: string, toSq: string, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
+    if (this.isAnimating) return;
+    this.updateMatchClock();
     if (this.matchEnded || this.clockExpired) return;
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
@@ -1881,15 +1893,11 @@ export class WizardChessGame {
     this.aiGeneration++;
     this.engine.cancelSearch();
 
-    this.isAnimating = true;
-    this.clearSelection();
-
     const prevClocks = { whiteMs: this.whiteTimeMs, blackMs: this.blackTimeMs };
     const move = this.chess.move({ from: fromSq, to: toSq, promotion });
-    if (!move) {
-      this.isAnimating = false;
-      return;
-    }
+    this.clockOwner = null;
+    this.isAnimating = true;
+    this.clearSelection();
     this.clockSnapshots.push(prevClocks);
     if (this.prefs.timeControlSec > 0 && this.prefs.timeIncrementSec > 0) {
       const incMs = this.prefs.timeIncrementSec * 1000;
@@ -1902,6 +1910,7 @@ export class WizardChessGame {
     if (!attacker) {
       this.syncBoardFromChess();
       this.isAnimating = false;
+      this.updateMatchClock();
       return;
     }
 
@@ -2006,6 +2015,7 @@ export class WizardChessGame {
       this.controls.minDistance = 3.2;
       this.setCinematicHudActive(false);
       this.isAnimating = false;
+      this.updateMatchClock();
       this.syncClockVisuals();
     }
 
@@ -2087,6 +2097,7 @@ export class WizardChessGame {
     }
     if (this.chess.history().length === 0) return;
 
+    this.clockOwner = null;
     this.chess.undo();
     let restored = this.clockSnapshots.pop();
     if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor && this.chess.history().length > 0) {
@@ -2102,7 +2113,7 @@ export class WizardChessGame {
     this.clockExpired = false;
     this.matchEnded = false;
     this.cathedral.setBrazierExtinguished(null);
-    this.gameOverModalEl.classList.add('hidden');
+    this.setClockModalVisible(this.gameOverModalEl, false);
 
     this.lastMoveSquares = null;
     this.recomputeCapturedFromBoard();
@@ -2138,7 +2149,7 @@ export class WizardChessGame {
     this.capturedWhite = [];
     this.capturedBlack = [];
     this.combatFeedEl.innerHTML = '';
-    this.gameOverModalEl.classList.add('hidden');
+    this.setClockModalVisible(this.gameOverModalEl, false);
     this.syncBoardFromChess();
     this.clearSelection();
     this.updateHUD();
@@ -2159,22 +2170,46 @@ export class WizardChessGame {
 
   private openNewMatchModal(): void {
     this.syncMatchPanelsFromState();
-    this.newMatchModalEl.classList.remove('hidden');
+    this.setClockModalVisible(this.newMatchModalEl, true);
     this.audio.playMenuOpen();
   }
 
   private resetClocks(): void {
+    this.clockOwner = null;
     const initialMs = Math.max(0, this.prefs.timeControlSec) * 1000;
     this.whiteTimeMs = initialMs;
     this.blackTimeMs = initialMs;
     this.clockExpired = false;
     this.clockSnapshots = [];
     this.clockLastSyncTime = -1;
+    this.updateMatchClock();
     this.syncClockVisuals();
   }
 
+  private setClockModalVisible(modal: HTMLElement, visible: boolean): void {
+    modal.classList.toggle('hidden', !visible);
+    this.updateMatchClock();
+  }
+
+  private updateMatchClock(): void {
+    const now = performance.now();
+    const elapsed = now - this.clockSampleMs;
+    const owner = this.clockOwner;
+    this.clockSampleMs = now;
+    if (owner !== null) {
+      const balance = owner === 'w' ? 'whiteTimeMs' : 'blackTimeMs';
+      this[balance] = Math.max(0, this[balance] - elapsed);
+      if (this[balance] === 0) {
+        this.clockOwner = null;
+        this.handleClockTimeout(owner);
+        return;
+      }
+    }
+    this.clockOwner = this.isClockRunning() ? this.chess.turn() : null;
+  }
+
   private isClockRunning(): boolean {
-    if (this.mainMenuOpen || this.reviewActive || this.matchEnded || this.isEndingCinematic) return false;
+    if (!this.matchStarted || this.mainMenuOpen || this.reviewActive || this.matchEnded || this.isEndingCinematic) return false;
     if (this.prefs.timeControlSec <= 0) return false;
     if (this.clockExpired || this.chess.isGameOver()) return false;
     if (this.isAnimating || document.hidden) return false;
@@ -2543,7 +2578,7 @@ export class WizardChessGame {
     const reviewBtn = document.getElementById('btn-review-battle')!;
     reviewBtn.classList.toggle('hidden', this.reviewSans.length === 0);
 
-    this.gameOverModalEl.classList.remove('hidden');
+    this.setClockModalVisible(this.gameOverModalEl, true);
   }
 
   /**
@@ -2553,7 +2588,7 @@ export class WizardChessGame {
   private enterBattleReview(): void {
     if (this.reviewSans.length === 0) return;
     this.reviewActive = true;
-    this.gameOverModalEl.classList.add('hidden');
+    this.setClockModalVisible(this.gameOverModalEl, false);
     this.reviewControlsEl.classList.remove('hidden');
     document.getElementById('panel-history')!.classList.remove('is-collapsed');
     this.stepBattleReview(this.reviewSans.length);
@@ -2738,16 +2773,8 @@ export class WizardChessGame {
     const dt = Math.min(0.05, interval);
     const elapsed = this.clock.elapsedTime;
 
-    if (this.isClockRunning()) {
-      const turn = this.chess.turn();
-      const dtMs = dt * 1000;
-      if (turn === 'w') {
-        this.whiteTimeMs = Math.max(0, this.whiteTimeMs - dtMs);
-        if (this.whiteTimeMs <= 0) this.handleClockTimeout('w');
-      } else {
-        this.blackTimeMs = Math.max(0, this.blackTimeMs - dtMs);
-        if (this.blackTimeMs <= 0) this.handleClockTimeout('b');
-      }
+    this.updateMatchClock();
+    if (this.clockOwner !== null) {
       if (elapsed - this.clockLastSyncTime >= 0.2) {
         this.clockLastSyncTime = elapsed;
         this.syncClockVisuals();
@@ -2940,6 +2967,9 @@ export class WizardChessGame {
   private async previewAttack(type: PieceType): Promise<void> {
     if (this.isAnimating || this.isEndingCinematic) return;
 
+    const alreadyExpired = this.clockExpired;
+    this.updateMatchClock();
+    if (!alreadyExpired && this.clockExpired) return;
     const wasMenuOpen = this.mainMenuOpen;
     if (wasMenuOpen) {
       this.mainMenuOpen = false;
@@ -2949,6 +2979,7 @@ export class WizardChessGame {
     }
 
     this.isAnimating = true;
+    this.clockOwner = null;
     this.clearSelection();
     this.setCinematicHudActive(true, `${PIECE_NAMES[type]} · ${ATTACK_TITLES[type]}`);
 
@@ -2993,6 +3024,7 @@ export class WizardChessGame {
       this.piecesGroup.visible = true;
       this.setCinematicHudActive(false);
       this.isAnimating = false;
+      this.updateMatchClock();
       this.refreshHighlights();
       if (wasMenuOpen) {
         this.openMainMenu(false);
