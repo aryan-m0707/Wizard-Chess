@@ -654,6 +654,7 @@ export class WizardChessGame {
     this.pendingTier = undefined;
     const previous = this.cathedral;
     this.cathedral = next;
+    next.setParticles?.(this.prefs.particleQuality);
     this.scene.add(next.group);
     this.board.setCornerBraziersReplaced(next.hasBraziers);
     this.appEl.dataset.environment = next.id;
@@ -832,11 +833,11 @@ export class WizardChessGame {
     if (this.prefs.quality === 'auto') {
       el.textContent = `Auto scaling active: currently running ${tierLabel} tier based on hardware & FPS`;
     } else if (this.effectiveQuality === 'high') {
-      el.textContent = 'High fidelity: up to 2048px shadows, volumetric shafts, mist, wisps, and selective bloom';
+      el.textContent = 'Full atmospheric detail with up to 2048px shadows and selective bloom';
     } else if (this.effectiveQuality === 'medium') {
-      el.textContent = 'Balanced detail: 1024px shadows, full cathedral props, and restrained particles';
+      el.textContent = 'Balanced detail with 1024px shadows and fewer particles';
     } else {
-      el.textContent = 'Performance mode: baked floor lightmap, simplified cathedral props, shadows & bloom off';
+      el.textContent = 'Baked lighting and simplified props with shadows and bloom off by default';
     }
   }
 
@@ -890,6 +891,7 @@ export class WizardChessGame {
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
     this.vfx.setParticleScale(pScale);
+    this.cathedral?.setParticles?.(this.prefs.particleQuality);
     this.board.setReflectionsQuality(tier !== 'low');
     if (this.cathedral?.id === 'legacy') this.cathedral.applyTier(tier);
     else if (this.cathedral && this.cathedral.tier !== tier) {
@@ -912,7 +914,7 @@ export class WizardChessGame {
   }
 
   private updateAutoQuality(fps: number, p95Ms: number, elapsed: number): void {
-    if (this.appEl.inert || this.prefs.quality !== 'auto' || document.hidden || elapsed < 4.0) return;
+    if (this.appEl.inert || this.pendingTier || this.prefs.quality !== 'auto' || document.hidden || elapsed < 4.0) return;
     // Never change resolution or quality tier mid-combat, mid-move, or while dragging.
     if (this.isAnimating || this.isEndingCinematic || this.isDraggingPiece || this.mainMenuOpen) return;
 
@@ -945,7 +947,10 @@ export class WizardChessGame {
           this.effectiveQuality === 'high' ? 'medium' : this.effectiveQuality === 'medium' ? 'low' : null;
         if (next) {
           this.autoLastSwitchTime = elapsed;
+          // A tier downgrade must not undo the measured resolution savings.
+          const previousScale = this.prefs.renderScale;
           this.applyTierPresetDefaults(next);
+          this.prefs.renderScale = Math.min(previousScale, this.prefs.renderScale);
           this.applyGraphicsSettings();
           this.syncSettingsUIFromState();
         }

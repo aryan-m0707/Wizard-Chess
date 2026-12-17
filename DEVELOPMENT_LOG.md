@@ -141,3 +141,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Sanctum added layered drifting stars, nebulae, slow inner ring precession, a brighter eclipse limb and motes. Checked all three directions, reverse, portrait and a 60 FPS short orbit.
 - Chamber gained a low veil outside the court, pulsing amethysts, raised inscriptions, candlelight and motes. Reduced mist density after reviewing gallery and portrait captures. Short orbit measured 58.5 FPS.
 - Fixed stale shader polling observed during rapid tier changes. Repeated the production UI test with simulated context loss and recovery, and inspected desktop and emulated mobile renders.
+- Bound mote counts to the particle control and prevented Auto tier drops from raising resolution. Passed 17 tests and measured all presets, bloom bypass, sustained combat, orbits and swaps. Investigating a mid-run drop in throughput using matched binaries.

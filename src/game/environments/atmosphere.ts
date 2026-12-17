@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Concept, Hall } from './kit';
+import type { Concept, Hall, Quality } from './kit';
 import { cathedralLight } from './cathedralLight';
 import { celestialMotion } from './sky';
 import { chamberLight } from './chamberLight';
@@ -32,10 +32,11 @@ export function paintContacts(c: CanvasRenderingContext2D, hall: Hall, pixels: n
 function batchLights(hall: Hall, id: Concept) {
   const sources = hall.flares.children as T.Sprite[];
   const material = new T.ShaderMaterial({
-    uniforms: { glow: { value: hall.glowMaterial.map }, time: hall.kit.time },
+    uniforms: { glow: { value: hall.glowMaterial.map }, time: hall.kit.time, chamber: { value: id === 'C' } },
     transparent: true, blending: T.AdditiveBlending, depthWrite: false,
     vertexShader: `
       uniform float time;
+      uniform bool chamber;
       varying vec2 vUv;
       varying vec4 tint;
       void main(){
@@ -47,8 +48,7 @@ function batchLights(hall: Hall, id: Concept) {
         bool warm = instanceColor.r > instanceColor.b;
         float phase = dot(p.xz,vec2(7.1,2.3));
         float flicker = .085*sin(time*4.6+phase)+.048*sin(time*11.7+phase*3.);
-        bool relic = instanceColor.b > 1.8;
-        float glow = relic ? .54+.10*sin(time*.72) : .54;
+        float glow = chamber ? .54+.10*sin(time*.72) : .54;
         tint = vec4(instanceColor, warm ? 1.+flicker : glow);
       }`,
     fragmentShader: `
@@ -98,6 +98,7 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
   if (id === 'A') cathedralLight(hall, group);
   const animate = id === 'B' ? celestialMotion(hall, group) : id === 'C' ? chamberLight(hall, group) : undefined;
   animate?.(0);
+  const particles = group.getObjectByName('Atmospheric motes') as T.Points | undefined;
   const lights = batchLights(hall, id);
   const fires: T.PointLight[] = [];
   if (hall.quality !== 'low') {
@@ -110,6 +111,12 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
     }
   }
   return {
+    setParticles(quality: Quality) {
+      if (!particles) return;
+      const fraction = quality === 'low' ? .24 : quality === 'medium' && hall.quality === 'high' ? .5 : 1;
+      const geometry = particles.geometry;
+      geometry.setDrawRange(0, Math.round(geometry.attributes.position.count * fraction));
+    },
     update(dt: number) {
       const t = hall.kit.time.value += dt;
       if (dt > 0) animate?.(t);

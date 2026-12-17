@@ -121,3 +121,51 @@ test('legacy instanced buffers and embedded maps are disposed once per shared re
   ForbiddenCathedral.prototype.dispose.call({ group: mesh, mats: { disposables: [mesh.material] } });
   assert.equal(releases, 4);
 });
+
+test('Auto requires sustained pressure, respects cooldowns and never upscales on downgrade', t => {
+  globalThis.document = { hidden: false };
+  t.after(() => { delete globalThis.document; });
+  const noop = () => {};
+  const game = Object.assign(Object.create(WizardChessGame.prototype), {
+    appEl: { inert: false }, prefs: { quality: 'auto', autoOverrides: [] },
+    autoLowFpsStreak: 0, autoHighFpsStreak: 0, autoLastSwitchTime: 0,
+    resizeRenderer: noop, applyGraphicsSettings: noop, updateQualityStatusUI: noop, syncSettingsUIFromState: noop,
+  });
+  const sample = (end, count = 6, good = false) => {
+    for (let i = count - 1; i >= 0; i--) game.updateAutoQuality(good ? 60 : 16, good ? 17 : 65, end - i*.5);
+  };
+  game.applyTierPresetDefaults('high');
+  sample(10,5);
+  assert.equal(game.prefs.renderScale,1);
+  sample(10.5,1);
+  assert.equal(game.prefs.renderScale,.9);
+  sample(14);
+  assert.equal(game.prefs.renderScale,.9);
+  sample(19);
+  sample(28);
+  assert.equal(game.prefs.renderScale,.72);
+  game.isDraggingPiece = true;
+  sample(37);
+  assert.equal(game.effectiveQuality,'high');
+  game.isDraggingPiece = false;
+  sample(41);
+  assert.equal(game.effectiveQuality,'medium');
+  assert.equal(game.prefs.renderScale,.72);
+  sample(50,14,true);
+  assert.equal(game.prefs.renderScale,.72);
+  sample(60,14,true);
+  assert.equal(game.prefs.renderScale,.8);
+  Object.assign(game.prefs, {
+    autoOverrides: ['renderScale','particleQuality','bloomIntensity','shadowQuality'],
+    renderScale: .85, particleQuality: 'medium', bloomIntensity: .21, shadowQuality: 'low',
+  });
+  const saved = { ...game.prefs };
+  sample(71);
+  assert.equal(game.effectiveQuality,'low');
+  assert.deepEqual(game.prefs,saved);
+  game.prefs.quality = 'high';
+  game.applyTierPresetDefaults('high');
+  sample(101,40);
+  assert.equal(game.effectiveQuality,'high');
+  assert.equal(game.prefs.renderScale,1);
+});

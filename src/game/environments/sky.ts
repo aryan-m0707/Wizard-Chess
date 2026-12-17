@@ -96,8 +96,10 @@ export function celestialMotion(hall: Hall, group: T.Group) {
   hall.moonMaterial.color.setRGB(.23,.48,1.6);
   // The meridian's metal and inlay batches share three concentric
   // transforms. Precess the two inner rings around their common pivot.
+  const meridian = hall.kit.library.get('meridian')!;
   const rings = hall.root.children.filter((mesh): mesh is T.InstancedMesh =>
-    mesh instanceof T.InstancedMesh && mesh.name === 'Armillary' && mesh.count === 3);
+    mesh instanceof T.InstancedMesh && mesh.name === 'Armillary' &&
+    meridian.some(part => part.geometry === mesh.geometry));
   const rest = [new T.Matrix4(), new T.Matrix4(), new T.Matrix4()];
   rest.forEach((matrix,i) => rings[0].getMatrixAt(i,matrix));
   const rotation = new T.Matrix4();

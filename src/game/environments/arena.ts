@@ -64,6 +64,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   group.traverse(object => { object.raycast = ignoreHit; });
   return {
     id, tier, group, clocks, hasBraziers: true,
+    setParticles: atmosphere.setParticles,
     setClockState: clocks.setClockState,
     // A zero balance already extinguishes the active glow on these dials.
     setBrazierExtinguished: () => {},
