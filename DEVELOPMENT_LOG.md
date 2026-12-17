@@ -121,3 +121,9 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Added five environment regressions at `25e3480`. All 15 Node tests, production build, prototype type check, touch menu checks and the missing-asset fallback passed. Released 21 embedded Legacy textures found during the switch tests.
 - Recorded 20 gameplay samples and three environment rotations. Final High at 1280 × 720 averaged 59.9 FPS in A and B, 57.8 in C and 58.3 in Legacy. See [Phase 4B results](PHASE_4B_REPORT.md) for timings, stutters, screenshots and device limits.
 - Awaiting manual gameplay approval. No merge, deployment or Phase 5 changes.
+
+## 2026-12-18 — Phase 4B gameplay refinement
+
+- Enlarged the architecture around the fixed court in A and C. Extended paving, lifted C’s vault spring and allowed 27 and 25 units of zoom respectively.
+- Restored all twelve Sanctum bays and the canopy. A ten-second High orbit at 1280 × 720 held 309 architectural instances, averaging 60.0 FPS with 16.9 ms P95.
+- Removed the Combat Log and made the Fallen drawer conditional on captures. Verified moves, capture, undo, Chronicle, emulated touch, production build, prototype types and 15 automated tests. See the [review captures](PHASE_4B_REPORT.md#gameplay-refinement).

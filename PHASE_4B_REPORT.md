@@ -2,7 +2,25 @@
 
 The game is ready for manual gameplay review on `feature/phase-4b-environment-integration`. Open [the local production preview](http://127.0.0.1:4174/). To relaunch, use `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4174 --strictPort`.
 
-## Review a match
+## Gameplay refinement
+
+The December 18 revision at `0a9b73a` leaves the court, clocks and statues at their original size. A’s surrounding architecture grew by 55%. C’s grew by 48%, with the vault spring lifted to the upper gallery. Both gained longer paths and perimeter inlays. The portrait lens now fits the board while leaving room to zoom within the same limits as landscape.
+
+| Hall | Current limit | Gameplay captures |
+| --- | ---: | --- |
+| Royal Forbidden Cathedral | 27 | [Wide](phase-4b/refAwide.jpg) · [Portrait](phase-4b/refAmobilewide.jpg) |
+| Celestial Sanctum | 49 | [Wide](phase-4b/newB.jpg) · [Diagonal](phase-4b/newBangle.jpg) |
+| Forgotten Wizard’s Chamber | 25 | [Wide](phase-4b/refCwide.jpg) · [Portrait](phase-4b/refCmobilewide.jpg) |
+
+The old cutaway removed whole Sanctum bays by camera bearing. All twelve bays and the canopy now stay assembled. The shader clears foreground surfaces along the board sightline, so an opening is still visible directly in front of the court at extreme zoom. Combat Log and its feed are gone. Fallen appears after captures and Chronicle remains available throughout.
+
+The production High orbit in B held 309 architecture instances throughout a ten-second turn. At 1280 × 720 on Intel Iris Xe it averaged 60.0 FPS, 16.9 ms P95, 308 calls and 501,457 triangles. The opening view held 199 geometries and 37 textures, versus 196 and 37 in the earlier opening sample. A and C used 206/39 and 205/38 during wide orbits. Texture counts stayed at 39/38/37 when switching A → C → B after a capture. Five additional geometries were resident after interaction in each room. These are short checks, not a long-term leak test.
+
+Build, prototype types and all 15 automated tests passed. Browser checks covered wheel zoom, orbit, camera cycling, desktop drags, touch moves in all halls, capture, undo and mobile drawers. Portrait checks used emulation.
+
+## Original integration review
+
+The remaining screenshots, limits, benchmarks and build sizes below document the December 17 baseline.
 
 Select **Play → Environment** or **New Match → Environment** and choose a hall. Celestial Sanctum is the default for new profiles. The choice stays in the setup form until you start or replace a match. Cancelling leaves the previous hall, position and saved preference intact. The live clocks pause while the form is open.
 
