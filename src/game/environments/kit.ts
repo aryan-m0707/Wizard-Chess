@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { paint, dial, halo, lancet, rose, standard } from './art';
+import { paintContacts } from './atmosphere';
 import spur from '../../../prototype/architecture/models/spur.glb?url';
 import vesper from '../../../prototype/architecture/models/vesper.glb?url';
 import shrine from '../../../prototype/architecture/models/shrine.glb?url';
@@ -173,10 +174,13 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
           .replace(
             '#include <opaque_fragment>',
             `
-          vec3 wash = texture2D(lightField,hallPosition.xz/fieldWidth+.5).rgb;
+          vec4 field = texture2D(lightField,hallPosition.xz/fieldWidth+.5);
+          vec3 wash = field.rgb;
           float falloff = 1. / (1. + .19 * pow(abs(hallPosition.y-.3),2.));
           falloff = mix(falloff,.77, smoothstep(.01,.24,wash.b-wash.r));
-          outgoingLight += diffuseColor.rgb * wash * falloff * 4. * illumination;
+          float pavement = 1.-smoothstep(-.2,1.2,hallPosition.y);
+          outgoingLight += (diffuseColor.rgb*4. + .068*pavement) * wash * falloff * illumination;
+          outgoingLight *= mix(1.,field.a,pavement);
           outgoingLight *= 1. - perimeter * smoothstep(12.,27.,length(hallPosition.xz));
           #include <opaque_fragment>
         `
@@ -257,6 +261,7 @@ export class Hall {
   shapes = new Map<string, T.BufferGeometry>();
   frame = new T.Matrix4();
   lamps: T.Vector3[] = [];
+  footings: { x: number; z: number; radius: number }[] = [];
   windows: T.Vector3[] = [];
   lightMap?: T.CanvasTexture;
   flares = new T.Group();
@@ -304,6 +309,11 @@ export class Hall {
   }
 
   model(name: string, at: XYZ, size: XYZ = unit, angles: XYZ = origin) {
+    if (name === 'cathedral_pillar' || name === 'royal_brazier' || name === 'shrine') {
+      const { x, z } = new T.Vector3(...at).applyMatrix4(this.frame);
+      const width = new T.Vector3().setFromMatrixScale(this.frame).x * size[0];
+      this.footings.push({ x, z, radius: Math.max(2.2, width * (name === 'shrine' ? 3.3 : 1.85)) });
+    }
     const file = name.includes('_') ? name + (this.quality === 'high' ? '_high' : '_opt') : name;
     for (const mesh of this.kit.library.get(file)!) {
       this.add(mesh.geometry, finishes[mesh.material.name] ?? 'limestone', at, size, angles);
@@ -411,6 +421,9 @@ export class Hall {
       const mesh = new T.InstancedMesh(shape, material, matrices.length);
       matrices.forEach((v, i) => mesh.setMatrixAt(i, v));
       mesh.name = label;
+      // Shade the broad stone surfaces after their opaque occluders.
+      if (label === 'Enclosure' || material === this.kit.materials.floor) mesh.renderOrder = 3;
+      else if (material === this.kit.materials.wall || material === this.kit.materials.limestone) mesh.renderOrder = 2;
       mesh.receiveShadow = label === 'Dais';
       this.root.add(mesh);
       if (label !== 'Dais' && label !== 'Groin vault' && label !== 'Enclosure') {
@@ -443,6 +456,7 @@ export class Hall {
         c.fillStyle = pool;
         c.fillRect(u - 100, v - 100, 200, 200);
       }
+      paintContacts(c, this, pixels);
     }, 512);
     this.kit.lightField.value = this.lightMap;
     return this;

@@ -5,6 +5,7 @@ import { loadKit } from './kit';
 import { buildHall } from './halls';
 import { nightSky } from './sky';
 import { createClocks } from './clocks';
+import { createAtmosphere } from './atmosphere';
 
 export type Environment = Concept | 'legacy';
 export const rooms = {
@@ -61,22 +62,14 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   for (const part of hall.root.children) {
     if (part.name === 'Groin vault') part.visible = false;
   }
-  if (tier !== 'low') {
-    for (const sign of [-1, 1]) {
-      const fire = new T.PointLight(0xff8336, 20, 10);
-      const corner = id === 'B' ? 6.47 : 8.45;
-      fire.position.set(sign * corner, 1.34, -corner);
-      group.add(fire);
-    }
-  }
+  const atmosphere = createAtmosphere(hall, id, group);
   group.traverse(object => { object.raycast = ignoreHit; });
   return {
     id, tier, group, clocks, hasBraziers: true,
     setClockState: clocks.setClockState,
     // A zero balance already extinguishes the active glow on these dials.
     setBrazierExtinguished: () => {},
-    update(time: number, _dt: number, camera: T.Camera) {
-      kit.time.value = time;
+    update(_time: number, dt: number, camera: T.Camera, reducedMotion = false) {
       if (id === 'B') {
         // Additive glow sprites have no depth-writing surface of their own.
         // Suppress a halo if its source lies directly along the viewing ray.
@@ -93,9 +86,11 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
         const radius = Math.hypot(x, z) || 1;
         hall.cutaway(x / radius, z / radius);
       }
+      atmosphere.update(reducedMotion ? 0 : dt);
       clocks.update(camera, true);
     },
     dispose() {
+      atmosphere.dispose();
       hall.dispose();
       // The hall owns its primitive shapes and instances. The kit owns the
       // imported meshes and the finishes shared by both clock pedestals.

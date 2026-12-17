@@ -136,3 +136,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 ## 2026-12-18 — Phase 5A reference
 
 - Started from verified Phase 4B tip `8d0eccb` on the dedicated Phase 5A branch. Captured matched production views, three tiers, bloom bypass, orbit, combat, GPU timing and nine room changes. [Method and data](PHASE_5A.md).
+- Shared lighting passed build, prototype type checks and portrait, reverse and orbit checks. Four-second 900p orbits averaged 304 draws in A and 310 in C with stone rendered after occluders.

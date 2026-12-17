@@ -554,7 +554,7 @@ export class WizardChessGame {
     const batch = new THREE.Group();
     const collect = (root: THREE.Object3D, includeHidden: boolean) => {
       const fn = (object: THREE.Object3D) => {
-        if (object instanceof THREE.Mesh || object instanceof THREE.Sprite) batch.children.push(object);
+        if (object instanceof THREE.Mesh || object instanceof THREE.Sprite || object instanceof THREE.Points) batch.children.push(object);
       };
       if (includeHidden) root.traverse(fn);
       else root.traverseVisible(fn);
@@ -3099,7 +3099,7 @@ export class WizardChessGame {
       this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -16.6, 22.8);
       this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.15, 24.5);
     }
-    this.cathedral?.update(elapsed, dt, this.camera);
+    this.cathedral?.update(elapsed, dt, this.camera, this.prefs.reducedMotion);
 
     const renderFrame = () => {
       if (this.renderer.shadowMap.enabled) {
