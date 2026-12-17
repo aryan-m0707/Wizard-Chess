@@ -139,3 +139,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Shared lighting passed build, prototype type checks and portrait, reverse and orbit checks. Four-second 900p orbits averaged 304 draws in A and 310 in C with stone rendered after occluders.
 - Royal Cathedral gained stained glass projections, directional shafts and illuminated dust. Checked portrait, reverse and gallery views and measured a 56 FPS short 900p orbit.
 - Sanctum added layered drifting stars, nebulae, slow inner ring precession, a brighter eclipse limb and motes. Checked all three directions, reverse, portrait and a 60 FPS short orbit.
+- Chamber gained a low veil outside the court, pulsing amethysts, raised inscriptions, candlelight and motes. Reduced mist density after reviewing gallery and portrait captures. Short orbit measured 58.5 FPS.

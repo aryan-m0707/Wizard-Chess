@@ -402,6 +402,13 @@ function sanctuary(h: Hall, grand: boolean) {
         );
       }
       rose(h, [0, 3.6, -14.38], 1.54);
+      if (grand) {
+        h.radiance([0, 3.6, -14.1], 15);
+        for (const sx of signs) {
+          h.lampGlow([sx*2.48, -.55, -12.25], 8.5);
+          h.lamps.push(new T.Vector3(sx*2.48, -.55, -12.25).applyMatrix4(h.frame));
+        }
+      }
       for (const sx of signs)
         for (let i = 0; i < 12; i++) {
           const x = sx * (1.36 + 0.205 * i),

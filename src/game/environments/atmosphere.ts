@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { Concept, Hall } from './kit';
 import { cathedralLight } from './cathedralLight';
 import { celestialMotion } from './sky';
+import { chamberLight } from './chamberLight';
 
 // Alpha in the existing irradiance map carries pavement occlusion. The
 // distance field is painted once per hall, never during a frame.
@@ -46,7 +47,9 @@ function batchLights(hall: Hall, id: Concept) {
         bool warm = instanceColor.r > instanceColor.b;
         float phase = dot(p.xz,vec2(7.1,2.3));
         float flicker = .085*sin(time*4.6+phase)+.048*sin(time*11.7+phase*3.);
-        tint = vec4(instanceColor, warm ? 1.+flicker : .54);
+        bool relic = instanceColor.b > 1.8;
+        float glow = relic ? .54+.10*sin(time*.72) : .54;
+        tint = vec4(instanceColor, warm ? 1.+flicker : glow);
       }`,
     fragmentShader: `
       uniform sampler2D glow;
@@ -93,7 +96,8 @@ function batchLights(hall: Hall, id: Concept) {
 
 export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
   if (id === 'A') cathedralLight(hall, group);
-  const animateSky = id === 'B' ? celestialMotion(hall, group) : undefined;
+  const animate = id === 'B' ? celestialMotion(hall, group) : id === 'C' ? chamberLight(hall, group) : undefined;
+  animate?.(0);
   const lights = batchLights(hall, id);
   const fires: T.PointLight[] = [];
   if (hall.quality !== 'low') {
@@ -108,7 +112,7 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
   return {
     update(dt: number) {
       const t = hall.kit.time.value += dt;
-      if (dt > 0) animateSky?.(t);
+      if (dt > 0) animate?.(t);
       lights.sync();
       for (let i = 0; i < fires.length; i++) {
         const phase = i * 2.71;

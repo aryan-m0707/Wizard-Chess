@@ -440,11 +440,11 @@ export class Hall {
       c.fillRect(0, 0, 1024, 1024);
       c.globalCompositeOperation = 'lighter';
       const pixels = 1024 / this.kit.fieldWidth.value;
-      for (const { x, z } of this.windows) {
+      for (const { x, y, z } of this.windows) {
         const u = 512 + pixels * x,
           v = 512 - pixels * z;
         const pool = c.createRadialGradient(u, v, 0, u, v, 165);
-        pool.addColorStop(0, '#4268cd');
+        pool.addColorStop(0, this.kit.concept === 'C' && y < 12 ? '#984bd9' : '#4268cd');
         pool.addColorStop(1, '#000');
         c.fillStyle = pool;
         c.fillRect(u - 166, v - 166, 332, 332);
