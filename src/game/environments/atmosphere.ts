@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Concept, Hall } from './kit';
+import { cathedralLight } from './cathedralLight';
 
 // Alpha in the existing irradiance map carries pavement occlusion. The
 // distance field is painted once per hall, never during a frame.
@@ -90,6 +91,7 @@ function batchLights(hall: Hall, id: Concept) {
 }
 
 export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
+  if (id === 'A') cathedralLight(hall, group);
   const lights = batchLights(hall, id);
   const fires: T.PointLight[] = [];
   if (hall.quality !== 'low') {

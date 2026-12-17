@@ -9,7 +9,7 @@ import { createAtmosphere } from './atmosphere';
 
 export type Environment = Concept | 'legacy';
 export const rooms = {
-  A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 1.26, fog: 0x101d3a, density: 0.0105 },
+  A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 1.26, fog: 0x202b43, density: 0.0105 },
   B: { name: 'Celestial Sanctum', distance: 49, polar: 1.29, fog: 0x101d3a, density: 0.014 },
   C: { name: 'Forgotten Wizard’s Chamber', distance: 38, polar: 1.24, fog: 0x161326, density: 0.012 },
   legacy: { name: 'Legacy Cathedral', distance: 21, polar: Math.PI * 0.46, fog: 0x090d17, density: 0.0155 },

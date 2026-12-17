@@ -3,6 +3,7 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { paint, dial, halo, lancet, rose, standard } from './art';
 import { paintContacts } from './atmosphere';
+import { projectGlass } from './cathedralLight';
 import spur from '../../../prototype/architecture/models/spur.glb?url';
 import vesper from '../../../prototype/architecture/models/vesper.glb?url';
 import shrine from '../../../prototype/architecture/models/shrine.glb?url';
@@ -233,7 +234,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
   if (concept === 'B') Object.values(materials).forEach(protectCourt);
-  return { library, materials, lightField, fieldWidth, illumination, time, perimeter };
+  return { library, materials, lightField, fieldWidth, illumination, time, perimeter, concept };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -456,6 +457,7 @@ export class Hall {
         c.fillStyle = pool;
         c.fillRect(u - 100, v - 100, 200, 200);
       }
+      if (this.kit.concept === 'A') projectGlass(c, this, pixels);
       paintContacts(c, this, pixels);
     }, 512);
     this.kit.lightField.value = this.lightMap;
