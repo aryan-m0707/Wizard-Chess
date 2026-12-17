@@ -1423,12 +1423,26 @@ export class ForbiddenCathedral {
   }
 
   public dispose(): void {
-    this.mats.disposables.forEach((d) => d.dispose());
-    this.group.traverse((obj) => {
-      const m = obj as THREE.Mesh;
-      if (m.isMesh && m.geometry) {
-        m.geometry.dispose();
+    const assets = new Set(this.mats.disposables);
+    this.group.traverse(obj => {
+      if (obj instanceof THREE.InstancedMesh) obj.dispose();
+      if (obj instanceof THREE.Mesh) {
+        assets.add(obj.geometry);
+        for (const material of [obj.material].flat()) assets.add(material);
       }
     });
+    // Some props retain their embedded glTF maps instead of using the stone
+    // library. Material.dispose() alone leaves those textures on the GPU.
+    const images = new Set<ImageBitmap>();
+    for (const asset of assets) {
+      if (asset instanceof THREE.Material) {
+        for (const value of Object.values(asset)) {
+          if (value instanceof THREE.Texture) assets.add(value);
+        }
+      }
+      if (asset instanceof THREE.Texture && asset.image?.close) images.add(asset.image);
+      asset.dispose();
+    }
+    images.forEach(image => image.close());
   }
 }

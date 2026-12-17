@@ -80,6 +80,10 @@
         </div>
 
         <div class="hud-turn-wrap">
+          <div class="time-pair" aria-label="Match clocks">
+            <span>Black <b id="time-black" role="timer" aria-label="Black remaining"></b></span>
+            <span>White <b id="time-white" role="timer" aria-label="White remaining"></b></span>
+          </div>
           <div class="hud-turn" id="turn-banner" aria-live="polite">
             <span class="turn-crest" id="turn-dot" aria-hidden="true"></span>
             <span class="turn-label" id="turn-text">Marble to Move</span>
@@ -785,6 +789,10 @@
                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 17h10M6 15l1-6 3 2 3-2 1 6H6ZM8 7V4h4v3" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg>
                 <span>New Match</span>
               </button>
+              <button class="rpg-nav-btn" type="button" role="tab" aria-selected="false" data-nm-tab="environment">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2 17h16M4 17V7l6-5 6 5v10M7 17v-6q0-2 3-4 3 2 3 4v6" stroke="currentColor" stroke-width="1.4" /></svg>
+                <span>Environment</span>
+              </button>
               <button class="rpg-nav-btn" type="button" role="tab" aria-selected="false" data-nm-tab="opponent">
                 <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M5 16 15 6M13 4l3 3-1.5 1.5-3-3L13 4ZM15 16 5 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
                 <span>Opponent</span>
@@ -804,9 +812,37 @@
             </aside>
 
             <div class="rpg-main">
-              <p class="rpg-subtitle">Configure adversary, faction allegiance, and chamber clock.</p>
+              <p class="rpg-subtitle">Choose your opponent, environment, faction and clock.</p>
 
               <div class="rpg-scroll-area">
+                <div class="nm-panel" data-nm-panel="environment">
+                  <div class="arena-options" role="radiogroup" aria-label="Environment for the next match">
+                    <label class="arena-option">
+                      <input type="radio" name="arena" value="B" checked />
+                      <img src="/assets/halls/B.webp" loading="lazy" alt="" />
+                      <strong>Celestial Sanctum</strong>
+                      <small>Cross the starlit bridges beneath a suspended eclipse.</small>
+                    </label>
+                    <label class="arena-option">
+                      <input type="radio" name="arena" value="A" />
+                      <img src="/assets/halls/A.webp" loading="lazy" alt="" />
+                      <strong>Royal Forbidden Cathedral</strong>
+                      <small>Play by lantern light below the great rose window.</small>
+                    </label>
+                    <label class="arena-option">
+                      <input type="radio" name="arena" value="C" />
+                      <img src="/assets/halls/C.webp" loading="lazy" alt="" />
+                      <strong>Forgotten Wizard’s Chamber</strong>
+                      <small>Face the sealed gate among violet relics.</small>
+                    </label>
+                    <label class="arena-option">
+                      <input type="radio" name="arena" value="legacy" />
+                      <img src="/assets/halls/legacy.webp" loading="lazy" alt="" />
+                      <strong>Legacy Cathedral</strong>
+                      <small>Return to the original hall of fire and stone.</small>
+                    </label>
+                  </div>
+                </div>
                 <!-- New Match Overview Panel -->
                 <div class="nm-panel active" data-nm-panel="overview">
                   <div class="new-match-grid">
@@ -1101,6 +1137,8 @@
       </div>
     </div>
 
+    <div id="arena-loading" role="status">Opening the hall</div>
+    <div id="arena-notice" class="hidden" role="status"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

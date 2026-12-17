@@ -1,6 +1,18 @@
+/// <reference types="vite/client" />
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { paint, dial, halo, lancet, rose, standard } from './art';
+import spur from '../../../prototype/architecture/models/spur.glb?url';
+import vesper from '../../../prototype/architecture/models/vesper.glb?url';
+import shrine from '../../../prototype/architecture/models/shrine.glb?url';
+import meridian from '../../../prototype/architecture/models/meridian.glb?url';
+import hourglass from '../../../prototype/architecture/models/hourglass.glb?url';
+import cathedral_pillar_high from '../../../prototype/sculta/exports/cathedral_pillar_high.glb?url';
+import cathedral_pillar_opt from '../../../prototype/sculta/exports/cathedral_pillar_opt.glb?url';
+import gothic_arch_high from '../../../prototype/sculta/exports/gothic_arch_high.glb?url';
+import gothic_arch_opt from '../../../prototype/sculta/exports/gothic_arch_opt.glb?url';
+import royal_brazier_high from '../../../prototype/sculta/exports/royal_brazier_high.glb?url';
+import royal_brazier_opt from '../../../prototype/sculta/exports/royal_brazier_opt.glb?url';
 
 export const pi = Math.PI;
 export const tau = 2 * pi;
@@ -8,23 +20,37 @@ export type XYZ = [number, number, number];
 export type Concept = 'A' | 'B' | 'C';
 export type Quality = 'high' | 'medium' | 'low';
 const gold = new T.Color(0xc69756);
-const glow = paint(halo, 128);
+// Vite emits only these binary exports. Importing URLs does not fetch the meshes.
+const urls: Record<string, string> = {
+  spur, vesper, shrine, meridian, hourglass,
+  cathedral_pillar_high, cathedral_pillar_opt, gothic_arch_high, gothic_arch_opt,
+  royal_brazier_high, royal_brazier_opt,
+};
 
-export async function loadKit() {
+export function modelNames(concept?: Concept, tier?: Quality) {
+  const names = ['spur', 'vesper', 'hourglass'];
+  if (!concept || concept === 'B') names.push('meridian');
+  if (concept !== 'B') names.push('shrine');
+  for (const base of ['cathedral_pillar', 'royal_brazier', 'gothic_arch']) {
+    if (!tier || tier === 'high') names.push(base + '_high');
+    if (tier !== 'high') names.push(base + '_opt');
+  }
+  return names;
+}
+
+export async function loadKit(concept?: Concept, tier?: Quality) {
   const loader = new GLTFLoader();
   const library = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>();
-  const files = ['meridian', 'spur', 'shrine', 'vesper', 'hourglass'];
-  for (const base of ['cathedral_pillar', 'royal_brazier', 'gothic_arch']) {
-    files.push(base + '_high', base + '_opt');
-  }
   await Promise.all(
-    files.map(async (name) => {
-      const url = (name.includes('_') ? '../sculta/exports/' : './models/') + name + '.glb';
+    modelNames(concept, tier).map(async (name) => {
+      const url = urls[name];
+      if (!url) throw new Error('Missing model ' + name);
       const { scene } = await loader.loadAsync(url);
       const meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
       scene.traverse((node) => {
         if (node instanceof T.Mesh) meshes.push(node);
       });
+      if (!meshes.length) throw new Error('Empty model ' + name);
       library.set(name, meshes);
     })
   );
@@ -193,15 +219,16 @@ export class Hall {
   windows: T.Vector3[] = [];
   lightMap?: T.CanvasTexture;
   flares = new T.Group();
+  private glow = paint(halo, 128);
   glowMaterial = new T.SpriteMaterial({
-    map: glow,
+    map: this.glow,
     color: 0xff8430,
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
   });
   moonMaterial = new T.SpriteMaterial({
-    map: glow,
+    map: this.glow,
     color: 0x498dff,
     opacity: 0.54,
     transparent: true,
@@ -406,6 +433,7 @@ export class Hall {
       if (o instanceof T.InstancedMesh) o.dispose();
     });
     this.shapes.forEach((s) => s.dispose());
+    this.glow.dispose();
     this.glowMaterial.dispose();
     this.moonMaterial.dispose();
     this.lightMap?.dispose();

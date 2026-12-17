@@ -2557,3 +2557,152 @@ input:focus-visible,
     align-items: stretch;
   }
 }
+
+/* The room is a draft until the player starts the next match. */
+.arena-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.arena-option {
+  position: relative;
+  display: grid;
+  align-content: start;
+  cursor: pointer;
+  padding-bottom: 12px;
+  background: #10141d;
+  border: 1px solid #554934;
+  color: #eedfc3;
+}
+.arena-option img {
+  width: 100%;
+  height: clamp(96px, 17vh, 166px);
+  object-fit: cover;
+  object-position: 50% 44%;
+}
+.arena-option strong {
+  padding: 11px 12px 4px;
+  font: 600 14px/1.35 var(--font-display);
+}
+.arena-option small {
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b9bec9;
+}
+.arena-option input {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  background: #13151f;
+  border: 1px solid #d0b987;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 3px #0b0d14;
+  cursor: pointer;
+}
+.arena-option input:checked {
+  background: #ffdc86;
+  box-shadow: inset 0 0 0 3px #31231b, 0 0 0 3px #0b0d14;
+}
+.arena-option:hover { border-color: #bd9b60; }
+.arena-option:has(:checked) {
+  border-color: #ffda8e;
+  color: #ffdc92;
+  background: linear-gradient(#151927, #29231c);
+}
+.arena-option:has(:focus-visible) { outline: 2px solid #a0defa; outline-offset: 2px; }
+#arena-loading, #arena-notice {
+  position: fixed;
+  z-index: 501;
+  text-align: center;
+  color: #efd49c;
+}
+#arena-loading {
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 24px;
+  background: radial-gradient(ellipse at center, #192033, #080a11 66%);
+  font: 600 clamp(17px, 3vw, 28px) var(--font-display);
+  letter-spacing: .06em;
+}
+#arena-loading::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  border: 1px solid #dfb66f;
+  transform: rotate(45deg);
+  box-shadow: inset 0 0 0 5px #181c2b, inset 0 0 0 6px #aa844f;
+}
+#arena-notice {
+  bottom: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #161925;
+  padding: 12px;
+  border: 1px solid #c59853;
+  pointer-events: none;
+}
+.hud-turn-wrap { position: relative; }
+.time-pair {
+  position: absolute;
+  top: 0;
+  height: 38px;
+  width: 100%;
+  pointer-events: none;
+}
+.time-pair span {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  font-size: 11px;
+  background: var(--surface-slate);
+  border: 1px solid var(--border-brass);
+}
+.time-pair span:first-child { right: calc(100% + 5px); color: #ffbf8c; }
+.time-pair span:last-child { left: calc(100% + 5px); color: #ade6ff; }
+.time-pair b { font-size: 14px; font-variant-numeric: tabular-nums; color: #fff2d8; }
+.time-pair span:has(.running) { border-color: #e4c37b; background: #30291d; }
+.time-pair b.urgent { color: #ff9386; }
+@media (max-width: 1640px) {
+  .time-pair { display: flex; top: calc(100% + 4px); height: 24px; justify-content: center; gap: 4px; }
+  .time-pair span { position: static; padding: 0 7px; }
+}
+@media (max-width: 1040px) {
+  .hud-turn-wrap { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 440px) {
+  .hud-brand { padding: 0 5px; }
+  .hud-brand .brand-title { display: none; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-brand, .hud-turn .turn-counter, #new-match-modal .rpg-subtitle { display: none; }
+  .hud-bar { display: flex; align-items: flex-start; justify-content: space-between; }
+  .hud-turn-wrap { min-width: 163px; }
+  .hud-actions .btn-text { display: none; }
+  .hud-btn { padding: 0 6px; }
+  #new-match-modal .rpg-shell { padding: 4px 12px 8px; gap: 4px; }
+  #new-match-modal .rpg-nav-btn { padding: 5px 8px; }
+  #new-match-modal .rpg-footer { margin-top: 2px; padding-top: 4px; }
+}
+@media (max-width: 780px) {
+  #new-match-modal .rpg-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); padding: 6px 12px 12px; }
+  #nm-sidebar { min-width: 0; }
+  #new-match-modal .rpg-subtitle { display: none; }
+  #new-match-modal .rpg-scroll-area { max-height: none; }
+}
+@media (max-width: 560px) {
+  .arena-options { grid-template-columns: 1fr; }
+  .arena-option { grid-template-columns: 38% 1fr; padding: 0; }
+  .arena-option img { grid-row: span 2; height: 100%; min-height: 100px; }
+  .arena-option input { right: auto; left: 10px; }
+  .arena-option small { padding-bottom: 10px; }
+}

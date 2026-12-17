@@ -1,6 +1,11 @@
 import * as T from 'three';
-import type { ClockVisualState } from '../../src/game/cathedral';
+import type { ClockVisualState } from '../cathedral';
 import type { Library } from './kit';
+
+export function displayTime(ms: number, unlimited: boolean) {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return unlimited ? '∞' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
 
 function createDial(white: boolean, kit: Library) {
   const canvas = document.createElement('canvas');
@@ -18,15 +23,14 @@ function createDial(white: boolean, kit: Library) {
   dial.add(housing, rim, face);
   let previous = '';
   function update(state: ClockVisualState) {
-    const seconds = Math.ceil((white ? state.whiteMs : state.blackMs) / 1000);
+    const ms = white ? state.whiteMs : state.blackMs;
     const active = state.running && state.activeColor === (white ? 'w' : 'b');
-    const time = state.unlimited
-      ? '∞'
-      : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    const time = displayTime(ms, state.unlimited);
     const key = time + active;
     if (key === previous) return;
     previous = key;
-    const tint = white ? '#bceeff' : '#ffb874';
+    face.material.color.setScalar(!state.unlimited && ms <= 0 ? 0.38 : 1);
+    const tint = !state.unlimited && ms <= 30000 ? '#ff8974' : white ? '#bceeff' : '#ffb874';
     c.setTransform(1, 0, 0, 1, 256, 256);
     const enamel = c.createRadialGradient(0, 0, 60, 0, 0, 250);
     enamel.addColorStop(0, '#050710');
@@ -70,7 +74,7 @@ function createDial(white: boolean, kit: Library) {
   return { dial, update };
 }
 
-// Preview the same state shape consumed by the game without starting a match.
+// Presentation only. Timing, pauses and increments belong to the match controller.
 export function createClocks(kit: Library) {
   const root = new T.Group();
   const plinth = new T.CylinderGeometry(0.76, 0.85, 1.51, 8);
@@ -92,21 +96,11 @@ export function createClocks(kit: Library) {
     root.add(mount);
     return { mount, stem, dial, update, side: white ? 1 : -1 };
   });
-  const state: ClockVisualState = {
-    whiteMs: 600000,
-    blackMs: 600000,
-    activeColor: 'w',
-    running: false,
-    unlimited: false,
-  };
-  let started = 0;
-  function preview(mode: string) {
-    state.activeColor = mode === 'black' ? 'b' : 'w';
-    root.visible = mode !== 'hidden';
-    state.running = mode === 'white' || mode === 'black';
-    started = performance.now();
+  function setClockState(state: ClockVisualState) {
+    for (const clock of pair) clock.update(state);
   }
-  function layout(view: string, aspect: number, gameplay: boolean) {
+
+  function layout(view: string, aspect: number, gameplay: boolean, reversed = view === 'black') {
     const diagonal = view === 'angle' || view === 'aisle';
     const portrait = aspect < 0.85;
     // Narrow screens have more space beyond the back rank. The dials occupy
@@ -114,10 +108,11 @@ export function createClocks(kit: Library) {
     const rear = portrait && (gameplay || view === 'hall' || view === 'wide' || view === 'aisle');
     const scale = rear && gameplay ? 1.68 : 1.04;
     const height = rear ? 2.65 : 1.81;
-    root.rotation.y = diagonal ? (rear ? Math.atan2(7.4, 8.8) : 0.52) : 0;
+    const yaw = rear ? Math.atan2(7.4, 8.8) : 0.52;
+    root.rotation.y = diagonal ? (reversed ? -yaw : yaw) : 0;
     for (const { mount, stem, dial, side } of pair) {
       const offset = rear ? 4.55 : diagonal ? 8.66 : 7.37;
-      mount.position.set(side * offset, 0, rear ? (view === 'black' ? 8.13 : -8.13) : 0);
+      mount.position.set(side * offset, 0, rear ? (reversed ? 8.13 : -8.13) : 0);
       stem.position.y = -0.265;
       stem.scale.set(1.12, (height - stem.position.y - 0.82 * scale) / 1.4, 1.12);
       dial.scale.setScalar(scale);
@@ -144,21 +139,20 @@ export function createClocks(kit: Library) {
   const orientation = new T.Quaternion();
   const sightline = new T.Vector3();
   const position = new T.Vector3();
-  function update(now: number, camera: T.Camera, free: boolean) {
+  function update(camera: T.Camera, free: boolean) {
     if (!root.visible) return;
     // A near-side clock can mask the board during a side-on orbit.
     // Use the same foreground cutaway principle as the stone arcade.
     sightline.copy(camera.position).normalize();
-    const remaining = Math.max(0, 600000 - (now - started));
-    state.whiteMs = state.running && state.activeColor === 'w' ? remaining : 600000;
-    state.blackMs = state.running && state.activeColor === 'b' ? remaining : 600000;
     orientation.copy(root.quaternion).invert().multiply(camera.quaternion);
     for (const clock of pair) {
       clock.mount.getWorldPosition(position);
       clock.mount.visible = !free || position.dot(sightline) < 3.8;
       clock.dial.quaternion.copy(orientation);
-      clock.update(state);
     }
   }
-  return { root, layout, preview, update, fit };
+  function dialPosition(color: 'w' | 'b') {
+    return pair[color === 'w' ? 1 : 0].dial.getWorldPosition(new T.Vector3());
+  }
+  return { root, layout, setClockState, update, fit, dialPosition };
 }
