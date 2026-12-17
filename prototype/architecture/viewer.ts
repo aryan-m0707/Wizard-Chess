@@ -10,6 +10,7 @@ import { PieceInstancePool } from '../../src/game/pieceInstances';
 import { squareToWorld } from '../../src/game/types';
 import { loadKit, type Concept, type Quality, type XYZ } from './kit';
 import { buildHall } from './halls';
+import { createClocks } from './clocks';
 
 const byId = (id: string) => document.getElementById(id)!;
 const input = (id: string) => byId(id) as HTMLInputElement;
@@ -184,6 +185,12 @@ window.onkeydown = (e) => {
 
 async function start() {
   const [kit] = await Promise.all([loadKit(), loadTable()]);
+  const clocks = createClocks(kit);
+  table.add(clocks.root);
+  input('clock').onchange = () => {
+    clocks.preview(input('clock').value);
+    if (gameplay) preset();
+  };
   let hall = buildHall(kit, concept, tier.value as Quality);
   scene.add(hall.root);
   const solo = new T.Group();
@@ -207,7 +214,7 @@ async function start() {
   function fitBoard() {
     camera.updateMatrixWorld();
     const margin = Math.min(0.46, 148 / innerHeight);
-    let tangent = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
+    let tangent = Math.max(clocks.fit(camera), Math.tan(T.MathUtils.degToRad(camera.fov / 2)));
     for (const x of [-4.9, 4.9])
       for (const z of [-4.9, 4.9])
         for (const y of [0, 2.3]) {
@@ -221,7 +228,26 @@ async function start() {
     camera.fov = T.MathUtils.radToDeg(2 * Math.atan(tangent));
   }
 
+  function constrainCamera() {
+    if (concept === 'B' || !hall.root.visible) return;
+    const chamber = concept === 'C';
+    const eye = camera.position;
+    if (gameplay) return;
+    // Keep the orbit inside the piers and beneath the actual intersecting vaults.
+    const depth = chamber ? 5.2 : 4.3;
+    const limit = chamber ? 16.1 : 18.8;
+    eye.x = T.MathUtils.clamp(eye.x, -9.15, 9.15);
+    eye.z = T.MathUtils.clamp(eye.z, -limit, limit);
+    const bay = Math.abs(eye.z - 2 * depth * Math.round(eye.z / (2 * depth)));
+    const t = Math.min(Math.abs(eye.x) / (chamber ? 10.6 : 10.4), bay / depth);
+    const roof = (chamber ? 3.12 : 8.2) + (chamber ? 6.58 : 10) * Math.sqrt(Math.max(0, 1 - t * t));
+    eye.y = T.MathUtils.clamp(eye.y, 0.62, roof - 0.96);
+    camera.lookAt(controls.target);
+  }
+
   function cutaway() {
+    kit.perimeter.value = concept !== 'B' && gameplay ? 0.94 : 0;
+    if (!gameplay) hall.cutaway(0, 0);
     for (const mesh of hall.root.children) {
       if (mesh.name === 'Groin vault' || mesh.name === 'Star canopy') mesh.visible = !gameplay;
     }
@@ -254,6 +280,10 @@ async function start() {
         [0, chamber ? 5.05 : 5.95, chamber ? 13.52 : 15.18],
         [0, chamber ? 2.08 : 3.49, -2],
       ],
+      wide: [
+        [0, chamber ? 6.85 : 8.25, concept === 'B' ? 19 : chamber ? 16.1 : 18.8],
+        [0, chamber ? 1.37 : 2.43, 0],
+      ],
       aisle: [
         [8.12, 3.63, 10.57],
         [-3, 2.3, -3.61],
@@ -274,11 +304,17 @@ async function start() {
               [0, 6.44, -12.92],
             ]
           : [
-              [3.11, 2.17, -6.66],
-              [0, 3, -14.75],
+              [3.11, 2.17, -10.26],
+              [0, 3, -18.35],
             ],
     };
     gameplay = ['white', 'angle', 'black', 'top'].includes(view.value);
+    clocks.layout(view.value, aspect, gameplay);
+    const interiorLimit = chamber ? 18.5 : 21.8;
+    const gameplayLimit = (chamber ? 17.8 : 19.5) * scale;
+    controls.maxDistance = concept === 'B' ? 49 : gameplay ? gameplayLimit : interiorLimit;
+    controls.maxPolarAngle = gameplay && concept !== 'B' ? Math.PI / 3 : Math.PI;
+    controls.enablePan = !gameplay || concept === 'B';
     cutaway();
     camera.fov = gameplay
       ? aspect < 1
@@ -289,6 +325,7 @@ async function start() {
     camera.position.set(...position);
     controls.target.set(...look);
     controls.update();
+    constrainCamera();
     if (gameplay && input('fit').checked) fitBoard();
     camera.updateProjectionMatrix();
   }
@@ -445,6 +482,10 @@ async function start() {
     hall.root.visible = table.visible = cosmos.visible = false;
     view.value = 'free';
     gameplay = false;
+    kit.perimeter.value = 0;
+    controls.maxDistance = 49;
+    controls.maxPolarAngle = Math.PI;
+    controls.enablePan = true;
     camera.fov = 52;
     controls.target.set(0, 0, 0);
     camera.position
@@ -463,10 +504,16 @@ async function start() {
   function render(now: number) {
     kit.time.value = now * 0.001;
     controls.update();
-    // Cut away near-side masonry when the production camera rises above a vault.
-    camera.near = gameplay
-      ? Math.max(0.08, controls.getDistance() - (camera.aspect < 0.8 ? 10.7 : 8.2))
-      : 0.08;
+    constrainCamera();
+    if (table.visible) clocks.update(now, camera, view.value === 'free');
+    if (gameplay && concept !== 'B') {
+      const bearing = controls.getAzimuthalAngle();
+      hall.cutaway(Math.sin(bearing), Math.cos(bearing));
+    }
+    camera.near =
+      gameplay && concept === 'B'
+        ? Math.max(0.08, controls.getDistance() - (camera.aspect < 0.8 ? 10.7 : 8.2))
+        : 0.08;
     camera.updateProjectionMatrix();
     renderer.info.reset();
     renderer.setRenderTarget(target ?? null);

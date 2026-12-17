@@ -26,8 +26,16 @@ function foundation(h: Hall, concept: Concept) {
       h.lamp([x, -0.26, z], 0.83);
     }
   }
-  if (!celestial) h.box('floor', [0, -2, 0], [36, 0.46, 48]);
-  else {
+  if (!celestial) {
+    h.box('floor', [0, -2, 0], [110, 0.46, 110]);
+    for (const r of [10.02, 10.21, 11.17]) h.ring('bronze', [0, -1.773, 0], r, 0.033, flat);
+    for (const side of signs) {
+      for (const offset of [-2.48, 2.48]) {
+        h.box('bronze', [offset, -1.761, side * 13.8], [0.056, 0.018, 5.85]);
+      }
+      h.plane('dial', [0, -1.756, side * 12.82], 3.12, 3.12, flat);
+    }
+  } else {
     h.drum('iron', [0, -3.66, 0], 7.94, 3.75, 16, 1.23);
     for (let i = 0; i < 4; i++)
       h.local([0, 0, 0], (i * pi) / 2, () => {
@@ -157,17 +165,30 @@ function royal(h: Hall) {
   for (const side of signs) {
     h.local([0, 0, 0], (side * pi) / 2, () => {
       h.section = 'Choir aisles';
-      h.box('wall', [0, 8.7, -14.75], [44, 21, 0.9]);
-      h.box('wall', [0, 18.54, -12.47], [44, 0.66, 4.62]);
-      h.box('limestone', [0, 1, -14.1], [44, 0.39, 0.7]);
+      // The nave opens into a second aisle, then a row of raised chapels.
+      h.box('wall', [0, 18, -20.66], [44, 40, 0.9]);
+      h.box('limestone', [0, 15.4, -19.65], [44, 0.66, 1.37]);
+      h.section = 'Groin vault';
+      h.box('wall', [0, 18.57, -15.47], [44, 0.66, 10.38]);
+      h.section = 'Choir aisles';
+      h.box('limestone', [0, 0.44, -19.76], [44, 0.4, 1.16]);
+      for (let step = 0; step < 4; step++) {
+        h.box('wall', [0, -1.62 + step * 0.29, -18.07 - step * 0.36], [43, 0.3, 4.78 - step * 0.72]);
+      }
       for (let i = -2; i <= 2; i++) {
         const x = i * 8.6;
-        light(h, x, 1.26, -13.88, 1.43);
+        light(h, x, 0.7, -19.49, 1.38);
+        light(h, x, 15.68, -19.49, 1.19);
+        h.model('gothic_arch', [x, -1.78, -15.1], [2.04, 2.12, 1.48]);
+        for (const s of signs) {
+          h.model('cathedral_pillar', [x + 3.28 * s, -0.62, -18.78], [0.85, 1.53, 0.85]);
+          h.lamp([x + s * 2.74, -0.61, -17.98], 0.86);
+        }
         h.model('gothic_arch', [x, -1.78, -10.4], [2.11, 2.37, 1.73]);
       }
       for (let i = -3; i < 3; i++) {
         const x = (i + 0.5) * 8.6;
-        h.model('spur', [x, -1.76, -14.1], [1, 1.17, 1], [0, -pi / 2, 0]);
+        h.model('spur', [x, -1.76, -15.07], [1, 1.17, 1], [0, -pi / 2, 0]);
         h.model('cathedral_pillar', [x, -1.78, -10.4], [1.52, 1.41, 1.52]);
         if (Math.abs(x) > 6) h.lamp([x, -1.77, -8.94], 1.48);
         if (i !== -1 && i !== 0) banner(h, x, 7.75, -9.43, 2.1, 6.4);
@@ -176,14 +197,22 @@ function royal(h: Hall) {
           h.box('bronze', [x, 7.7, -9.09], [0.11, 0.13, 2.49]);
           h.box('iron', [x, 6.58, -7.88], [0.053, 2.27, 0.053]);
           h.drum('bronze', [x, 5.31, -7.88], 0.49, 0.52, 8, 0.09);
-          h.drum('honey', [x, 4.59, -7.88], 0.24, 0.87, 8, 1.37);
+          // Open cage around a hot core, with gold reflectors above and below.
+          h.drum('bronze', [x, 4.24, -7.88], 0.31, 0.13, 8, 0.64);
+          h.drum('honey', [x, 4.48, -7.88], 0.066, 0.37, 8, 2.8);
+          h.drum('wick', [x, 4.77, -7.88], 0.187, 0.4, 8, 0.045);
+          h.drum('wick', [x, 4.54, -7.88], 0.106, 0.22, 8, 1.78);
+          h.ring('honey', [x, 4.23, -7.88], 0.345, 0.023, flat);
+          h.ring('honey', [x, 5.035, -7.88], 0.395, 0.025, flat);
+          h.lampGlow([x, 4.67, -7.88], 3.85);
+          h.lamps.push(new T.Vector3(x, 4.67, -7.88).applyMatrix4(h.frame));
           h.drum('bronze', [x, 4.01, -7.88], 0.12, 0.39, 8, 3.6);
           for (let k = 0; k < 6; k++) {
             const angle = (k * pi) / 3;
             h.box(
               'iron',
               [x + 0.33 * Math.cos(angle), 4.63, -7.88 + 0.33 * Math.sin(angle)],
-              [0.067, 0.94, 0.069]
+              [0.048, 0.9, 0.048]
             );
           }
         }
@@ -191,7 +220,8 @@ function royal(h: Hall) {
     });
     h.local([0, 0, 0], side > 0 ? 0 : pi, () => {
       h.section = 'Royal apse';
-      h.box('wall', [0, 8.65, -22.05], [30, 21, 1]);
+      h.box('wall', [0, 18, -22.05], [42, 40, 1]);
+      h.model('gothic_arch', [0, -1.74, -21.12], [3.16, 3.53, 1.43]);
       for (const sx of signs) {
         h.model('cathedral_pillar', [sx * 6.1, -1.78, -20.7], [1.8, 2.45, 1.8]);
         banner(h, sx * 7.87, 9, -19.8, 2.4, 8.4);
@@ -267,56 +297,71 @@ function observatory(h: Hall) {
     h.ring(i === 1 ? 'astral' : 'bronze', [0, -2.9 - i * 0.45, 0], 10.6 + 0.86 * i, 0.072, flat);
 }
 
-function archive(h: Hall) {
+function reliquary(h: Hall, x: number, center: boolean) {
+  // Nested arches draw the eye through the tombs into a second, colder bay.
+  h.local([x, 0, 0], 0, () => {
+    h.model('gothic_arch', [0, -1.78, -10.78], [2.49, 1.87, 1.7]);
+    h.model('gothic_arch', [0, -1.78, -14.3], [1.91, 1.57, 1.12]);
+    for (const side of signs) {
+      h.box('wall', [side * 4.77, 3.6, -15.06], [0.85, 11.1, 8.42]);
+      h.model('cathedral_pillar', [side * 3.76, -1.77, -13.57], [1.06, 0.97, 1.06]);
+      h.model('spur', [side * 4.47, -1.78, -16.32], [0.8, 0.99, 0.72], [0, -pi / 2, 0]);
+      h.lamp([side * 2.83, -1.77, -12.04], 1.05);
+    }
+    h.box('recess', [0, 3.6, -18.94], [10.5, 11.16, 0.64]);
+    for (let i = 0; i < 4; i++)
+      h.box('limestone', [0, -1.66 + 0.22 * i, -16.36 - 0.29 * i], [6.2 - 0.35 * i, 0.24, 4.64 - 0.58 * i]);
+    h.plane('dial', [0, 3.53, -18.53], 6.24, 6.24);
+    h.ring('bronze', [0, 3.53, -18.38], 2.36, 0.071);
+    h.ring('limestone', [0, 3.53, -18.52], 3.27, 0.24);
+    h.model('hourglass', [0, -0.875, -16.66], [1.67, 1.96, 1.67]);
+    const gem = h.shape('oath stone', () => new T.OctahedronGeometry());
+    h.add(gem, 'amethyst', [0, 3.55, -16.66], [0.85, 1.55, 0.85], [0, pi / 4, 0]);
+    h.add(gem, 'astral', [0, 3.55, -16.66], [0.693, 1.74, 0.693]);
+    h.ring('bronze', [0, 3.55, -16.66], 1.72, 0.056, [0, 0.42, 0]);
+    h.ring('bronze', [0, 3.55, -16.66], 1.38, 0.039, [1.08, -0.46, 0]);
+    h.radiance([0, 3.55, -15.99], 6.63);
+    if (center) {
+      h.model('shrine', [0, -1.76, -11.5], [1.25, 1.17, 1]);
+      h.plane('dial', [0, 0.225, -11.5], 1.69, 1.69, flat);
+    }
+  });
+}
+
+function sanctuary(h: Hall) {
   for (let i = -1; i <= 1; i++) vault(h, 10.6, 5.2, 3.12, 6.58, i * 10.4, i === -1);
   for (const side of signs) {
     h.local([0, 0, 0], (side * pi) / 2, () => {
-      h.section = 'Scriptorium';
-      h.box('wall', [0, 4.2, -12.51], [32, 12.6, 1]);
-      h.box('wall', [0, 10, -11.44], [32, 0.72, 2.12]);
-      h.model('cathedral_pillar', [15.6, -1.77, -10.6], [1.68, 0.72, 1.68]);
+      h.section = 'Groin vault';
+      h.box('wall', [0, 10.03, -14.85], [39, 0.66, 8.78]);
+      h.section = 'Oath chapels';
+      h.box('wall', [0, 18, -19.52], [39, 40, 0.7]);
+      h.box('limestone', [0, 9.63, -14.35], [38.68, 0.45, 8.53]);
+      h.box('bronze', [0, 9.46, -10.42], [38.68, 0.06, 0.12]);
       for (let i = -1; i <= 1; i++) {
-        const x = i * 10.4;
-        h.model('gothic_arch', [x, -1.78, -10.78], [2.49, 1.87, 1.7]);
-        h.model('cathedral_pillar', [x - 5.2, -1.78, -10.6], [1.68, 0.72, 1.68]);
-        if (i !== 0) h.lamp([x, -1.77, -8.6], 1.3);
-        for (const dx of [-3.74, -1.24, 1.24, 3.74]) {
-          h.box('oak', [x + dx, 2, -11.32], [0.15, 6.37, 0.54]);
-          h.box('bronze', [x + dx, 2, -11.034], [0.036, 6.33, 0.054]);
-        }
-        h.box('oak', [x, 5.26, -11.43], [7.77, 0.27, 0.85]);
-        h.box('bronze', [x, 5.39, -11.42], [7.86, 0.063, 0.9]);
-        h.ring('bronze', [x, 5.96, -11.51], 0.55, 0.064);
-        h.drum('umber', [x, 5.96, -11.52], 0.53, 0.07, 20, 1, upright);
-        for (const s of signs) {
-          h.box('bronze', [x, 5.96, -11.43], [0.077, 0.91, 0.1], [0, 0, s * 0.57]);
-          h.box('bronze', [x + 0.83 * s, 5.64, -11.52], [0.94, 0.063, 0.08], [0, 0, -s * 0.47]);
-        }
-        h.box('bronze', [x, 5.96, -11.4], [0.085, 1.41, 0.12]);
-        h.model('shrine', [x, -1.76, -10.15]);
-        for (let j = -1; j <= 1; j++) {
-          h.box('oak', [x + 2.48 * j, 2, -11.94], [2.5, 6.2, 0.46]);
-          for (let r = 0; r < 8; r++) {
-            const y = -0.96 + r * 0.78;
-            h.box('bronze', [x + 2.48 * j, y, -11.66], [2.5, 0.08, 0.68]);
-            const books = h.quality === 'low' ? 5 : 13;
-            for (let k = 0; k < books; k++) {
-              const seed = k * 17 + r * 23 + j * 5 + 7;
-              const height = 0.46 + 0.026 * (seed % 10);
-              const width = 2.35 / books;
-              const color = (['wine', 'hide', 'indigo', 'oak'] as const)[seed % 4];
-              const bx = x + 2.48 * j + (k - (books - 1) / 2) * width;
-              h.box(color, [bx, y + height / 2 + 0.04, -11.47], [width * 0.93, height, 0.31]);
-              if (h.quality !== 'low')
-                h.box('bronze', [bx, y + height * 0.66, -11.303], [width * 0.87, 0.033, 0.036]);
-            }
-          }
-        }
+        h.model('gothic_arch', [10.4 * i, 9.71, -10.75], [2.5, 2.68, 1.47]);
+        light(h, 10.4 * i, 10.15, -18.67, 1.22);
       }
+      for (const end of signs) {
+        h.box('wall', [17.5 * end, 4.1, -11.57], [4.06, 12, 1.97]);
+        h.model('cathedral_pillar', [18.2 * end, -1.77, -10.6], [1.21, 1.58, 1.21]);
+      }
+      for (let i = -2; i <= 1; i++) {
+        h.model('cathedral_pillar', [(i + 0.5) * 10.4, -1.77, -10.6], [1.68, 0.72, 1.68]);
+      }
+      for (let i = -1; i <= 1; i++) reliquary(h, i * 10.4, i === 0);
     });
-    h.local([0, 0, 0], side > 0 ? 0 : pi, () => {
+    h.local([0, 0, -3.6 * side], side > 0 ? 0 : pi, () => {
+      h.section = 'Groin vault';
+      h.box('wall', [0, 10, -13.82], [21.2, 0.68, 3.68]);
       h.section = 'Sealed gate';
-      h.box('wall', [0, 4.2, -16.1], [26, 13, 1]);
+      h.box('wall', [0, 18, -16.1], [40, 40, 1]);
+      h.box('limestone', [0, 9.24, -15.18], [39.4, 0.55, 1.2]);
+      h.box('bronze', [0, 9.05, -14.54], [39.4, 0.07, 0.15]);
+      for (let i = -2; i <= 2; i++) {
+        h.model('gothic_arch', [i * 6.83, 9.38, -15.11], [1.69, 2.39, 1.6]);
+        light(h, i * 6.83, 10.01, -14.99, 0.88);
+      }
       for (const sx of signs) {
         h.model('cathedral_pillar', [sx * 5.18, -1.77, -14.7], [1.37, 1.41, 1.37]);
         light(h, sx * 7.61, -0.3, -15.12, 0.79);
@@ -364,6 +409,6 @@ export function buildHall(kit: Library, concept: Concept, quality: Quality) {
   foundation(hall, concept);
   if (concept === 'A') royal(hall);
   if (concept === 'B') observatory(hall);
-  if (concept === 'C') archive(hall);
+  if (concept === 'C') sanctuary(hall);
   return hall.finish();
 }

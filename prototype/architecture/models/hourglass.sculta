@@ -1,0 +1,10 @@
+# Octagonal guardian of the hours. A pierced capital and four gilded claws.
+foot = revolve([(0.69,0),(0.69,0.11),(0.62,0.18),(0.57,0.18),(0.57,0.28),(0.46,0.33),(0.37,0.42),(0.30,0.49),(0.25,0.98),(0.36,1.18),(0.53,1.33),(0.54,1.42),(0.39,1.46),(0.27,1.35),(0,1.35)],segs=8)
+  | cut([box(0.15,1.6,0.18,z0=1.22) | rot(0,0,45*i) for i in range(4)])
+  | mat("limestone")
+_fin = extrude2d([(0.28,0.42),(0.48,0.3),(0.37,0.94),(0.65,1.54),(0.48,1.37),(0.25,1.04)],-0.045,0.045) | rot(90,0,0)
+mount = union([_fin | rot(0,0,45+90*i) for i in range(4)])
+  | add(cyl(0.59,0.055,segs=8,z0=0.21))
+  | add(cyl(0.35,0.08,segs=8,z0=0.91))
+  | add(torus(0.51,0.04,segs=24,rings=6) | move(0,0,1.38))
+  | mat("ormolu")

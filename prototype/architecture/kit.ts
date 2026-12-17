@@ -13,7 +13,7 @@ const glow = paint(halo, 128);
 export async function loadKit() {
   const loader = new GLTFLoader();
   const library = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>();
-  const files = ['meridian', 'spur', 'shrine', 'vesper'];
+  const files = ['meridian', 'spur', 'shrine', 'vesper', 'hourglass'];
   for (const base of ['cathedral_pillar', 'royal_brazier', 'gothic_arch']) {
     files.push(base + '_high', base + '_opt');
   }
@@ -41,6 +41,7 @@ export async function loadKit() {
   );
   const lightField = { value: null as T.Texture | null };
   const illumination = { value: 1 };
+  const perimeter = { value: 0 };
   const time = { value: 0 };
   const fire = new T.MeshBasicMaterial({ color: 0xffb733 });
   fire.onBeforeCompile = (shader) => {
@@ -76,6 +77,7 @@ export async function loadKit() {
     // Metric projection keeps mortar courses continuous across scaled instances.
     material.onBeforeCompile = (shader) => {
       shader.uniforms.lightField = lightField;
+      shader.uniforms.perimeter = perimeter;
       shader.uniforms.illumination = illumination;
       shader.vertexShader =
         'varying vec3 hallPosition;\n' +
@@ -91,7 +93,7 @@ export async function loadKit() {
       `
         );
       shader.fragmentShader =
-        'uniform sampler2D lightField; uniform float illumination; varying vec3 hallPosition;\n' +
+        'uniform sampler2D lightField; uniform float illumination; uniform float perimeter; varying vec3 hallPosition;\n' +
         shader.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -109,6 +111,7 @@ export async function loadKit() {
           float falloff = 1. / (1. + .19 * pow(abs(hallPosition.y-.3),2.));
           falloff = mix(falloff,.77, smoothstep(.01,.24,wash.b-wash.r));
           outgoingLight += diffuseColor.rgb * wash * falloff * 4. * illumination;
+          outgoingLight *= 1. - perimeter * smoothstep(12.,27.,length(hallPosition.xz));
           #include <opaque_fragment>
         `
           );
@@ -140,7 +143,7 @@ export async function loadKit() {
     floor: stone(slate, 0x676978, 0.61),
     bronze: new T.MeshStandardMaterial({ color: gold, metalness: 0.69, roughness: 0.39 }),
     iron: new T.MeshStandardMaterial({ color: 0x30303d, metalness: 0.58, roughness: 0.46 }),
-    umber: new T.MeshStandardMaterial({ color: 0x361826, roughness: 0.94 }),
+    recess: new T.MeshStandardMaterial({ color: 0x131424, roughness: 0.94 }),
     velvet: new T.MeshStandardMaterial({ map: paint(standard, 512), side: T.DoubleSide }),
     rose: basic(paint(rose), 1.48),
     glass: basic(paint(lancet), 0.87),
@@ -149,13 +152,17 @@ export async function loadKit() {
     flame: fire,
     honey: new T.MeshBasicMaterial({ color: new T.Color(2.3, 0.81, 0.21) }),
     wax: new T.MeshStandardMaterial({ color: 0xffc98a }),
-    oak: new T.MeshStandardMaterial({ color: 0x372229 }),
-    wine: new T.MeshStandardMaterial({ color: 0x54242a }),
-    hide: new T.MeshStandardMaterial({ color: 0x644432 }),
-    indigo: new T.MeshStandardMaterial({ color: 0x233046 }),
+    amethyst: new T.MeshStandardMaterial({
+      color: 0x6c64bf,
+      emissive: 0x392285,
+      metalness: 0.3,
+      roughness: 0.18,
+      flatShading: true,
+    }),
+    wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
-  return { library, materials, lightField, illumination, time };
+  return { library, materials, lightField, illumination, time, perimeter };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -177,6 +184,8 @@ function transform(at: XYZ, size: XYZ, angles: XYZ) {
 export class Hall {
   root = new T.Group();
   triangles = 0;
+  private cutawayBatches: { mesh: T.InstancedMesh; matrices: T.Matrix4[] }[] = [];
+  private bearing = new T.Vector2();
   batches = new Map<string, Batch>();
   shapes = new Map<string, T.BufferGeometry>();
   frame = new T.Matrix4();
@@ -288,6 +297,13 @@ export class Hall {
     this.flares.add(sprite);
   }
 
+  lampGlow(at: XYZ, diameter: number) {
+    const flare = new T.Sprite(this.glowMaterial);
+    flare.position.set(...at).applyMatrix4(this.frame);
+    flare.scale.setScalar(diameter);
+    this.flares.add(flare);
+  }
+
   lamp(at: XYZ, scale = 1) {
     const [x, y, z] = at;
     this.model('royal_brazier', at, [scale, scale, scale]);
@@ -318,10 +334,7 @@ export class Hall {
         [0, 0, 0.22 * i - 0.11]
       );
     }
-    const flare = new T.Sprite(this.glowMaterial);
-    flare.position.copy(this.lamps.at(-1)!);
-    flare.scale.setScalar(4.6 * scale);
-    this.flares.add(flare);
+    this.lampGlow([x, fire.y, z], 4.6 * scale);
   }
 
   finish() {
@@ -332,6 +345,10 @@ export class Hall {
       mesh.name = label;
       mesh.receiveShadow = label === 'Dais';
       this.root.add(mesh);
+      if (label !== 'Dais' && label !== 'Groin vault') {
+        mesh.computeBoundingSphere();
+        this.cutawayBatches.push({ mesh, matrices });
+      }
     }
     this.root.add(this.flares);
     this.lightMap = paint((c) => {
@@ -360,6 +377,28 @@ export class Hall {
     }, 512);
     this.kit.lightField.value = this.lightMap;
     return this;
+  }
+
+  // Keep whole columns and recesses on the far side. Slicing through them
+  // with the near plane exposed hollow surfaces and clipped the pavement.
+  cutaway(x: number, z: number) {
+    if (Math.abs(x - this.bearing.x) + Math.abs(z - this.bearing.y) < 0.001) return;
+    this.bearing.set(x, z);
+    // Remove camera-side spans before their projecting ribs cross the
+    // board. Keep the returns of the two far aisles for peripheral depth.
+    const edge = Math.abs(x * z) > 0.2 ? 0.1 : 5.9;
+    for (const { mesh, matrices } of this.cutawayBatches) {
+      let count = 0;
+      for (const matrix of matrices) {
+        const e = matrix.elements;
+        if (e[12] * x + e[14] * z <= edge) mesh.setMatrixAt(count++, matrix);
+      }
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const sprite of this.flares.children) {
+      sprite.visible = sprite.position.x * x + sprite.position.z * z <= edge;
+    }
   }
 
   dispose() {
