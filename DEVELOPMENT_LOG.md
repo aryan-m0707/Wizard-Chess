@@ -108,3 +108,9 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Branched from `ab7c3f7` and committed the isolated Three.js inspector and three halls at `7dbf2e8`. Authored four new Sculta modules with strict MCP evaluation and GLB export.
 - Captured 15 views and compared High and Low in Edge on Intel Iris Xe. High averaged 53.0 FPS for the royal nave, 60.0 for the observatory and 59.3 for the archive at 1440 × 900. See the [review and measurements](prototype/architecture/README.md).
 - Passed isolated TypeScript, production build, 10 clock tests and four viewport checks. Awaiting manual concept approval on `experiment/phase-4a-architecture`.
+
+## 2026-12-17 — Phase 4A refinement
+
+- Refined the isolated showcase at `1c88215`. Added illuminated lanterns and a deeper arcade in A, replaced shelving with six relic chapels in C and limited zoom in both. Preserved B's architecture and camera range.
+- Modeled a pierced pedestal in Sculta and added camera-facing clock previews for both players. No production changes.
+- Verified the build, prototype types, 10 clock tests and four Edge viewport sizes. All three Hall views averaged 60 FPS over short desktop samples. Added the [gameplay and maximum-zoom comparison](prototype/architecture/README.md#gameplay-and-zoom-review) for manual approval.
