@@ -13,7 +13,7 @@ import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import type { CathedralQualityTier, ClockVisualState } from './cathedral';
-import { distanceLimit, distanceScale, environmentId, framePreset, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
+import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
 import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
@@ -167,6 +167,8 @@ export class WizardChessGame {
   private gameMode: GameMode = 'ai';
   private humanColor: PieceColor = 'w';
   private cameraPresetIndex = 0;
+  private previousDistance = 0;
+  private appliedGalleryAngle = 0;
 
   // Match lifecycle & menus
   private mainMenuOpen = true;
@@ -664,6 +666,7 @@ export class WizardChessGame {
   }
 
   private configureCamera() {
+    if (this.camera.view?.enabled) this.camera.clearViewOffset();
     const id = this.cathedral?.id ?? this.prefs.environment;
     const aspect = this.camera.aspect;
     this.controls.maxDistance = distanceLimit(id, aspect);
@@ -3063,7 +3066,33 @@ export class WizardChessGame {
       }
     }
 
+    const distance = this.controls.getDistance();
+    if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
+      if (this.mainMenuOpen || this.cameraPresetIndex === 2 || this.camTween?.active && this.camTween.orbit) {
+        this.appliedGalleryAngle = 0;
+      } else if (!this.camTween?.active && !this.isAnimating && !this.isEndingCinematic && Math.abs(distance - this.previousDistance) > 0.001) {
+        const direction = this.camera.position.clone().sub(this.controls.target);
+        const orbit = new THREE.Spherical().setFromVector3(direction);
+        const bias = galleryAngle(distance, this.controls.maxDistance);
+        const delta = THREE.MathUtils.clamp(bias - this.appliedGalleryAngle,
+          this.controls.minPolarAngle - orbit.phi, this.controls.maxPolarAngle - orbit.phi);
+        orbit.phi += delta;
+        this.appliedGalleryAngle += delta;
+        this.camera.position.setFromSpherical(orbit).add(this.controls.target);
+      }
+      // Keep the aim on the board. Shift the lens to include the clerestory
+      // in long landscape shots, using the same projection for raycasting.
+      const shift = THREE.MathUtils.smoothstep(distance, 22, this.controls.maxDistance)
+        * THREE.MathUtils.smoothstep(this.camera.aspect, 1, 1.6)
+        * THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 0.4, 1) * 0.14;
+      if (shift > 0) {
+        if (!this.camera.view?.enabled || this.camera.view.offsetY !== -shift) {
+          this.camera.setViewOffset(this.camera.aspect, 1, 0, -shift, this.camera.aspect, 1);
+        }
+      } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
+    }
     this.controls.update();
+    this.previousDistance = this.controls.getDistance();
 
     if (this.cathedral?.id === 'legacy') {
       this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -15.4, 15.4);

@@ -8,9 +8,9 @@ import { createClocks } from './clocks';
 
 export type Environment = Concept | 'legacy';
 export const rooms = {
-  A: { name: 'Royal Forbidden Cathedral', distance: 27, polar: 1.13, fog: 0x101d3a, density: 0.015 },
+  A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 1.26, fog: 0x101d3a, density: 0.0105 },
   B: { name: 'Celestial Sanctum', distance: 49, polar: 1.29, fog: 0x101d3a, density: 0.014 },
-  C: { name: 'Forgotten Wizard’s Chamber', distance: 25, polar: 1.1, fog: 0x161326, density: 0.017 },
+  C: { name: 'Forgotten Wizard’s Chamber', distance: 38, polar: 1.24, fog: 0x161326, density: 0.012 },
   legacy: { name: 'Legacy Cathedral', distance: 21, polar: Math.PI * 0.46, fog: 0x090d17, density: 0.0155 },
 };
 
@@ -20,8 +20,14 @@ export function environmentId(value: unknown): Environment {
 
 export function distanceScale(aspect: number, id: Environment) {
   // Leave zoom travel on phones. framePreset fits the rest with the lens.
-  const max = id === 'A' || id === 'C' ? 1.23 : 1.72;
-  return T.MathUtils.clamp(0.84 / aspect, 1, max);
+  if (id === 'A' || id === 'C') return T.MathUtils.clamp(0.94 / aspect, 1.15, 1.42);
+  return T.MathUtils.clamp(0.84 / aspect, 1, 1.72);
+}
+
+// Bias long dolly shots toward the distant gallery instead of the pavement.
+// Apply only the change in angle, leaving manual orbit and the top view free.
+export function galleryAngle(distance: number, limit: number) {
+  return 0.39 * T.MathUtils.smoothstep(distance, 21, limit);
 }
 
 export function distanceLimit(id: Environment, aspect: number) {
@@ -51,14 +57,15 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   const group = new T.Group();
   group.add(hall.root, clocks.root);
   if (id === 'B') group.add(nightSky());
-  kit.perimeter.value = id === 'B' ? 0 : 0.66;
+  kit.perimeter.value = id === 'B' ? 0 : 0.46;
   for (const part of hall.root.children) {
     if (part.name === 'Groin vault') part.visible = false;
   }
   if (tier !== 'low') {
     for (const sign of [-1, 1]) {
       const fire = new T.PointLight(0xff8336, 20, 10);
-      fire.position.set(sign * 6.47, 1.34, -6.47);
+      const corner = id === 'B' ? 6.47 : 8.45;
+      fire.position.set(sign * corner, 1.34, -corner);
       group.add(fire);
     }
   }

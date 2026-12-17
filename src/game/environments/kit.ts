@@ -104,6 +104,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
     })
   );
   const lightField = { value: null as T.Texture | null };
+  const fieldWidth = { value: concept === 'A' || concept === 'C' ? 120 : 64 };
   const illumination = { value: 1 };
   const perimeter = { value: 0 };
   const time = { value: 0 };
@@ -141,6 +142,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
     // Metric projection keeps mortar courses continuous across scaled instances.
     material.onBeforeCompile = (shader) => {
       shader.uniforms.lightField = lightField;
+      shader.uniforms.fieldWidth = fieldWidth;
       shader.uniforms.perimeter = perimeter;
       shader.uniforms.illumination = illumination;
       shader.vertexShader =
@@ -157,7 +159,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
       `
         );
       shader.fragmentShader =
-        'uniform sampler2D lightField; uniform float illumination; uniform float perimeter; varying vec3 hallPosition;\n' +
+        'uniform sampler2D lightField; uniform float fieldWidth; uniform float illumination; uniform float perimeter; varying vec3 hallPosition;\n' +
         shader.fragmentShader
           .replace(
             '#include <map_fragment>',
@@ -171,7 +173,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
           .replace(
             '#include <opaque_fragment>',
             `
-          vec3 wash = texture2D(lightField,hallPosition.xz/64.+.5).rgb;
+          vec3 wash = texture2D(lightField,hallPosition.xz/fieldWidth+.5).rgb;
           float falloff = 1. / (1. + .19 * pow(abs(hallPosition.y-.3),2.));
           falloff = mix(falloff,.77, smoothstep(.01,.24,wash.b-wash.r));
           outgoingLight += diffuseColor.rgb * wash * falloff * 4. * illumination;
@@ -227,7 +229,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
   if (concept === 'B') Object.values(materials).forEach(protectCourt);
-  return { library, materials, lightField, illumination, time, perimeter };
+  return { library, materials, lightField, fieldWidth, illumination, time, perimeter };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -411,7 +413,7 @@ export class Hall {
       mesh.name = label;
       mesh.receiveShadow = label === 'Dais';
       this.root.add(mesh);
-      if (label !== 'Dais' && label !== 'Groin vault') {
+      if (label !== 'Dais' && label !== 'Groin vault' && label !== 'Enclosure') {
         mesh.computeBoundingSphere();
         this.cutawayBatches.push({ mesh, matrices });
       }
@@ -421,9 +423,10 @@ export class Hall {
       c.fillStyle = '#000';
       c.fillRect(0, 0, 1024, 1024);
       c.globalCompositeOperation = 'lighter';
+      const pixels = 1024 / this.kit.fieldWidth.value;
       for (const { x, z } of this.windows) {
-        const u = 512 + 16 * x,
-          v = 512 - 16 * z;
+        const u = 512 + pixels * x,
+          v = 512 - pixels * z;
         const pool = c.createRadialGradient(u, v, 0, u, v, 165);
         pool.addColorStop(0, '#4268cd');
         pool.addColorStop(1, '#000');
@@ -431,9 +434,9 @@ export class Hall {
         c.fillRect(u - 166, v - 166, 332, 332);
       }
       for (const { x, z } of this.lamps) {
-        const u = 512 + 16 * x,
-          v = 512 - 16 * z;
-        const pool = c.createRadialGradient(u, v, 0, u, v, 99);
+        const u = 512 + pixels * x,
+          v = 512 - pixels * z;
+        const pool = c.createRadialGradient(u, v, 0, u, v, 99 * pixels / 16);
         pool.addColorStop(0, '#ffb15b');
         pool.addColorStop(0.36, '#a34a17');
         pool.addColorStop(1, '#000');

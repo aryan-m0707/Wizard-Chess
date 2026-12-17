@@ -10,7 +10,7 @@ const vite = await createServer({
 });
 after(() => vite.close());
 const load = path => vite.ssrLoadModule('/src/game/' + path + '.ts');
-const { environmentId, distanceLimit, framePreset } = await load('environments/arena');
+const { environmentId, distanceLimit, distanceScale, framePreset, galleryAngle } = await load('environments/arena');
 const { createClocks } = await load('environments/clocks');
 const { modelNames } = await load('environments/kit');
 const { ForbiddenCathedral } = await load('cathedral');
@@ -77,12 +77,12 @@ test('production sync paints authoritative seconds, reuses textures, and handles
 
 test('zoom limits and clock placement follow viewport and camera side', t => {
   const { clocks } = fixture(t);
-  for (const [hall, limit] of [['A', 27], ['C', 25], ['B', 49], ['legacy', 21]]) {
+  for (const [hall, limit] of [['A', 41], ['C', 38], ['B', 49], ['legacy', 21]]) {
     assert.equal(distanceLimit(hall, 1.6), limit);
     assert.equal(distanceLimit(hall, 0.45), hall === 'legacy' ? 28.5 : limit);
   }
-  for (const aspect of [0.46, 1.14, 1.78]) for (const side of [-1, 1]) {
-    const scale = aspect < 1 ? 1.72 : 1;
+  for (const id of ['A', 'B', 'C']) for (const aspect of [0.46, 1.14, 1.78]) for (const side of [-1, 1]) {
+    const scale = distanceScale(aspect, id);
     const pos = new Vector3(0, 10.6, 10.8 * side).multiplyScalar(scale);
     const target = new Vector3(0, 0.4, 0);
     const fov = framePreset({ clocks }, 44, aspect, 720, pos, target, side === 1 ? 0 : 3);
@@ -97,6 +97,19 @@ test('zoom limits and clock placement follow viewport and camera side', t => {
       const p = mount.children[1].getWorldPosition(new Vector3()).project(camera);
       assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
     }
+  }
+});
+
+test('enclosed halls retain zoom travel and stay inside the nave at full orbit', () => {
+  for (const [id, halfWidth, halfLength, crown] of [
+    ['A', 20.21 * 2.1, 30.15 * 1.72, 19.97 * 2.28 - 1.77],
+    ['C', 19.17 * 2, 29.6 * 1.62, 20.75 * 2.08 - 1.77],
+  ]) {
+    const limit = distanceLimit(id, 0.46);
+    assert.ok(limit < halfWidth && limit < halfLength && limit + 0.4 < crown);
+    assert.ok(limit > 15 * distanceScale(0.46, id) + 15);
+    assert.equal(galleryAngle(20, limit), 0);
+    assert.ok(galleryAngle(30, limit) > 0 && galleryAngle(30, limit) < galleryAngle(limit, limit));
   }
 });
 
