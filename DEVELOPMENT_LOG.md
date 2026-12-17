@@ -132,3 +132,7 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 
 - Added a bay at each player end in A and C, widened both aisles and the central court, raised arches and vaults, and extended the light map. Gameplay zoom now reaches 41 and 38 units with a gradually lower viewing angle. Hall B retains its existing layout and camera settings.
 - Verified the production build, prototype types, all 16 tests, drag and touch moves, full orbits and maximum-zoom selection. Saved [matched gameplay captures and measurements](PHASE_4B_REPORT.md) for manual review of `2331921`.
+
+## 2026-12-18 — Phase 5A reference
+
+- Started from verified Phase 4B tip `8d0eccb` on the dedicated Phase 5A branch. Captured matched production views, three tiers, bloom bypass, orbit, combat, GPU timing and nine room changes. [Method and data](PHASE_5A.md).
