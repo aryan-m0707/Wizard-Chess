@@ -102,3 +102,9 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Confirmed checkpoint `6bfcdd0` on `experiment/phase-3-sculta` and reused the existing Windows Codex stdio configuration, repo-scoped Sculta skill, and cached `sculta-3d@0.4.7` package.
 - Verified Codex MCP `tx`, `eval`, `inspect`, and `export` with a watertight box and rollback. Verified the offline CLI fallback and both GLB 2.0 exports outside the repository.
 - Recorded the Windows configuration and GPT-6.3 Astra session setup in the Sculta docs.
+
+## 2026-12-17 — Phase 4A architecture studies
+
+- Branched from `ab7c3f7` and committed the isolated Three.js inspector and three halls at `7dbf2e8`. Authored four new Sculta modules with strict MCP evaluation and GLB export.
+- Captured 15 views and compared High and Low in Edge on Intel Iris Xe. High averaged 53.0 FPS for the royal nave, 60.0 for the observatory and 59.3 for the archive at 1440 × 900. See the [review and measurements](prototype/architecture/README.md).
+- Passed isolated TypeScript, production build, 10 clock tests and four viewport checks. Awaiting manual concept approval on `experiment/phase-4a-architecture`.
