@@ -127,3 +127,8 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Enlarged the architecture around the fixed court in A and C. Extended paving, lifted C’s vault spring and allowed 27 and 25 units of zoom respectively.
 - Restored all twelve Sanctum bays and the canopy. A ten-second High orbit at 1280 × 720 held 309 architectural instances, averaging 60.0 FPS with 16.9 ms P95.
 - Removed the Combat Log and made the Fallen drawer conditional on captures. Verified moves, capture, undo, Chronicle, emulated touch, production build, prototype types and 15 automated tests. See the [review captures](PHASE_4B_REPORT.md#gameplay-refinement).
+
+## 2026-12-18 — Expanded playable interiors
+
+- Added a bay at each player end in A and C, widened both aisles and the central court, raised arches and vaults, and extended the light map. Gameplay zoom now reaches 41 and 38 units with a gradually lower viewing angle. Hall B retains its existing layout and camera settings.
+- Verified the production build, prototype types, all 16 tests, drag and touch moves, full orbits and maximum-zoom selection. Saved [matched gameplay captures and measurements](PHASE_4B_REPORT.md) for manual review of `2331921`.

@@ -2,6 +2,24 @@
 
 The game is ready for manual gameplay review on `feature/phase-4b-environment-integration`. Open [the local production preview](http://127.0.0.1:4174/). To relaunch, use `npm run build` and `npm run preview -- --host 127.0.0.1 --port 4174 --strictPort`.
 
+## Expanded interiors · December 18
+
+The current implementation at `2331921` adds one bay at each end of both halls. The Royal Cathedral has seven vaulted bays and the Forgotten Chamber has five. Both have a wider stepped court and longer lamp-lined approaches. Measurements use world units from the board center to the inner wall faces and from the pavement to the nominal vault crown.
+
+| Hall | Distance to each end | Distance to each side | Vault height | Maximum gameplay zoom |
+| --- | ---: | ---: | ---: | ---: |
+| A | 33.4 → 51.9 | 31.3 → 42.4 | 31.0 → 45.5 | 27 → 41 |
+| C | 28.4 → 48.0 | 28.4 → 38.3 | 30.7 → 43.2 | 25 → 38 |
+
+Past 21 units, zoom gradually lowers the viewing angle. Wide landscape shots include more of the upper galleries. The overhead preset keeps its angle. The four enclosing walls stay present through the orbit while foreground architecture still clears the board. The gameplay cutaway keeps the roof out of the sightline.
+
+| Hall | Gameplay after 1. e4 d5 | At the zoom limit |
+| --- | --- | --- |
+| A | [White](phase-4b/expanded/A-white.jpg) · [Black](phase-4b/expanded/A-black.jpg) · [Diagonal](phase-4b/expanded/A-angle.jpg) | [White](phase-4b/expanded/A-white-wide.jpg) · [Black](phase-4b/expanded/A-black-wide.jpg) · [Diagonal](phase-4b/expanded/A-angle-wide.jpg) · [Portrait](phase-4b/expanded/A-mobile-wide.jpg) |
+| C | [White](phase-4b/expanded/C-white.jpg) · [Black](phase-4b/expanded/C-black.jpg) · [Diagonal](phase-4b/expanded/C-angle.jpg) | [White](phase-4b/expanded/C-white-wide.jpg) · [Black](phase-4b/expanded/C-black-wide.jpg) · [Diagonal](phase-4b/expanded/C-angle-wide.jpg) · [Portrait](phase-4b/expanded/C-mobile-wide.jpg) |
+
+Edge on Intel Iris Xe at High, 1440 × 900, recorded approximately 56 FPS in A and 55 FPS in C during six-second full orbits at maximum distance. Each retained all four wall instances. The production build, prototype type check and 16 tests passed. Live checks covered mouse drag, emulated touch moves, wheel zoom and selecting the g1 knight at maximum distance. Portrait used a 390 × 844 emulated viewport. The following sections document earlier checkpoints.
+
 ## Gameplay refinement
 
 The December 18 revision at `0a9b73a` leaves the court, clocks and statues at their original size. A’s surrounding architecture grew by 55%. C’s grew by 48%, with the vault spring lifted to the upper gallery. Both gained longer paths and perimeter inlays. The portrait lens now fits the board while leaving room to zoom within the same limits as landscape.
