@@ -202,7 +202,9 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
       '#include <opaque_fragment>',
       `
       float edge = 1. - max(dot(normal,normalize(vViewPosition)),0.);
-      outgoingLight += vec3(.19,.52,1.15)*pow(edge,2.4)+vec3(.4,.88,1.6)*pow(edge,7.);
+      outgoingLight *= .52;
+      outgoingLight += vec3(.31,.28,1.31)*pow(edge,2.35)+vec3(.75,2.3,4.)*pow(edge,6.);
+      outgoingLight += vec3(2.4,1.28,.38)*pow(edge,3.)*smoothstep(.43,1.,normal.y);
       #include <opaque_fragment>
     `
     );

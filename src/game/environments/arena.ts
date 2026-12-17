@@ -3,7 +3,6 @@ import { ForbiddenCathedral, type ClockVisualState } from '../cathedral';
 import type { Concept, Quality } from './kit';
 import { loadKit } from './kit';
 import { buildHall } from './halls';
-import { nightSky } from './sky';
 import { createClocks } from './clocks';
 import { createAtmosphere } from './atmosphere';
 
@@ -57,7 +56,6 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   const clocks = createClocks(kit);
   const group = new T.Group();
   group.add(hall.root, clocks.root);
-  if (id === 'B') group.add(nightSky());
   kit.perimeter.value = id === 'B' ? 0 : 0.46;
   for (const part of hall.root.children) {
     if (part.name === 'Groin vault') part.visible = false;

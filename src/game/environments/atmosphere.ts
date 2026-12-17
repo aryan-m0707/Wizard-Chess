@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Concept, Hall } from './kit';
 import { cathedralLight } from './cathedralLight';
+import { celestialMotion } from './sky';
 
 // Alpha in the existing irradiance map carries pavement occlusion. The
 // distance field is painted once per hall, never during a frame.
@@ -92,6 +93,7 @@ function batchLights(hall: Hall, id: Concept) {
 
 export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
   if (id === 'A') cathedralLight(hall, group);
+  const animateSky = id === 'B' ? celestialMotion(hall, group) : undefined;
   const lights = batchLights(hall, id);
   const fires: T.PointLight[] = [];
   if (hall.quality !== 'low') {
@@ -106,6 +108,7 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
   return {
     update(dt: number) {
       const t = hall.kit.time.value += dt;
+      if (dt > 0) animateSky?.(t);
       lights.sync();
       for (let i = 0; i < fires.length; i++) {
         const phase = i * 2.71;

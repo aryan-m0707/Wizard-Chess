@@ -138,3 +138,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Started from verified Phase 4B tip `8d0eccb` on the dedicated Phase 5A branch. Captured matched production views, three tiers, bloom bypass, orbit, combat, GPU timing and nine room changes. [Method and data](PHASE_5A.md).
 - Shared lighting passed build, prototype type checks and portrait, reverse and orbit checks. Four-second 900p orbits averaged 304 draws in A and 310 in C with stone rendered after occluders.
 - Royal Cathedral gained stained glass projections, directional shafts and illuminated dust. Checked portrait, reverse and gallery views and measured a 56 FPS short 900p orbit.
+- Sanctum added layered drifting stars, nebulae, slow inner ring precession, a brighter eclipse limb and motes. Checked all three directions, reverse, portrait and a 60 FPS short orbit.
