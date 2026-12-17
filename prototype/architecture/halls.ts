@@ -1,0 +1,369 @@
+import * as T from 'three';
+import { Hall, pi, tau, type XYZ, type Concept, type Library, type Quality } from './kit';
+
+const signs = [-1, 1];
+const flat: XYZ = [-pi / 2, 0, 0];
+const upright: XYZ = [pi / 2, 0, 0];
+
+function foundation(h: Hall, concept: Concept) {
+  const celestial = concept === 'B';
+  const sides = concept === 'C' ? 8 : celestial ? 64 : 12;
+  h.section = 'Dais';
+  for (let i = 0; i < 5; i++) {
+    const radius = 8.47 + i * 0.31;
+    const y = -0.43 - i * 0.32;
+    h.drum(i % 2 ? 'wall' : 'limestone', [0, y, 0], radius, 0.335, sides, 1, [0, pi / sides, 0]);
+    h.drum('bronze', [0, y + 0.085, 0], radius + 0.017, 0.042, sides, 1, [0, pi / sides, 0]);
+  }
+  h.box('iron', [0, -0.46, 0], [12.18, 0.36, 12.18]);
+  h.plane('dial', [0, -0.255, 0], 15.44, 15.44, flat);
+  for (const s of signs) {
+    for (const t of signs) {
+      const x = 6.47 * s,
+        z = 6.47 * t;
+      h.drum('limestone', [x, -1.07, z], 0.78, 1.6, 8, 0.78);
+      h.drum('bronze', [x, -0.31, z], 0.67, 0.1, 8);
+      h.lamp([x, -0.26, z], 0.83);
+    }
+  }
+  if (!celestial) h.box('floor', [0, -2, 0], [36, 0.46, 48]);
+  else {
+    h.drum('iron', [0, -3.66, 0], 7.94, 3.75, 16, 1.23);
+    for (let i = 0; i < 4; i++)
+      h.local([0, 0, 0], (i * pi) / 2, () => {
+        h.box('floor', [0, -2, -14], [4.9, 0.5, 10]);
+        for (const side of signs) h.box('bronze', [side * 2.25, -1.727, -14], [0.055, 0.05, 10]);
+      });
+  }
+}
+
+// A quadripartite web is the upper envelope of two intersecting barrels.
+// The diagonal ribs follow the exact crease between the four webs.
+function vault(
+  h: Hall,
+  width: number,
+  depth: number,
+  spring: number,
+  rise: number,
+  z: number,
+  first: boolean
+) {
+  h.section = 'Groin vault';
+  const crown = (t: number) => spring + rise * Math.sqrt(Math.max(0, 1 - t * t));
+  const web = h.shape('web', () => {
+    const n = h.quality === 'low' ? 16 : 32;
+    const geometry = new T.PlaneGeometry(2, 2, n, n);
+    const pos = geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i),
+        v = pos.getY(i);
+      pos.setXYZ(i, u * width, crown(Math.min(Math.abs(u), Math.abs(v))) + 0.05, v * depth);
+    }
+    geometry.computeVertexNormals();
+    return geometry;
+  });
+  h.add(web, 'wall', [0, 0, z]);
+  for (const a of signs)
+    for (const b of signs) {
+      const path: XYZ[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = Math.cos((i * pi) / 32);
+        path.push([width * a * t, crown(t) - 0.13, depth * b * t]);
+      }
+      h.rib('diagonal' + a + b, path, 0.25, 'limestone', [0, 0, z]);
+      h.rib('gilt' + a + b, path, 0.043, 'bronze', [0, -0.24, z]);
+    }
+  for (const side of signs) {
+    const transverse: XYZ[] = [],
+      longitudinal: XYZ[] = [];
+    for (let i = 0; i <= 24; i++) {
+      const t = Math.cos((i * pi) / 24);
+      transverse.push([width * t, crown(t) - 0.12, 0]);
+      longitudinal.push([0, crown(t) - 0.12, depth * t]);
+    }
+    if (side === 1 || first) h.rib('arch', transverse, 0.28, 'limestone', [0, 0, z + depth * side]);
+    h.rib('aisle', longitudinal, 0.3, 'limestone', [width * side, 0, z]);
+  }
+  h.drum('bronze', [0, spring + rise - 0.42, z], 0.68, 0.42, 8, 0.73);
+  h.drum('astral', [0, spring + rise - 0.72, z], 0.24, 0.25, 8, 1.5);
+}
+
+function light(h: Hall, x: number, y: number, z: number, scale: number) {
+  h.model('vesper', [x, y, z], [scale, scale, scale]);
+  h.radiance([x, y + 4.4 * scale, z + 0.42 * scale], 9 * scale);
+  // The luminous insert sits inside the rebated opening, behind the leadwork.
+  const shape = h.shape('pointed glass', () => {
+    const s = new T.Shape();
+    s.moveTo(-2.16, 0);
+    s.lineTo(2.16, 0);
+    s.lineTo(2.16, 5);
+    s.quadraticCurveTo(2.05, 7.15, 0, 8.46);
+    s.quadraticCurveTo(-2.05, 7.15, -2.16, 5);
+    s.closePath();
+    const geometry = new T.ShapeGeometry(s);
+    const p = geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) geometry.attributes.uv.setXY(i, p.getX(i) / 5.3 + 0.5, p.getY(i) / 9);
+    return geometry;
+  });
+  h.add(shape, 'glass', [x, y, z - 0.17 * scale], [scale, scale, scale]);
+}
+
+function rose(h: Hall, at: XYZ, r: number) {
+  h.local(at, 0, () => {
+    h.plane('rose', [0, 0, 0], r * 2, r * 2);
+    h.radiance([0, 0, 0.36], r * 4.1);
+    h.ring('limestone', [0, 0, -0.04], r * 1.04, r * 0.086);
+    h.ring('bronze', [0, 0, 0.2], r * 1.025, r * 0.022);
+    h.ring('iron', [0, 0, 0.08], r * 0.366, r * 0.029);
+    for (let i = 0; i < 16; i++) {
+      const a = (i * tau) / 16;
+      h.box(
+        'iron',
+        [-Math.sin(a) * r * 0.61, Math.cos(a) * r * 0.61, 0.064],
+        [0.07, r * 0.73, 0.12],
+        [0, 0, a]
+      );
+      h.drum(
+        'bronze',
+        [-Math.sin(a) * r * 1.04, Math.cos(a) * r * 1.04, 0.27],
+        r * 0.045,
+        0.18,
+        6,
+        0.6,
+        upright
+      );
+    }
+  });
+}
+
+function banner(h: Hall, x: number, y: number, z: number, w: number, height: number) {
+  const cloth = h.shape('silk', () => {
+    const geo = new T.PlaneGeometry(1, 1, 32, 10);
+    const p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i),
+        v = p.getY(i);
+      p.setXYZ(i, u, v - Math.max(0, 0.5 - Math.abs(u)) * 0.48 * (0.5 - v), 0.042 * Math.cos(8 * pi * u + v));
+    }
+    geo.computeVertexNormals();
+    return geo;
+  });
+  h.add(cloth, 'velvet', [x, y, z], [w, height, w]);
+  h.box('bronze', [x, y + height / 2, z], [w + 0.6, 0.1, 0.12]);
+}
+
+function royal(h: Hall) {
+  for (let i = -2; i <= 2; i++) vault(h, 10.4, 4.3, 8.2, 10, i * 8.6, i === -2);
+  for (const side of signs) {
+    h.local([0, 0, 0], (side * pi) / 2, () => {
+      h.section = 'Choir aisles';
+      h.box('wall', [0, 8.7, -14.75], [44, 21, 0.9]);
+      h.box('wall', [0, 18.54, -12.47], [44, 0.66, 4.62]);
+      h.box('limestone', [0, 1, -14.1], [44, 0.39, 0.7]);
+      for (let i = -2; i <= 2; i++) {
+        const x = i * 8.6;
+        light(h, x, 1.26, -13.88, 1.43);
+        h.model('gothic_arch', [x, -1.78, -10.4], [2.11, 2.37, 1.73]);
+      }
+      for (let i = -3; i < 3; i++) {
+        const x = (i + 0.5) * 8.6;
+        h.model('spur', [x, -1.76, -14.1], [1, 1.17, 1], [0, -pi / 2, 0]);
+        h.model('cathedral_pillar', [x, -1.78, -10.4], [1.52, 1.41, 1.52]);
+        if (Math.abs(x) > 6) h.lamp([x, -1.77, -8.94], 1.48);
+        if (i !== -1 && i !== 0) banner(h, x, 7.75, -9.43, 2.1, 6.4);
+        if (Math.abs(x) < 19) {
+          // A pierced iron sanctuary lantern hangs from the pier's cantilever.
+          h.box('bronze', [x, 7.7, -9.09], [0.11, 0.13, 2.49]);
+          h.box('iron', [x, 6.58, -7.88], [0.053, 2.27, 0.053]);
+          h.drum('bronze', [x, 5.31, -7.88], 0.49, 0.52, 8, 0.09);
+          h.drum('honey', [x, 4.59, -7.88], 0.24, 0.87, 8, 1.37);
+          h.drum('bronze', [x, 4.01, -7.88], 0.12, 0.39, 8, 3.6);
+          for (let k = 0; k < 6; k++) {
+            const angle = (k * pi) / 3;
+            h.box(
+              'iron',
+              [x + 0.33 * Math.cos(angle), 4.63, -7.88 + 0.33 * Math.sin(angle)],
+              [0.067, 0.94, 0.069]
+            );
+          }
+        }
+      }
+    });
+    h.local([0, 0, 0], side > 0 ? 0 : pi, () => {
+      h.section = 'Royal apse';
+      h.box('wall', [0, 8.65, -22.05], [30, 21, 1]);
+      for (const sx of signs) {
+        h.model('cathedral_pillar', [sx * 6.1, -1.78, -20.7], [1.8, 2.45, 1.8]);
+        banner(h, sx * 7.87, 9, -19.8, 2.4, 8.4);
+        light(h, 11.96 * sx, 1, -21, 1.06);
+        h.drum('limestone', [sx * 5.7, -0.69, -16.35], 1.14, 1.43, 8, 0.86);
+        h.lamp([sx * 5.7, 0, -16.35], 1.74);
+      }
+      rose(h, [0, 11.42, -21.05], 4.97);
+      for (let i = -1; i <= 1; i++) light(h, i * 3.24, 0.24, -20.8, 0.604);
+      for (let i = 0; i < 7; i++)
+        h.box('limestone', [0, -1.66 + 0.26 * i, -18.52 - 0.42 * i], [14 - i * 0.44, 0.28, 7.9 - i * 0.84]);
+      h.box('bronze', [0, 0.08, -20.1], [11.8, 0.13, 2.89]);
+      h.model('shrine', [0, 0.16, -19.88], [1.3, 0.82, 1]);
+    });
+  }
+}
+
+function observatory(h: Hall) {
+  const radius = 15.8;
+  for (let i = 0; i < 12; i++)
+    h.local([0, 0, 0], (tau * i) / 12, () => {
+      h.section = 'Open ambulatory';
+      const half = radius * Math.tan(pi / 12);
+      h.box('floor', [0, -2.26, -radius], [8.96, 1, 4.75]);
+      h.model('cathedral_pillar', [-half, -1.76, -radius], [1.6, 1.47, 1.6]);
+      h.model('gothic_arch', [0, -1.75, -radius], [2.13, 2.51, 1.65]);
+      h.model('spur', [-half, -1.8, -radius - 2.1], [0.69, 1.2, 0.85], [0, -pi / 2, 0]);
+      h.lamp([-half, -1.76, -radius + 1.64], 1.36);
+      if (i % 3 !== 0) {
+        h.box('wall', [0, -1.27, -radius - 1.16], [6.32, 1.11, 1.34]);
+        h.box('bronze', [0, -0.82, -radius - 1.16], [6.39, 0.09, 1.39]);
+        light(h, 0, -0.72, -radius - 1.16, 0.94);
+      }
+      h.box('bronze', [0, -1.74, -radius + 2.24], [8.3, 0.075, 0.18]);
+      h.box('limestone', [0, -2.82, -radius + 2.23], [8.81, 1.96, 0.34]);
+      h.section = 'Star canopy';
+      const path: XYZ[] = [];
+      for (let j = 0; j <= 16; j++) {
+        const theta = (j * pi) / 32;
+        path.push([
+          -half * (1 - 0.64 * Math.sin(theta)),
+          8.43 + 10.61 * Math.sin(theta),
+          -5.47 - 10.33 * Math.cos(theta),
+        ]);
+      }
+      h.rib('canopy', path, 0.22);
+      h.rib('canopy edge', path, 0.055, 'bronze', [0, -0.195, 0.12]);
+    });
+  h.model('meridian', [0, 19, 0], [1.72, 1.72, 1.72]);
+  h.ring('astral', [0, 18.97, 0], 5.24, 0.045, flat);
+  h.section = 'Armillary';
+  h.local([0, 6.44, -12.92], 0, () => {
+    h.model('meridian', [0, 0, 0], [1.32, 1.32, 1.32], upright);
+    h.model('meridian', [0, 0, 0], [1.13, 1.13, 1.13], [0.59, 0.29, 0.36]);
+    h.model('meridian', [0, 0, 0], [0.93, 0.93, 0.93], [1.26, 1.12, -0.88]);
+    const orb = h.shape('orb', () => new T.SphereGeometry(1, 40, 24));
+    h.add(orb, 'eclipse', [0, 0, 0], [1.77, 1.77, 1.77]);
+    h.ring('astral', [0, 0, 0], 1.79, 0.064);
+    h.ring('bronze', [0, 0, 0], 2.03, 0.039);
+    h.plane('dial', [0, 0, 0.1], 5.92, 5.92);
+    for (let i = 0; i < 8; i++) {
+      const t = (i * pi) / 4;
+      h.add(
+        orb,
+        i % 2 ? 'bronze' : 'astral',
+        [4.48 * Math.cos(t), 4.48 * Math.sin(t), 0],
+        [0.18, 0.18, 0.18]
+      );
+    }
+  });
+  h.section = 'Suspended rings';
+  for (let i = 0; i < 3; i++)
+    h.ring(i === 1 ? 'astral' : 'bronze', [0, -2.9 - i * 0.45, 0], 10.6 + 0.86 * i, 0.072, flat);
+}
+
+function archive(h: Hall) {
+  for (let i = -1; i <= 1; i++) vault(h, 10.6, 5.2, 3.12, 6.58, i * 10.4, i === -1);
+  for (const side of signs) {
+    h.local([0, 0, 0], (side * pi) / 2, () => {
+      h.section = 'Scriptorium';
+      h.box('wall', [0, 4.2, -12.51], [32, 12.6, 1]);
+      h.box('wall', [0, 10, -11.44], [32, 0.72, 2.12]);
+      h.model('cathedral_pillar', [15.6, -1.77, -10.6], [1.68, 0.72, 1.68]);
+      for (let i = -1; i <= 1; i++) {
+        const x = i * 10.4;
+        h.model('gothic_arch', [x, -1.78, -10.78], [2.49, 1.87, 1.7]);
+        h.model('cathedral_pillar', [x - 5.2, -1.78, -10.6], [1.68, 0.72, 1.68]);
+        if (i !== 0) h.lamp([x, -1.77, -8.6], 1.3);
+        for (const dx of [-3.74, -1.24, 1.24, 3.74]) {
+          h.box('oak', [x + dx, 2, -11.32], [0.15, 6.37, 0.54]);
+          h.box('bronze', [x + dx, 2, -11.034], [0.036, 6.33, 0.054]);
+        }
+        h.box('oak', [x, 5.26, -11.43], [7.77, 0.27, 0.85]);
+        h.box('bronze', [x, 5.39, -11.42], [7.86, 0.063, 0.9]);
+        h.ring('bronze', [x, 5.96, -11.51], 0.55, 0.064);
+        h.drum('umber', [x, 5.96, -11.52], 0.53, 0.07, 20, 1, upright);
+        for (const s of signs) {
+          h.box('bronze', [x, 5.96, -11.43], [0.077, 0.91, 0.1], [0, 0, s * 0.57]);
+          h.box('bronze', [x + 0.83 * s, 5.64, -11.52], [0.94, 0.063, 0.08], [0, 0, -s * 0.47]);
+        }
+        h.box('bronze', [x, 5.96, -11.4], [0.085, 1.41, 0.12]);
+        h.model('shrine', [x, -1.76, -10.15]);
+        for (let j = -1; j <= 1; j++) {
+          h.box('oak', [x + 2.48 * j, 2, -11.94], [2.5, 6.2, 0.46]);
+          for (let r = 0; r < 8; r++) {
+            const y = -0.96 + r * 0.78;
+            h.box('bronze', [x + 2.48 * j, y, -11.66], [2.5, 0.08, 0.68]);
+            const books = h.quality === 'low' ? 5 : 13;
+            for (let k = 0; k < books; k++) {
+              const seed = k * 17 + r * 23 + j * 5 + 7;
+              const height = 0.46 + 0.026 * (seed % 10);
+              const width = 2.35 / books;
+              const color = (['wine', 'hide', 'indigo', 'oak'] as const)[seed % 4];
+              const bx = x + 2.48 * j + (k - (books - 1) / 2) * width;
+              h.box(color, [bx, y + height / 2 + 0.04, -11.47], [width * 0.93, height, 0.31]);
+              if (h.quality !== 'low')
+                h.box('bronze', [bx, y + height * 0.66, -11.303], [width * 0.87, 0.033, 0.036]);
+            }
+          }
+        }
+      }
+    });
+    h.local([0, 0, 0], side > 0 ? 0 : pi, () => {
+      h.section = 'Sealed gate';
+      h.box('wall', [0, 4.2, -16.1], [26, 13, 1]);
+      for (const sx of signs) {
+        h.model('cathedral_pillar', [sx * 5.18, -1.77, -14.7], [1.37, 1.41, 1.37]);
+        light(h, sx * 7.61, -0.3, -15.12, 0.79);
+        h.model('shrine', [sx * 7.44, -1.77, -12.8]);
+        h.drum('limestone', [4.27 * sx, -1.37, -12.26], 0.93, 0.83, 8, 0.85);
+        h.lamp([4.27 * sx, -0.95, -12.26], 1.49);
+      }
+      for (let i = 0; i < 6; i++)
+        h.box('wall', [0, -1.63 + i * 0.23, -13.72 - i * 0.35], [9.34 - i * 0.21, 0.24, 4.66 - i * 0.7]);
+      h.drum('iron', [0, 3.6, -15.21], 4.22, 0.73, 48, 1, upright);
+      h.ring('limestone', [0, 3.6, -14.96], 4.25, 0.46);
+      h.ring('bronze', [0, 3.6, -14.52], 4.25, 0.09);
+      h.plane('dial', [0, 3.6, -14.71], 7.77, 7.77);
+      for (let j = 0; j < 12; j++) {
+        const a = (j * pi) / 6;
+        h.box(
+          'bronze',
+          [Math.sin(a) * 1.98, 3.6 + Math.cos(a) * 1.98, -14.76],
+          [0.11, 1.6, 0.16],
+          [0, 0, -a]
+        );
+        h.box(
+          'limestone',
+          [Math.sin(a) * 4.32, 3.6 + Math.cos(a) * 4.32, -14.6],
+          [0.58, 1.13, 0.67],
+          [0, 0, -a]
+        );
+      }
+      rose(h, [0, 3.6, -14.38], 1.54);
+      for (const sx of signs)
+        for (let i = 0; i < 12; i++) {
+          const x = sx * (1.36 + 0.205 * i),
+            y = -1.49 + (i % 3) * 0.23,
+            z = -11.72 - (i % 3) * 0.7;
+          const height = 0.25 + 0.064 * ((i * 3) % 7);
+          h.drum('wax', [x, y + height / 2, z], 0.087, height, 8);
+          h.drum('flame', [x, y + height + 0.11, z], 0.059, 0.22, 6, 0.02);
+        }
+    });
+  }
+}
+
+export function buildHall(kit: Library, concept: Concept, quality: Quality) {
+  const hall = new Hall(kit, quality);
+  foundation(hall, concept);
+  if (concept === 'A') royal(hall);
+  if (concept === 'B') observatory(hall);
+  if (concept === 'C') archive(hall);
+  return hall.finish();
+}

@@ -1,0 +1,12 @@
+# Sealed chest with sloping lid, repeated cusped panels and a bronze lock
+_base = box(3.6,1.74,0.32,z0=0) | bevel(top_rim,0.09)
+_panel = box(0.41,0.42,0.46) | add(cyl(0.205,0.42,segs=12,axis=y,at=(0,0,0.22)))
+_lid = extrude2d([(-0.9,1.28),(0.9,1.28),(0.9,1.44),(0.52,1.68),(-0.52,1.68),(-0.9,1.44)],-1.78,1.78) | rot(90,0,90)
+tomb = _base
+  | add(box(3.22,1.42,1.05,z0=0.28))
+  | cut(_panel,at=[(i*0.61,0.78,0.65) for i in range(-2,3)] + [(i*0.61,-0.78,0.65) for i in range(-2,3)])
+  | add(_lid) | mat("limestone")
+seal = box(3.66,1.85,0.06,z0=1.31)
+  | add(box(3.48,1.66,0.055,z0=0.28))
+  | add(cyl(0.34,1.8,segs=8,axis=y,at=(0,0,0.94)))
+  | mat("ormolu")

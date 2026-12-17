@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Forbidden Cathedral · Architecture study</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <canvas
+      aria-label="3D architectural study. Drag to orbit, scroll or pinch to zoom, double-click a surface to inspect it."
+    ></canvas>
+    <header>
+      <nav aria-label="Architectural concept">
+        <button data-concept="A" aria-pressed="true">Royal Cathedral</button>
+        <button data-concept="B" aria-pressed="false">Celestial Sanctum</button>
+        <button data-concept="C" aria-pressed="false">Forgotten Chamber</button>
+      </nav>
+    </header>
+    <main>
+      <label
+        >Camera
+        <select id="view">
+          <option value="hall">Hall</option>
+          <option value="aisle">Side aisle</option>
+          <option value="ceiling">Vault</option>
+          <option value="altar">Focal detail</option>
+          <optgroup label="Gameplay">
+            <option value="white">White</option>
+            <option value="angle">Diagonal</option>
+            <option value="top">Overhead</option>
+            <option value="black">Black</option>
+          </optgroup>
+          <option value="free" disabled>Free orbit</option>
+        </select>
+      </label>
+      <button id="tools" aria-expanded="false" aria-controls="panel">Inspector</button>
+      <button id="clean" title="Hide controls (H)" aria-label="Hide controls">
+        <svg width="21" height="21" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6">
+          <path d="M3 9V3h6M15 3h6v6M3 15v6h6M15 21h6v-6" />
+        </svg>
+      </button>
+    </main>
+    <aside hidden id="panel">
+      <label
+        >Quality
+        <select id="tier">
+          <option value="high">High</option>
+          <option value="medium">Medium</option>
+          <option value="low">Low</option>
+        </select></label
+      >
+      <label>Fit gameplay board <input type="checkbox" id="fit" checked /></label>
+      <label>Scene lighting <input type="checkbox" id="lit" checked /></label>
+      <label>Post-processing <input type="checkbox" id="post" /></label>
+      <label>Wireframe <input type="checkbox" id="wire" /></label>
+      <label>Performance <input type="checkbox" id="stats" /></label>
+      <p>
+        Drag to orbit, pinch or scroll to zoom. Double-click or double-tap architecture to inspect a surface.
+      </p>
+      <output id="material"></output>
+      <button id="solo" hidden>Isolate element</button>
+    </aside>
+    <output hidden id="metrics"></output>
+    <output id="status" role="status">Loading the chamber…</output>
+    <button hidden id="restore">Show controls</button>
+    <script type="module" src="./viewer.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+# Calibrated armillary ecliptic, engraved with 48 divisions and 8 spindles
+rim = revolve([(3.14,-0.12),(3.2,-0.18),(3.25,-0.18),(3.27,-0.09),(3.48,-0.09),(3.52,-0.17),(3.59,-0.17),(3.64,-0.06),(3.64,0.06),(3.59,0.17),(3.52,0.17),(3.48,0.09),(3.27,0.09),(3.25,0.18),(3.2,0.18),(3.14,0.12),(3.14,-0.12)],segs=80)
+  | cut([cyl(0.081,0.9,segs=8,at=(3.38*cos(i*pi/4),3.38*sin(i*pi/4),0)) for i in range(8)])
+  | smooth(angle=32) | mat("ormolu")
+marks = union([box(0.16,0.034,0.222) | move(3.38,0,0) | rot(0,0,(i+0.5)*7.5) for i in range(48)])
+  | mat("astral")
