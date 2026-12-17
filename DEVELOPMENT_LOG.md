@@ -114,3 +114,10 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Refined the isolated showcase at `1c88215`. Added illuminated lanterns and a deeper arcade in A, replaced shelving with six relic chapels in C and limited zoom in both. Preserved B's architecture and camera range.
 - Modeled a pierced pedestal in Sculta and added camera-facing clock previews for both players. No production changes.
 - Verified the build, prototype types, 10 clock tests and four Edge viewport sizes. All three Hall views averaged 60 FPS over short desktop samples. Added the [gameplay and maximum-zoom comparison](prototype/architecture/README.md#gameplay-and-zoom-review) for manual approval.
+
+## 2026-12-17 — Phase 4B playable environments
+
+- Created `feature/phase-4b-environment-integration` from approved `1c88215` with the Phase 4A review, Phase 2A and Phase 2B checkpoints preserved. Integrated three halls, a Legacy fallback, New Match previews, camera profiles and authoritative clocks at `5fc0501`.
+- Added five environment regressions at `25e3480`. All 15 Node tests, production build, prototype type check, touch menu checks and the missing-asset fallback passed. Released 21 embedded Legacy textures found during the switch tests.
+- Recorded 20 gameplay samples and three environment rotations. Final High at 1280 × 720 averaged 59.9 FPS in A and B, 57.8 in C and 58.3 in Legacy. See [Phase 4B results](PHASE_4B_REPORT.md) for timings, stutters, screenshots and device limits.
+- Awaiting manual gameplay approval. No merge, deployment or Phase 5 changes.
