@@ -546,7 +546,10 @@ export class WizardChessGame {
   private warmedVariant = '';
 
   private warmArchitecture(): Promise<void> | void {
-    if (!this.cathedral || !this.assetsReady || !this.renderer.extensions.has('KHR_parallel_shader_compile')) return;
+    if (!this.cathedral || !this.assetsReady || this.contextLost) return;
+    const gl = this.renderer.getContext();
+    const parallel = gl.getExtension('KHR_parallel_shader_compile');
+    if (!parallel) return;
     const key = [this.effectiveQuality, this.useBloom, this.renderer.shadowMap.enabled].join('/');
     if (key === this.warmedVariant) return;
     // Include off-camera cathedral architecture, board, instanced pieces, and pooled VFX.
@@ -567,8 +570,25 @@ export class WizardChessGame {
     try {
       if (this.useBloom) this.renderer.setRenderTarget(this.composer.readBuffer);
       this.warmedVariant = key;
-      return this.renderer.compileAsync(batch, this.camera, this.scene).then(() => {}).catch(error => {
-        console.warn('Optional cathedral shader warm-up failed', error);
+      // Three r174 compileAsync polls disposed material properties if a hall
+      // is replaced during compilation. Poll live WebGL handles instead.
+      this.renderer.compile(batch, this.camera, this.scene);
+      const arena = this.cathedral;
+      const info = this.renderer.info;
+      const pending = new Set(info.programs);
+      return new Promise<void>(resolve => {
+        const poll = () => {
+          if (this.contextLost || gl.isContextLost() || this.renderer.info !== info ||
+              this.cathedral !== arena || this.warmedVariant !== key) return resolve();
+          for (const shader of pending) {
+            if (!shader.program || gl.getProgramParameter(shader.program, parallel.COMPLETION_STATUS_KHR)) {
+              pending.delete(shader);
+            }
+          }
+          if (pending.size) window.setTimeout(poll, 10);
+          else resolve();
+        };
+        poll();
       });
     } catch (error) {
       console.warn('Unable to start shader warm-up', error);
