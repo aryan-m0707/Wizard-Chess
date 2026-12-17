@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wizard’s Chess · Lighting review</title>
+<style>
+  * {box-sizing:border-box}
+  body {margin:0; background:#0d0f14; color:#ebe4d6; font:16px/1.4 system-ui,sans-serif}
+  main {width:min(100% - 32px,1440px);margin:0 auto;padding:18px 0}
+  header, footer {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  h1 {font:500 clamp(21px,2.3vw,32px) Georgia,serif;margin:0 auto 0 0;color:#ebcb88}
+  select, button {font:inherit;min-height:44px;color:inherit;background:#191a21;border:1px solid #87714b;border-radius:3px;padding:7px 12px;cursor:pointer;max-width:100%}
+  :focus-visible {outline:2px solid #ffd685;outline-offset:3px}
+  figure {width:fit-content;max-width:100%;position:relative;margin:16px auto 0;--cut:50%;outline:1px solid #746244}
+  img {display:block;max-width:100%;max-height:calc(100svh - 195px);width:auto;height:auto}
+  #before {position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+  #rule {position:absolute;left:var(--cut);top:0;bottom:44px;pointer-events:none;width:2px;transform:translateX(-1px);background:#f4d698;box-shadow:0 0 4px #000}
+  input {width:100%;accent-color:#efc779;cursor:ew-resize;min-height:44px;margin:0}
+  footer {justify-content:center;color:#e7c888}
+  footer button {min-width:112px}
+  p {margin:0 8px;color:#c6bfaf;text-align:center;font-size:14px}
+  @media(max-width:820px) {header{justify-content:center} h1 {text-align:center;width:100%} img{max-height:65svh} p {order:1;width:100%}}
+  @media(max-width:550px) {select{width:100%} main{padding:10px 0}}
+  @media(max-height:540px) and (orientation:landscape) {img{max-height:none} h1{display:none}}
+</style>
+<main>
+  <header>
+    <h1>Wizard’s Chess · Lighting review</h1>
+    <select id="hall" aria-label="Environment">
+      <option value="A">Royal Forbidden Cathedral</option>
+      <option value="B">Celestial Sanctum</option>
+      <option value="C">Forgotten Wizard’s Chamber</option>
+    </select>
+    <select id="view" aria-label="Camera and quality">
+      <option value="gallery">Gallery · High</option>
+      <option value="apse">Front · Full zoom</option>
+      <option value="aisle">Side · Full zoom</option>
+      <option value="crossing">Diagonal · Full zoom</option>
+      <option value="wide">Wide · 1440 × 900</option>
+      <option value="high">Opening · High</option>
+      <option value="direct">High · Bloom off</option>
+      <option value="medium">Opening · Medium</option>
+      <option value="low">Opening · Low</option>
+      <option value="reverse">Reverse · High</option>
+      <option value="820">Tablet · 820 × 720</option>
+      <option value="390">Portrait · 390 × 844</option>
+      <option value="844">Landscape · 844 × 390</option>
+    </select>
+  </header>
+  <figure>
+    <img id="after" alt="Phase 5A" src="after/A-gallery.jpg">
+    <img id="before" alt="Approved Phase 4B" src="before/A-gallery.jpg">
+    <div id="rule"></div>
+    <input type="range" min="0" max="100" value="50" aria-label="Amount of Phase 4B visible">
+  </figure>
+  <footer>
+    <button id="old">4B · Before</button>
+    <p>Move the slider to compare or select a phase for the full frame.</p>
+    <button id="new">5A · After</button>
+  </footer>
+</main>
+<script>
+  const get = id => document.getElementById(id)
+  const hall = get('hall'), view = get('view')
+  const slider = document.querySelector('input')
+  function show(value) {
+    slider.value = value
+    document.querySelector('figure').style.setProperty('--cut', value + '%')
+    get('rule').hidden = value == 0 || value == 100
+    slider.setAttribute('aria-valuetext', value + '% before, ' + (100 - value) + '% after')
+  }
+  function change() {
+    for (const phase of ['before','after']) {
+      get(phase).src = phase + '/' + hall.value + '-' + view.value + '.jpg'
+    }
+  }
+  hall.onchange = view.onchange = change
+  slider.oninput = () => show(slider.value)
+  get('old').onclick = () => show(100)
+  get('new').onclick = () => show(0)
+  change()
+  show(50)
+</script>
+</html>

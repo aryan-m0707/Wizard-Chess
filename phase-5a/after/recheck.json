@@ -1,0 +1,329 @@
+[
+  {
+    "hall": "A",
+    "setup": 918,
+    "longFrames": [
+      {
+        "ms": 65.40000000037253,
+        "render": 14.5,
+        "scripts": [
+          [
+            "BaseAudioContext.decodeAudioData.then",
+            17.40000000037253
+          ],
+          [
+            "FrameRequestCallback",
+            14.200000001117587
+          ]
+        ]
+      },
+      {
+        "ms": 51.80000000074506,
+        "render": 49.30000000074506,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            49
+          ]
+        ]
+      },
+      {
+        "ms": 50.69999999925494,
+        "render": 42.40000000037253,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            42.30000000074506
+          ]
+        ]
+      },
+      {
+        "ms": 57.30000000074506,
+        "render": 47.30000000074506,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            47
+          ]
+        ]
+      },
+      {
+        "ms": 53,
+        "render": 44.5,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            44.20000000111759
+          ]
+        ]
+      },
+      {
+        "ms": 63.69999999925494,
+        "render": 9.800000000745058,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            9.400000000372529
+          ]
+        ]
+      }
+    ],
+    "maxGPU": 34.440625,
+    "fps": 59.23054350008494,
+    "p95": 16.80000000000291,
+    "max": 50,
+    "peak": "e2e4",
+    "over50": 0,
+    "gpu": 9.23819841720991,
+    "calls": 217,
+    "triangles": 337876,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 221,
+    "textures": 25,
+    "programs": 74
+  },
+  {
+    "hall": "A",
+    "setup": 36,
+    "longFrames": [],
+    "maxGPU": 22.863852,
+    "fps": 59.926244622003686,
+    "p95": 16.80000000000291,
+    "max": 33.30000000000291,
+    "peak": "d8d5",
+    "over50": 0,
+    "gpu": 8.779109635897436,
+    "calls": 217,
+    "triangles": 338530,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 221,
+    "textures": 25,
+    "programs": 74
+  },
+  {
+    "hall": "C",
+    "setup": 445,
+    "longFrames": [],
+    "maxGPU": 29.150051,
+    "fps": 59.84867278590919,
+    "p95": 16.80000000000291,
+    "max": 33.69999999999709,
+    "peak": "d8d5",
+    "over50": 0,
+    "gpu": 9.744151660621759,
+    "calls": 223,
+    "triangles": 325684,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 220,
+    "textures": 24,
+    "programs": 75
+  },
+  {
+    "hall": "C",
+    "setup": 30,
+    "longFrames": [],
+    "maxGPU": 21.639166,
+    "fps": 59.92636297813998,
+    "p95": 16.80000000000291,
+    "max": 33.299999999995634,
+    "peak": "d7d5",
+    "over50": 0,
+    "gpu": 9.088432649100248,
+    "calls": 224,
+    "triangles": 326231,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 220,
+    "textures": 24,
+    "programs": 75
+  },
+  {
+    "hall": "B",
+    "setup": 378,
+    "longFrames": [
+      {
+        "ms": 68.5,
+        "render": 59.80000000074506,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            59.5
+          ]
+        ]
+      }
+    ],
+    "maxGPU": 25.297656,
+    "fps": 59.6163214178014,
+    "p95": 16.80000000000291,
+    "max": 50,
+    "peak": "d8d5",
+    "over50": 0,
+    "gpu": 9.426966238281251,
+    "calls": 189,
+    "triangles": 288217,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 210,
+    "textures": 23,
+    "programs": 78
+  },
+  {
+    "hall": "B",
+    "setup": 40,
+    "longFrames": [
+      {
+        "ms": 56,
+        "render": 55.69999999925494,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            51.5
+          ]
+        ]
+      }
+    ],
+    "maxGPU": 30.852031,
+    "fps": 59.31515865848243,
+    "p95": 16.80000000000291,
+    "max": 66.89999999999418,
+    "peak": "e4d5",
+    "over50": 1,
+    "gpu": 9.894095554263565,
+    "calls": 189,
+    "triangles": 288569,
+    "width": 1088,
+    "height": 612,
+    "bloom": false,
+    "tier": "low",
+    "geometries": 210,
+    "textures": 23,
+    "programs": 78
+  },
+  {
+    "hall": "C",
+    "setup": 1028,
+    "longFrames": [
+      {
+        "ms": 72.20000000111759,
+        "render": 54.80000000074506,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            54.40000000037253
+          ]
+        ]
+      },
+      {
+        "ms": 50.59999999962747,
+        "render": 11.900000000372529,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            11.600000001490116
+          ]
+        ]
+      }
+    ],
+    "maxGPU": 29.601509,
+    "fps": 51.98323219177044,
+    "p95": 33.39999999999418,
+    "max": 66.69999999999709,
+    "peak": "e4d5",
+    "over50": 1,
+    "gpu": 13.74162513450293,
+    "calls": 303,
+    "triangles": 518182,
+    "width": 1280,
+    "height": 720,
+    "bloom": false,
+    "tier": "medium",
+    "geometries": 222,
+    "textures": 26,
+    "programs": 94
+  },
+  {
+    "hall": "C",
+    "setup": 49,
+    "longFrames": [
+      {
+        "ms": 55,
+        "render": 20.59999999962747,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            20.40000000037253
+          ]
+        ]
+      },
+      {
+        "ms": 59.600000001490116,
+        "render": 16.800000000745058,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            16.59999999962747
+          ]
+        ]
+      },
+      {
+        "ms": 90.90000000037253,
+        "render": 80.30000000074506,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            78.80000000074506
+          ]
+        ]
+      },
+      {
+        "ms": 53.59999999962747,
+        "render": 41.90000000037253,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            41.59999999962747
+          ]
+        ]
+      },
+      {
+        "ms": 52.90000000037253,
+        "render": 48.5,
+        "scripts": [
+          [
+            "FrameRequestCallback",
+            48
+          ]
+        ]
+      }
+    ],
+    "maxGPU": 35.722239,
+    "fps": 48.07728367097438,
+    "p95": 33.39999999999418,
+    "max": 83.29999999998836,
+    "peak": "d7d5",
+    "over50": 1,
+    "gpu": 15.064500628526654,
+    "calls": 296,
+    "triangles": 503476,
+    "width": 1280,
+    "height": 720,
+    "bloom": false,
+    "tier": "medium",
+    "geometries": 222,
+    "textures": 26,
+    "programs": 94
+  }
+]

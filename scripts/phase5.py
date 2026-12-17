@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def open_game(browser):
+def open_game(browser, bundle=None):
     page = browser.new_page(viewport=dict(width=1280, height=720))
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -16,7 +16,8 @@ def open_game(browser):
     def instrument(route):
         # Retain the controller in this isolated test page only.
         response = route.fetch()
-        js, count = re.subn(r'new (\w+\(\w+\));\s*$', r'window.g=new \1;', response.text())
+        source = bundle.read_text(encoding='utf-8') if bundle else response.text()
+        js, count = re.subn(r'new (\w+\(\w+\));\s*$', r'window.g=new \1;', source)
         assert count == 1
         route.fulfill(response=response, body=js)
 
