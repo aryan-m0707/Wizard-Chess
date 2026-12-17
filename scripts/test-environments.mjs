@@ -77,9 +77,9 @@ test('production sync paints authoritative seconds, reuses textures, and handles
 
 test('zoom limits and clock placement follow viewport and camera side', t => {
   const { clocks } = fixture(t);
-  for (const [hall, limit] of [['A', 19.5], ['C', 17.8], ['B', 49], ['legacy', 21]]) {
+  for (const [hall, limit] of [['A', 27], ['C', 25], ['B', 49], ['legacy', 21]]) {
     assert.equal(distanceLimit(hall, 1.6), limit);
-    assert.equal(distanceLimit(hall, 0.45), hall === 'legacy' ? 28.5 : hall === 'B' ? 49 : limit * 1.72);
+    assert.equal(distanceLimit(hall, 0.45), hall === 'legacy' ? 28.5 : limit);
   }
   for (const aspect of [0.46, 1.14, 1.78]) for (const side of [-1, 1]) {
     const scale = aspect < 1 ? 1.72 : 1;

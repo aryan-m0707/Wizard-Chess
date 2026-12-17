@@ -328,8 +328,8 @@ function reliquary(h: Hall, x: number, center: boolean) {
   });
 }
 
-function sanctuary(h: Hall) {
-  for (let i = -1; i <= 1; i++) vault(h, 10.6, 5.2, 3.12, 6.58, i * 10.4, i === -1);
+function sanctuary(h: Hall, grand: boolean) {
+  for (let i = -1; i <= 1; i++) vault(h, 10.6, 5.2, grand ? 12.4 : 3.12, 6.58, i * 10.4, i === -1);
   for (const side of signs) {
     h.local([0, 0, 0], (side * pi) / 2, () => {
       h.section = 'Groin vault';
@@ -404,11 +404,26 @@ function sanctuary(h: Hall) {
   }
 }
 
-export function buildHall(kit: Library, concept: Concept, quality: Quality) {
+export function buildHall(kit: Library, concept: Concept, quality: Quality, grand = false) {
   const hall = new Hall(kit, quality);
   foundation(hall, concept);
+  if (grand && concept !== 'B') {
+    // Continue the processional paths from the fixed chess court to the new steps.
+    const royal = concept === 'A';
+    const end = royal ? 23 : 20;
+    for (const sign of signs) {
+      for (const side of signs) {
+        hall.box('bronze', [side * 2.48, -1.761, sign * (16.72 + end) / 2], [0.056, 0.018, end - 16.72]);
+        hall.plane('dial', [sign * 12.5, -1.756, side * 6], 2.5, 2.5, flat);
+      }
+    }
+    for (const r of [13.75, 13.94]) hall.ring('bronze', [0, -1.773, 0], r, 0.03, flat);
+    // Scale only the surrounding architecture, about the pavement elevation.
+    const scale = royal ? 1.55 : 1.48;
+    hall.frame.makeScale(scale, scale, scale).setPosition(0, 1.77 * (scale - 1), 0);
+  }
   if (concept === 'A') royal(hall);
   if (concept === 'B') observatory(hall);
-  if (concept === 'C') sanctuary(hall);
+  if (concept === 'C') sanctuary(hall, grand);
   return hall.finish();
 }

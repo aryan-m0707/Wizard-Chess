@@ -34,7 +34,7 @@ function fixture(t) {
   Object.assign(game, {
     chess: new Chess(), gameMode: 'local', matchStarted: true,
     prefs: { timeControlSec: 5, timeIncrementSec: 1 },
-    aiGeneration: 0, aiTimerId: null, reviewControlsEl: element(), combatFeedEl: {},
+    aiGeneration: 0, aiTimerId: null, reviewControlsEl: element(),
     camera: { position: new Vector3() }, controls: { target: new Vector3() },
     engine: { cancelSearch: noop, notifyNewGame: noop },
     cathedral: { setClockState: noop, setBrazierExtinguished: noop },
@@ -43,7 +43,7 @@ function fixture(t) {
     runUnifiedMatchEnding: result => endings.push(result),
   });
   for (const name of ['settings','newMatch','credits','promo','gameOver']) game[name+'ModalEl'] = element();
-  for (const method of ['clearSelection','clearDragState','logCombat','updateHUD','refreshHighlights',
+  for (const method of ['clearSelection','clearDragState','updateHUD','refreshHighlights',
     'syncBoardFromChess','setCinematicHudActive','recomputeCapturedFromBoard','setCameraPreset']) game[method] = noop;
   for (const [square,color] of [['e2','w'],['e7','b']]) {
     game.pieceRigs.set(square,{ root: new Group(), body: new Group(), color });

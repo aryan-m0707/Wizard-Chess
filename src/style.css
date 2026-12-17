@@ -547,7 +547,7 @@ input:focus-visible,
 }
 
 /* =========================================================
-   Side Wings (Fallen, Combat Log, Chronicle)
+   Side Wings (Fallen, Chronicle)
    ========================================================= */
 .hud-wing {
   position: fixed;
@@ -641,8 +641,7 @@ input:focus-visible,
   transform: rotate(-90deg);
 }
 
-.hud-right.is-collapsed .moves-list,
-.wing-section.is-collapsed .combat-feed {
+.hud-right.is-collapsed .moves-list {
   display: none;
 }
 
@@ -703,45 +702,11 @@ input:focus-visible,
   border-color: rgba(197, 155, 73, 0.32);
 }
 
-/* Combat Feed — clean hairline dividers (no left border stripes) */
-.combat-feed {
-  display: flex;
-  flex-direction: column;
-  max-height: 170px;
-  overflow-y: auto;
-  padding-right: 4px;
-  font-size: 11.5px;
-  line-height: 1.4;
+#panel-ledger:has(#fallen-section.hidden),
+#app:has(#fallen-section.hidden) #btn-toggle-ledger-drawer {
+  display: none;
 }
-
-.feed-item {
-  padding: 6px 2px;
-  color: var(--ink-primary);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.feed-item:last-child {
-  border-bottom: none;
-}
-
-.feed-item.capture {
-  color: #f4d6d6;
-}
-
-.feed-item.capture::before {
-  content: '';
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  margin-right: 6px;
-  transform: rotate(45deg);
-  background: var(--crimson-bright);
-  vertical-align: 1px;
-}
-
-.feed-item.muted {
-  color: var(--ink-secondary);
-}
+#btn-toggle-chronicle-drawer { margin-left: auto; }
 
 /* Chronicle Move Table */
 .moves-list {
@@ -783,19 +748,16 @@ input:focus-visible,
 }
 
 /* Custom Brass Scrollbar */
-.combat-feed::-webkit-scrollbar,
 .moves-list::-webkit-scrollbar,
 .settings-body::-webkit-scrollbar {
   width: 4px;
 }
 
-.combat-feed::-webkit-scrollbar-track,
 .moves-list::-webkit-scrollbar-track,
 .settings-body::-webkit-scrollbar-track {
   background: rgba(255, 255, 255, 0.03);
 }
 
-.combat-feed::-webkit-scrollbar-thumb,
 .moves-list::-webkit-scrollbar-thumb,
 .settings-body::-webkit-scrollbar-thumb {
   background: rgba(197, 155, 73, 0.35);

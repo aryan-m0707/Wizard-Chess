@@ -8,9 +8,9 @@ import { createClocks } from './clocks';
 
 export type Environment = Concept | 'legacy';
 export const rooms = {
-  A: { name: 'Royal Forbidden Cathedral', distance: 19.5, polar: Math.PI / 3, fog: 0x101d3a, density: 0.022 },
+  A: { name: 'Royal Forbidden Cathedral', distance: 27, polar: 1.13, fog: 0x101d3a, density: 0.015 },
   B: { name: 'Celestial Sanctum', distance: 49, polar: 1.29, fog: 0x101d3a, density: 0.014 },
-  C: { name: 'Forgotten Wizard’s Chamber', distance: 17.8, polar: Math.PI / 3, fog: 0x161326, density: 0.022 },
+  C: { name: 'Forgotten Wizard’s Chamber', distance: 25, polar: 1.1, fog: 0x161326, density: 0.017 },
   legacy: { name: 'Legacy Cathedral', distance: 21, polar: Math.PI * 0.46, fog: 0x090d17, density: 0.0155 },
 };
 
@@ -18,13 +18,15 @@ export function environmentId(value: unknown): Environment {
   return typeof value === 'string' && Object.hasOwn(rooms, value) ? value as Environment : 'B';
 }
 
-export function distanceScale(aspect: number) {
-  return aspect < 0.85 ? T.MathUtils.clamp(0.84 / aspect, 1, 1.72) : 1;
+export function distanceScale(aspect: number, id: Environment) {
+  // Leave zoom travel on phones. framePreset fits the rest with the lens.
+  const max = id === 'A' || id === 'C' ? 1.23 : 1.72;
+  return T.MathUtils.clamp(0.84 / aspect, 1, max);
 }
 
 export function distanceLimit(id: Environment, aspect: number) {
   if (id === 'legacy') return aspect < 0.85 ? 28.5 : rooms.legacy.distance;
-  return rooms[id].distance * (id === 'B' ? 1 : distanceScale(aspect));
+  return rooms[id].distance;
 }
 
 export async function prepareArena(id: Environment, tier: Quality, anisotropy: number) {
@@ -44,14 +46,14 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   }
 
   const kit = await loadKit(id, tier);
-  const hall = buildHall(kit, id, tier);
+  const hall = buildHall(kit, id, tier, true);
   const clocks = createClocks(kit);
   const group = new T.Group();
   group.add(hall.root, clocks.root);
   if (id === 'B') group.add(nightSky());
-  kit.perimeter.value = id === 'B' ? 0 : 0.94;
+  kit.perimeter.value = id === 'B' ? 0 : 0.66;
   for (const part of hall.root.children) {
-    if (part.name === 'Groin vault' || part.name === 'Star canopy') part.visible = false;
+    if (part.name === 'Groin vault') part.visible = false;
   }
   if (tier !== 'low') {
     for (const sign of [-1, 1]) {
@@ -68,9 +70,22 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     setBrazierExtinguished: () => {},
     update(time: number, _dt: number, camera: T.Camera) {
       kit.time.value = time;
-      const { x, z } = camera.position;
-      const radius = Math.hypot(x, z) || 1;
-      hall.cutaway(x / radius, z / radius);
+      if (id === 'B') {
+        // Additive glow sprites have no depth-writing surface of their own.
+        // Suppress a halo if its source lies directly along the viewing ray.
+        const eye = camera.position;
+        const distance = eye.length();
+        for (const flare of hall.flares.children) {
+          const p = flare.position;
+          const depth = p.dot(eye) / distance;
+          const width = Math.max(2.5, 9.2 * (1 - depth / distance));
+          flare.visible = depth < 2 || p.lengthSq() - depth * depth > width * width;
+        }
+      } else {
+        const { x, z } = camera.position;
+        const radius = Math.hypot(x, z) || 1;
+        hall.cutaway(x / radius, z / radius);
+      }
       clocks.update(camera, true);
     },
     dispose() {

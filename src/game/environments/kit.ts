@@ -19,6 +19,44 @@ export const tau = 2 * pi;
 export type XYZ = [number, number, number];
 export type Concept = 'A' | 'B' | 'C';
 export type Quality = 'high' | 'medium' | 'low';
+
+// The observatory stays fully assembled. Only fragments between the eye
+// and the court can obscure play. Keep the lower walkway and distant bays.
+function protectCourt(material: T.Material) {
+  const compile = material.onBeforeCompile.bind(material);
+  const key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '/court';
+  material.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer);
+    const declaration = 'varying vec3 courtPoint;\n';
+    shader.vertexShader = declaration + shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+       vec4 pointInHall = vec4(transformed, 1.);
+       #ifdef USE_INSTANCING
+         pointInHall = instanceMatrix * pointInHall;
+       #endif
+       courtPoint = (modelMatrix * pointInHall).xyz;`
+    );
+    shader.fragmentShader = declaration + shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+       if (courtPoint.y > -1.4 && dot(courtPoint,courtPoint) > 110.) {
+         vec3 axis = normalize(cameraPosition);
+         float depth = dot(courtPoint,axis);
+         float separation = length(courtPoint - axis*depth);
+         if (depth > 2. && separation < 10.5) {
+           // Narrow the opening with perspective on long shots. Keep a
+           // little clearance around the lens when crossing a rib.
+           float width = max(2.5, 9.2 * (1. - depth / length(cameraPosition)));
+           float fade = smoothstep(2.,5.,depth) * (1.-smoothstep(width,width+1.3,separation));
+           float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+           if (grain < fade) discard;
+         }
+       }`
+    );
+  };
+}
 const gold = new T.Color(0xc69756);
 // Vite emits only these binary exports. Importing URLs does not fetch the meshes.
 const urls: Record<string, string> = {
@@ -188,6 +226,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
     wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
+  if (concept === 'B') Object.values(materials).forEach(protectCourt);
   return { library, materials, lightField, illumination, time, perimeter };
 }
 

@@ -314,7 +314,6 @@ export class WizardChessGame {
   private capturedBlackEl = document.getElementById('captured-black')!;
   private advWhiteEl = document.getElementById('adv-white')!;
   private advBlackEl = document.getElementById('adv-black')!;
-  private combatFeedEl = document.getElementById('combat-feed')!;
   private movesListEl = document.getElementById('moves-list')!;
   private moveTotalEl = document.getElementById('move-total')!;
   private reviewControlsEl = document.getElementById('review-controls')!;
@@ -1407,11 +1406,6 @@ export class WizardChessGame {
       const collapsed = panel.classList.toggle('is-collapsed');
       (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
     });
-    document.getElementById('btn-toggle-combat-log')!.addEventListener('click', (e) => {
-      const sec = document.getElementById('combat-log-section')!;
-      const collapsed = sec.classList.toggle('is-collapsed');
-      (e.currentTarget as HTMLButtonElement).setAttribute('aria-expanded', String(!collapsed));
-    });
 
     const ledgerWing = document.getElementById('panel-ledger')!;
     const chronicleWing = document.getElementById('panel-history')!;
@@ -1826,7 +1820,7 @@ export class WizardChessGame {
     const isBlackHome = this.gameMode === 'ai' && this.humanColor === 'b';
     const zSign = isBlackHome ? -1 : 1;
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
-    const distScale = distanceScale(aspect);
+    const distScale = distanceScale(aspect, this.cathedral?.id ?? this.prefs.environment);
     return [
       { pos: new THREE.Vector3(0, 10.6 * distScale, 10.8 * zSign * distScale), target: new THREE.Vector3(0, 0.4, 0) },
       { pos: new THREE.Vector3(7.4 * distScale, 8.8 * distScale, 8.8 * zSign * distScale), target: new THREE.Vector3(0, 0.4, 0) },
@@ -2164,10 +2158,6 @@ export class WizardChessGame {
           this.tweenCameraTo(pose.pos, pose.target, 0.38);
         }
 
-        this.logCombat(
-          `${move.color === 'w' ? 'Marble' : 'Obsidian'} ${PIECE_NAMES[pieceType]} unleashes ${ATTACK_TITLES[pieceType]}.`,
-          true
-        );
 
         this.pieceRigs.delete(fromSq);
         this.pieceRigs.delete(victimSq);
@@ -2190,10 +2180,6 @@ export class WizardChessGame {
         this.pieceRigs.delete(fromSq);
         await this.animator.walkTo(attacker, squareToWorld(fromSq), squareToWorld(toSq), false);
         await this.animator.rotateTowards(attacker, attacker.color === 'w' ? Math.PI : 0, 0.16);
-        this.logCombat(
-          `${move.color === 'w' ? 'Marble' : 'Obsidian'} ${PIECE_NAMES[move.piece as PieceType]} advances ${fromSq} → ${toSq}.`,
-          false
-        );
       }
 
       if (move.flags.includes('k') || move.flags.includes('q')) {
@@ -2224,7 +2210,6 @@ export class WizardChessGame {
         this.pieceRigs.set(toSq, promoted);
         this.vfx.spawnShockwave(pos, 0xffd982, 2.2, 0.5);
         this.vfx.spawnSparks(pos.clone().setY(0.8), 0xffd982, 18, 3.2);
-        this.logCombat(`Pawn ascends into ${PIECE_NAMES[move.promotion as PieceType]}.`, false);
       } else {
         attacker.square = toSq;
         attacker.root.userData.square = toSq;
@@ -2347,7 +2332,6 @@ export class WizardChessGame {
     this.clearSelection();
     this.updateHUD();
     this.syncClockVisuals();
-    this.logCombat('Turn rewound through the sands of time.', false);
   }
 
   private resetMatch(): void {
@@ -2374,20 +2358,12 @@ export class WizardChessGame {
     this.lastMoveSquares = null;
     this.capturedWhite = [];
     this.capturedBlack = [];
-    this.combatFeedEl.innerHTML = '';
     this.setClockModalVisible(this.gameOverModalEl, false);
     this.syncBoardFromChess();
     this.clearSelection();
     this.updateHUD();
     this.setCameraPreset(0);
 
-    const sideText =
-      this.gameMode === 'local'
-        ? 'Two-player duel begins. Marble commands the opening.'
-        : this.humanColor === 'w'
-          ? `Match begins vs. ${getEloRankInfo(this.prefs.aiElo).name} (${this.prefs.aiElo} Elo).`
-          : `Match begins. Obsidian stands ready against ${getEloRankInfo(this.prefs.aiElo).name} (${this.prefs.aiElo} Elo).`;
-    this.logCombat(sideText, false);
 
     if (this.gameMode === 'ai' && this.humanColor === 'b' && !this.mainMenuOpen) {
       this.scheduleAIMove();
@@ -2522,7 +2498,6 @@ export class WizardChessGame {
     const loserFaction = loser === 'w' ? 'Marble' : 'Obsidian';
 
     if (this.isTimeoutInsufficientMaterial(winner)) {
-      this.logCombat(`${loserFaction}'s brazier died out, but ${winnerFaction} lacks mating material — Draw.`, true);
       void this.runUnifiedMatchEnding({
         outcome: 'draw',
         winner: null,
@@ -2548,7 +2523,6 @@ export class WizardChessGame {
         : 'The Crown Has Fallen.';
 
     const timepiece = this.cathedral?.clocks ? 'clock' : 'brazier';
-    this.logCombat(`${loserFaction}'s ${timepiece} went dark. ${winnerFaction} wins on time.`, true);
     void this.runUnifiedMatchEnding({
       outcome: isLocal ? 'victory' : humanWon ? 'victory' : 'defeat',
       winner,
@@ -2944,16 +2918,6 @@ export class WizardChessGame {
     }
   }
 
-  private logCombat(msg: string, isCapture: boolean): void {
-    const div = document.createElement('div');
-    div.className = `feed-item${isCapture ? ' capture' : ''}`;
-    div.textContent = msg;
-    this.combatFeedEl.prepend(div);
-    while (this.combatFeedEl.children.length > 16) {
-      this.combatFeedEl.lastChild?.remove();
-    }
-  }
-
   private renderCapturedTokens(pieces: PieceType[], colorClass: 'white-piece' | 'black-piece'): string {
     return pieces
       .map(
@@ -3309,7 +3273,6 @@ export class WizardChessGame {
         this.tweenCameraTo(pose.pos, pose.target, 0.38);
       }
 
-      this.logCombat(`Showcase: Marble ${PIECE_NAMES[type]} demonstrates ${ATTACK_TITLES[type]}.`, true);
 
       await this.animator.executeCapture(attacker, victim, fromSq, toSq, () => {
         showcaseGroup.remove(victim.root);
