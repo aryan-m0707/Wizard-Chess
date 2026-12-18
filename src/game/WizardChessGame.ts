@@ -13,7 +13,7 @@ import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import type { CathedralQualityTier, ClockVisualState } from './cathedral';
-import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
+import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, interiorClearance, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
 import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
@@ -32,6 +32,16 @@ import {
 } from './types';
 import { WizardVFX } from './vfx';
 import { FantasySliderInstance, mountFantasySlider } from '../ui/fantasySlider';
+
+// Three r174 funnels both touch and mouse rotation through this hook.
+// In enclosed halls drag down to lower the eye. Keep horizontal orbit intact.
+class HallControls extends OrbitControls {
+  _rotateUp(angle: number) {
+    const direction = this.maxPolarAngle > Math.PI / 2 ? -1 : 1;
+    // @ts-expect-error The examples typings omit OrbitControls' input hooks.
+    super._rotateUp(direction * angle);
+  }
+}
 
 interface CameraPreset {
   pos: THREE.Vector3;
@@ -170,6 +180,8 @@ export class WizardChessGame {
   private cameraPresetIndex = 0;
   private previousDistance = 0;
   private appliedGalleryAngle = 0;
+  private orbitLift = 0;
+  private boardFov = 44;
 
   // Match lifecycle & menus
   private mainMenuOpen = true;
@@ -359,7 +371,7 @@ export class WizardChessGame {
     const initialPreset = this.getCameraPresets()[0];
     this.camera.position.copy(initialPreset.pos);
 
-    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls = new HallControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.46;
@@ -369,6 +381,9 @@ export class WizardChessGame {
     this.controls.target.set(0, 0.4, 0);
     this.controls.addEventListener('start', () => {
       if (this.camTween) {
+        if (this.camTween.active && this.camTween.orbit) {
+          this.orbitLift = Math.max(0, this.controls.target.y - this.camTween.toTarget.y);
+        }
         this.camTween.active = false;
       }
     });
@@ -696,7 +711,7 @@ export class WizardChessGame {
     this.controls.minPolarAngle = id === 'legacy' ? 0.2 : 0.001;
     this.controls.enablePan = id === 'legacy';
     this.camera.far = 160;
-    this.camera.fov = this.presetFov();
+    this.camera.fov = this.boardFov = this.presetFov();
     this.camera.updateProjectionMatrix();
   }
 
@@ -1880,7 +1895,9 @@ export class WizardChessGame {
     this.cameraPresetIndex = ((index % presets.length) + presets.length) % presets.length;
     const p = presets[this.cameraPresetIndex];
     const dur = this.prefs.reducedMotion ? 0.05 : this.prefs.orbitFeel === 'snappy' ? 0.32 : 0.55;
-    this.tweenCameraTo(p.pos, p.target, dur, this.presetFov());
+    this.orbitLift = 0;
+    this.boardFov = this.presetFov();
+    this.tweenCameraTo(p.pos, p.target, dur, this.boardFov);
     this.setGroupActive('camera-view-select', 'data-cam', String(this.cameraPresetIndex));
   }
 
@@ -3136,12 +3153,13 @@ export class WizardChessGame {
     if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
       if (this.mainMenuOpen || this.cameraPresetIndex === 2 || this.camTween?.active && this.camTween.orbit) {
         this.appliedGalleryAngle = 0;
-      } else if (!this.camTween?.active && !this.isAnimating && !this.isEndingCinematic && Math.abs(distance - this.previousDistance) > 0.001) {
+      } else if (!this.camTween?.active && !this.isAnimating && !this.isEndingCinematic &&
+          this.controls.getPolarAngle() < 1.26 && Math.abs(distance - this.previousDistance) > 0.001) {
         const direction = this.camera.position.clone().sub(this.controls.target);
         const orbit = new THREE.Spherical().setFromVector3(direction);
         const bias = galleryAngle(distance, this.controls.maxDistance);
         const delta = THREE.MathUtils.clamp(bias - this.appliedGalleryAngle,
-          this.controls.minPolarAngle - orbit.phi, this.controls.maxPolarAngle - orbit.phi);
+          this.controls.minPolarAngle - orbit.phi, 1.26 - orbit.phi);
         orbit.phi += delta;
         this.appliedGalleryAngle += delta;
         this.camera.position.setFromSpherical(orbit).add(this.controls.target);
@@ -3150,7 +3168,8 @@ export class WizardChessGame {
       // in long landscape shots, using the same projection for raycasting.
       const shift = THREE.MathUtils.smoothstep(distance, 22, this.controls.maxDistance)
         * THREE.MathUtils.smoothstep(this.camera.aspect, 1, 1.6)
-        * THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 0.4, 1) * 0.14;
+        * THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 0.4, 1)
+        * (1 - THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 1.26, 1.65)) * 0.14;
       if (shift > 0) {
         if (!this.camera.view?.enabled || this.camera.view.offsetY !== -shift) {
           this.camera.setViewOffset(this.camera.aspect, 1, 0, -shift, this.camera.aspect, 1);
@@ -3160,6 +3179,25 @@ export class WizardChessGame {
     this.controls.update();
     this.previousDistance = this.controls.getDistance();
 
+    if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
+      const eye = this.camera.position, aim = this.controls.target;
+      const free = !this.mainMenuOpen && !this.camTween?.active && !this.animator.capturing && !this.isEndingCinematic;
+      // Translate eye and target together. OrbitControls retains its radius,
+      // yaw and pitch, even when the player pinches while looking up.
+      const clearance = interiorClearance(eye.x, eye.z);
+      const dy = Math.max(clearance - eye.y, free ? -this.orbitLift : 0);
+      eye.y += dy;
+      aim.y += dy;
+      if (free) {
+        this.orbitLift += dy;
+        const tilt = THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 1.26, 2);
+        const lens = THREE.MathUtils.lerp(this.boardFov, Math.max(72, this.boardFov), tilt);
+        if (Math.abs(this.camera.fov - lens) > 0.001) {
+          this.camera.fov = lens;
+          this.camera.updateProjectionMatrix();
+        }
+      }
+    }
     if (this.cathedral?.id === 'legacy') {
       this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -15.4, 15.4);
       this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -16.6, 22.8);

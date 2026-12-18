@@ -158,3 +158,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 ## 2026-12-18 — Phase 5B refinement
 
 - Verified origin at 82ff46c and isolated this pass on codex/phase-5b-refinement. Started fresh production measurements before edits. Compared the prior pillar, vortex and double sword trails against the current shared stroke batch. Found both enclosed halls hide every vault permanently and cap orbit below the horizon. Scope is the three magical captures, timing events and interior views. Keep the three approved physical attacks and existing audio assets.
+- Restored the complete vaulted ceiling and lifted the target on downward drag in A and C. Verified preset return and four viewport sizes in Edge, with 56.9 and 57.7 FPS in the 720p High upward views on Iris Xe. Build and 17 Node tests passed. Retained the 97-interaction production baseline.

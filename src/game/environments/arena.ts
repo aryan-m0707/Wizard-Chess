@@ -8,9 +8,9 @@ import { createAtmosphere } from './atmosphere';
 
 export type Environment = Concept | 'legacy';
 export const rooms = {
-  A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 1.26, fog: 0x202b43, density: 0.0105 },
+  A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 2.42, fog: 0x202b43, density: 0.0105 },
   B: { name: 'Celestial Sanctum', distance: 49, polar: 1.29, fog: 0x101d3a, density: 0.014 },
-  C: { name: 'Forgotten Wizard’s Chamber', distance: 38, polar: 1.24, fog: 0x161326, density: 0.012 },
+  C: { name: 'Forgotten Wizard’s Chamber', distance: 38, polar: 2.42, fog: 0x161326, density: 0.012 },
   legacy: { name: 'Legacy Cathedral', distance: 21, polar: Math.PI * 0.46, fog: 0x090d17, density: 0.0155 },
 };
 
@@ -28,6 +28,15 @@ export function distanceScale(aspect: number, id: Environment) {
 // Apply only the change in angle, leaving manual orbit and the top view free.
 export function galleryAngle(distance: number, limit: number) {
   return 0.39 * T.MathUtils.smoothstep(distance, 21, limit);
+}
+
+// The board, corner fires and processional lamps are fixed even when the
+// near aisle is cut away. Ease above them without shortening the zoom range.
+export function interiorClearance(x: number, z: number) {
+  const radius = Math.hypot(x, z);
+  const aisle = Math.hypot(Math.abs(x) - 6, Math.abs(z) - T.MathUtils.clamp(Math.round(Math.abs(z)/9), 2, 4)*9);
+  const corner = Math.hypot(Math.abs(x) - 8.45, Math.abs(z) - 8.45);
+  return 0.78 + 2.05 * (1 - T.MathUtils.smoothstep(Math.min(radius - 5.7, corner, aisle), 0.8, 3.2));
 }
 
 export function distanceLimit(id: Environment, aspect: number) {
@@ -57,9 +66,9 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   const group = new T.Group();
   group.add(hall.root, clocks.root);
   kit.perimeter.value = id === 'B' ? 0 : 0.46;
-  for (const part of hall.root.children) {
-    if (part.name === 'Groin vault') part.visible = false;
-  }
+  const vaults = hall.root.children.filter(part => part.name === 'Groin vault');
+  const sight = new T.Vector3();
+  for (const part of vaults) part.visible = false;
   const atmosphere = createAtmosphere(hall, id, group);
   group.traverse(object => { object.raycast = ignoreHit; });
   return {
@@ -81,9 +90,14 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
           flare.visible = depth < 2 || p.lengthSq() - depth * depth > width * width;
         }
       } else {
-        const { x, z } = camera.position;
+        const { x, y, z } = camera.position;
         const radius = Math.hypot(x, z) || 1;
-        hall.cutaway(x / radius, z / radius);
+        // Restore the complete web before the top of the frustum reaches it.
+        // The lowest gallery soffit is above 20 world units in both halls.
+        const interior = y < 18 && camera.getWorldDirection(sight).y > -0.30;
+        for (const part of vaults) part.visible = interior;
+        if (interior && sight.y > 0 && radius < 14) hall.cutaway(0, 0);
+        else hall.cutaway(x / radius, z / radius);
       }
       atmosphere.update(reducedMotion ? 0 : dt);
       clocks.update(camera, true);
