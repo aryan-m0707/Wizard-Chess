@@ -1,6 +1,7 @@
 """Optional browser regression. Run against npm run preview -- --port 4174.
 Requires Python Playwright and Edge on the test machine only.
 """
+import sys
 from playwright.sync_api import sync_playwright
 
 
@@ -10,7 +11,8 @@ def run(browser):
     failures = []
     page.on("pageerror", lambda error: failures.append(str(error)))
     page.on("response", lambda r: failures.append(r.url) if r.status >= 400 else None)
-    page.goto("http://127.0.0.1:4174/")
+    port = int(sys.argv[1]) if len(sys.argv)>1 else 4174
+    page.goto(f"http://127.0.0.1:{port}/")
 
     def ready(hall):
         page.wait_for_selector("#arena-loading", state="hidden")

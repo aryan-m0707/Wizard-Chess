@@ -1,5 +1,6 @@
 """Exercise capture locks, reaction order, ending and showcase on the production preview."""
 from pathlib import Path
+import sys
 from phase5 import open_game, start, sync_playwright
 
 SYNC = """()=>{
@@ -147,8 +148,9 @@ def verify(browser, dest):
     ev("""()=>{g.prefs.cinematicCam=false;g.prefs.reducedMotion=true;g.applyGraphicsSettings()
       window.eye=g.camera.position.clone();window.anim=g.previewAttack('b','b')}""")
     page.wait_for_timeout(850)
-    assert ev("""g.animator.capturing && g.camera.position.distanceTo(eye)<.001 &&
-        g.vfx.combat.detail===0 && !g.vfx.flashPool.some(s=>s.active) && !g.vfx.shakeIntensity""")
+    status = ev("""[g.animator.capturing,g.camera.position.distanceTo(eye),
+        g.vfx.combat.detail,g.vfx.flashPool.some(s=>s.active),g.vfx.shakeIntensity]""")
+    assert status[0] and status[1]<.001 and status[2:]==[0,False,0],status
     ev('anim')
     check()
     print('Auto hold, simulated hidden tab recovery and reduced effects passed.')
@@ -202,6 +204,6 @@ if __name__=='__main__':
     with sync_playwright() as p:
         browser=p.chromium.launch(channel='msedge',headless=True)
         try:
-            verify(browser,Path('phase-5b/review'))
+            verify(browser,Path(sys.argv[1] if len(sys.argv)>1 else 'phase-5b/review'))
         finally:
             browser.close()
