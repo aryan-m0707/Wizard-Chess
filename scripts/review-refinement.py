@@ -2,6 +2,7 @@
 from pathlib import Path
 from base64 import b64decode
 import runpy
+import json
 import sys
 from phase5 import open_game, start, sync_playwright
 from phase5b import BENCH, FIXTURE
@@ -146,6 +147,26 @@ def orbit(page):
     assert ev('g.controls.maxDistance===49 && g.controls.maxPolarAngle===1.29')
 
 
+def repeat(page):
+    rows = []
+    for quality in ['low','medium','high']:
+        page.evaluate('tier=>g.setGraphicsQuality(tier)',quality)
+        page.wait_for_function('!g.pendingTier')
+        for _ in range(3):
+            start(page,'B')
+            if quality == 'low':
+                sample = page.evaluate(BENCH,['e2e4',0])
+                assert page.evaluate('g.chess.history().join()==="e4"')
+            else:
+                page.evaluate(FIXTURE,['b','b3e6'])
+                page.wait_for_timeout(500)
+                sample = page.evaluate(BENCH,['b3e6',0])
+                assert page.evaluate("g.pieceRigs.get('e6').type==='b'")
+            rows.append(dict(action='move' if quality=='low' else 'b',hall='B',**sample))
+            print(quality,sample['fps'],sample['max'],sample['release'])
+    (dest.parent/'final'/'repeats.json').write_text(json.dumps(rows,indent=2)+'\n')
+
+
 if __name__=='__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='msedge', headless=True)
@@ -154,6 +175,8 @@ if __name__=='__main__':
             spells(page)
         elif 'orbit' in sys.argv:
             orbit(page)
+        elif 'repeat' in sys.argv:
+            repeat(page)
         else:
             camera(page)
         assert not errors, errors

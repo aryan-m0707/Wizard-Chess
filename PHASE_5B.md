@@ -1,5 +1,7 @@
 # Phase 5B · Combat review
 
+**Current review** · [Phase 5B refinement, new spell reel, event timing and architectural views](PHASE_5B_REFINEMENT.md). The following report documents the earlier checkpoint.
+
 [Local production preview](http://127.0.0.1:4185/) · [All six attacks](phase-5b/review/showcase.webm) · [Royal defeat](phase-5b/review/checkmate.webm) · [Live capture](phase-5b/review/match.jpg) · [Desktop showcase](phase-5b/review/showcase.jpg) · [Phone layout](phase-5b/review/showcase-phone.jpg)
 
 **Waiting for manual review.** The branch `feature/phase-5b-cinematic-combat` starts at verified Phase 5A commit `3f90ae5`. No merge, deployment or Phase 5C work.
