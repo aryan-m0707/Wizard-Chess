@@ -890,7 +890,7 @@ export class WizardChessGame {
 
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
-    this.vfx.setParticleScale(pScale);
+    this.vfx.configureCombat(tier, pScale, this.prefs.reducedMotion);
     this.cathedral?.setParticles?.(this.prefs.particleQuality);
     this.board.setReflectionsQuality(tier !== 'low');
     if (this.cathedral?.id === 'legacy') this.cathedral.applyTier(tier);
@@ -1151,6 +1151,7 @@ export class WizardChessGame {
   }
 
   private openSettingsTab(tabName: 'match' | 'graphics' | 'audio' | 'camera' | 'showcase'): void {
+    if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion || this.isDraggingPiece) return;
     this.syncSettingsUIFromState();
     const tabs = this.settingsModalEl.querySelectorAll('.tab-btn');
     const panels = this.settingsModalEl.querySelectorAll('.tab-panel');
@@ -1207,6 +1208,7 @@ export class WizardChessGame {
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.contextLost = true;
+      this.animator.skipCapture();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;
       this.fpsAccum = 0;
@@ -1383,7 +1385,8 @@ export class WizardChessGame {
 
     // Skip ending cinematic
     this.skipCinematicBtnEl.addEventListener('click', () => {
-      this.skipEndingCinematic();
+      if (this.animator.capturing) this.animator.skipCapture();
+      else this.skipEndingCinematic();
     });
 
     // Read-only battle review controls
@@ -1719,6 +1722,7 @@ export class WizardChessGame {
       this.audio.playUiSelect();
       this.prefs.reducedMotion = !this.prefs.reducedMotion;
       this.setSwitchState('toggle-reduced-motion', this.prefs.reducedMotion);
+      this.applyGraphicsSettings();
       this.appEl.setAttribute('data-reduced-motion', String(this.prefs.reducedMotion));
       this.savePreferences();
     });
@@ -1737,6 +1741,12 @@ export class WizardChessGame {
       if (this.appEl.inert) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if ((e.target as HTMLElement | null)?.getAttribute('role') === 'slider') return;
+
+      if (this.animator.capturing && (e.key === 'Escape' || e.key === ' ')) {
+        e.preventDefault();
+        this.animator.skipCapture();
+        return;
+      }
 
       if (this.isEndingCinematic && (e.key === 'Escape' || e.key === ' ')) {
         e.preventDefault();
@@ -1867,6 +1877,7 @@ export class WizardChessGame {
   }
 
   private cycleCameraView(): void {
+    if (this.isAnimating || this.isEndingCinematic) return;
     this.setCameraPreset(this.cameraPresetIndex + 1);
   }
 
@@ -2084,6 +2095,39 @@ export class WizardChessGame {
     return null;
   }
 
+  private async presentCapture(
+    attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void
+  ): Promise<void> {
+    const enabled = this.controls.enabled;
+    const moveCamera = this.prefs.cinematicCam && !this.prefs.reducedMotion;
+    const position = this.camera.position.clone();
+    const target = this.controls.target.clone();
+    const pose = this.computeCinematicCapturePose(from, to, position, target, attacker.type);
+    const pending = this.camTween;
+    const frame = (weight: number) => {
+      if (!moveCamera) return;
+      this.camera.position.lerpVectors(position, pose.pos, weight);
+      this.controls.target.lerpVectors(target, pose.target, weight);
+    };
+    this.controls.enabled = false;
+    if (moveCamera) this.camTween = null;
+    this.skipCinematicBtnEl.classList.remove('hidden');
+    this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${ATTACK_TITLES[attacker.type]}`);
+    try {
+      await this.animator.executeCapture(attacker, victim, from, to, remove, frame);
+    } finally {
+      frame(0);
+      if (moveCamera) {
+        this.camTween = pending;
+        this.previousDistance = this.controls.getDistance();
+        this.camera.lookAt(target);
+      }
+      this.controls.enabled = enabled;
+      this.skipCinematicBtnEl.classList.add('hidden');
+      this.setCinematicHudActive(false);
+    }
+  }
+
   private computeCinematicCapturePose(
     fromSq: string,
     toSq: string,
@@ -2109,7 +2153,7 @@ export class WizardChessGame {
       attackXZ.normalize();
       const perp = new THREE.Vector3(-attackXZ.z, 0, attackXZ.x);
       if (perp.dot(camDirXZ) < 0) perp.negate();
-      viewDir = perp.multiplyScalar(0.68).addScaledVector(camDirXZ, 0.32).normalize();
+      viewDir = perp.multiplyScalar(0.42).addScaledVector(camDirXZ, 0.58).normalize();
     }
 
     const vFov = THREE.MathUtils.degToRad(this.camera.fov);
@@ -2127,6 +2171,14 @@ export class WizardChessGame {
     pos.y = THREE.MathUtils.clamp(2.5 + zoomDist * 0.25, 3.2, 6.2);
     pos.x = THREE.MathUtils.clamp(pos.x, -15.2, 15.2);
     pos.z = THREE.MathUtils.clamp(pos.z, -16.2, 22.0);
+    // Keep the player's side of the board. Ease the push in for very distant
+    // or near-vertical views and keep both ends in frame on narrow screens.
+    const offset = savedCamPos.clone().sub(savedTarget);
+    const pull = THREE.MathUtils.smoothstep(offset.length(), 15, 32);
+    const overhead = THREE.MathUtils.smoothstep(offset.normalize().y, 0.8, 1);
+    const blend = Math.max(pull*0.68, overhead*0.84, THREE.MathUtils.smoothstep(distW, 14, 26));
+    pos.lerp(savedCamPos, blend);
+    target.lerp(savedTarget, blend);
     return { pos, target };
   }
 
@@ -2169,41 +2221,15 @@ export class WizardChessGame {
     }
     const victim = move.captured ? this.pieceRigs.get(victimSq) : undefined;
 
-    const savedCamPos = this.camera.position.clone();
-    const savedTarget = this.controls.target.clone();
-
     try {
       if (victim) {
-        const pieceType = move.piece as PieceType;
-        this.setCinematicHudActive(
-          true,
-          `${PIECE_NAMES[pieceType]} · ${ATTACK_TITLES[pieceType]}`
-        );
-
-        if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
-          const pose = this.computeCinematicCapturePose(fromSq, toSq, savedCamPos, savedTarget, pieceType);
-          this.controls.minDistance = 3.2;
-          this.tweenCameraTo(pose.pos, pose.target, 0.38);
-        }
-
-
         this.pieceRigs.delete(fromSq);
         this.pieceRigs.delete(victimSq);
-
-        if (pieceType === 'q' && victim.isInstanced) {
-          setPieceInstancedMode(victim, false);
-        }
-
-        await this.animator.executeCapture(attacker, victim, fromSq, toSq, () => {
+        await this.presentCapture(attacker, victim, fromSq, toSq, () => {
           this.piecesGroup.remove(victim.root);
           if (victim.color === 'w') this.capturedWhite.push(victim.type);
           else this.capturedBlack.push(victim.type);
         });
-
-        if (this.prefs.cinematicCam && !this.prefs.reducedMotion && !this.chess.isGameOver()) {
-          this.controls.minDistance = 3.2;
-          this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
-        }
       } else {
         this.pieceRigs.delete(fromSq);
         await this.animator.walkTo(attacker, squareToWorld(fromSq), squareToWorld(toSq), false);
@@ -2250,9 +2276,12 @@ export class WizardChessGame {
         }
         this.pieceRigs.set(toSq, attacker);
       }
+    } catch (error) {
+      // The chess move is committed. Rebuild visuals if presentation failed.
+      console.error('Move presentation interrupted', error);
+      this.syncBoardFromChess();
+      this.recomputeCapturedFromBoard();
     } finally {
-      this.controls.minDistance = 3.2;
-      this.setCinematicHudActive(false);
       this.isAnimating = false;
       this.updateMatchClock();
       this.syncClockVisuals();
@@ -2623,6 +2652,8 @@ export class WizardChessGame {
   private skipEndingCinematic(): void {
     if (!this.isEndingCinematic) return;
     this.endingSkipped = true;
+    this.camTween = null;
+    this.vfx.clearCombat();
     this.animator.abortCinematic();
     this.skipCinematicBtnEl.classList.add('hidden');
   }
@@ -2702,7 +2733,7 @@ export class WizardChessGame {
           dirToCam.normalize();
           const closePos = kPos.clone().addScaledVector(dirToCam, 5.4);
           closePos.y = 2.65;
-          this.tweenCameraTo(closePos, kPos.clone().setY(0.82), 0.72 * scale);
+          if (!this.endingSkipped) this.tweenCameraTo(closePos, kPos.clone().setY(0.82), 0.72 * scale);
 
           await this.sleepCinematic(620 * scale);
           // 2.0–4.5s Royal Disarmament & King Collapse opposite the fallen sword
@@ -2927,6 +2958,7 @@ export class WizardChessGame {
   }
 
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
+    this.vfx.clearCombat();
     this.piecesGroup.clear();
     this.pieceRigs.clear();
     this.shadowDirty = true;
@@ -3050,6 +3082,7 @@ export class WizardChessGame {
     }
 
     this.board.update(elapsed);
+    this.vfx.combat.eye.copy(this.camera.position);
     this.vfx.update(dt);
     this.updateIdleAnimations(elapsed);
 
@@ -3147,7 +3180,7 @@ export class WizardChessGame {
       }
     };
 
-    if (!this.prefs.reducedMotion && this.vfx.shakeIntensity > 0.001) {
+    if (this.prefs.cinematicCam && !this.prefs.reducedMotion && this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
       this._shakeOffset.set(
         (Math.random() - 0.5) * s,
@@ -3314,32 +3347,14 @@ export class WizardChessGame {
     victim.root.position.copy(squareToWorld(toSq));
     showcaseGroup.add(attacker.root, victim.root);
 
+    this.board.clearHighlights();
     this.piecesGroup.visible = false;
     this.scene.add(showcaseGroup);
 
-    const savedCamPos = this.camera.position.clone();
-    const savedTarget = this.controls.target.clone();
-
     try {
-      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
-        const pose = this.computeCinematicCapturePose(fromSq, toSq, savedCamPos, savedTarget, type);
-        this.controls.minDistance = 3.2;
-        this.tweenCameraTo(pose.pos, pose.target, 0.38);
-      }
-
-
-      await this.animator.executeCapture(attacker, victim, fromSq, toSq, () => {
-        showcaseGroup.remove(victim.root);
-      });
-
-      await new Promise((r) => window.setTimeout(r, 650));
-
-      if (this.prefs.cinematicCam && !this.prefs.reducedMotion) {
-        this.controls.minDistance = 3.2;
-        this.tweenCameraTo(savedCamPos, savedTarget, 0.48);
-      }
+      await this.presentCapture(attacker, victim, fromSq, toSq, () => showcaseGroup.remove(victim.root));
     } finally {
-      this.controls.minDistance = 3.2;
+      this.vfx.clearCombat();
       this.scene.remove(showcaseGroup);
       this.piecesGroup.visible = true;
       this.setCinematicHudActive(false);

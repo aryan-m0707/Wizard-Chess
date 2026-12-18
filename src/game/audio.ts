@@ -232,6 +232,17 @@ export class WizardAudio {
     this.musicDuckGain.gain.setTargetAtTime(1.0, now, 0.36);
   }
 
+  public stopCombatCues(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const { gain, src } of this.activeCombatCues.values()) {
+      gain.gain.cancelScheduledValues(now);
+      gain.gain.setTargetAtTime(0.0001, now, 0.015);
+      src.stop(now + 0.045);
+    }
+    this.activeCombatCues.clear();
+  }
+
   public playCombatCue(
     key: CombatCueKey,
     opts?: { gain?: number; rate?: number; channel?: string; cooldownMs?: number }
