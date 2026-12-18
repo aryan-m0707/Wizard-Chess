@@ -201,7 +201,7 @@
         <span class="cinematic-caption" id="cinematic-caption">Arcane Clash</span>
       </div>
 
-      <!-- Skip Ending Cinematic Control -->
+      <!-- Skip capture or match ending -->
       <button class="skip-cinematic-btn hidden" id="btn-skip-cinematic" type="button">
         <span>Skip Cinematic</span>
         <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -666,8 +666,14 @@
                 <!-- Tab 5: Attack Showcase -->
                 <div class="tab-panel" data-panel="showcase">
                   <div class="rpg-group">
-                    <span class="rpg-group-title">Signature Combat Finishers</span>
-                    <p class="rpg-subtitle" style="margin-bottom:12px">Preview each chess piece’s arcane capture finisher on the live 3D board without altering match state.</p>
+                    <div class="showcase-heading">
+                      <span class="rpg-group-title">Attack Showcase</span>
+                      <div class="seg-group" id="showcase-side" role="group" aria-label="Attacking side">
+                        <button type="button" class="seg-btn active" data-team="w" aria-pressed="true">Marble</button>
+                        <button type="button" class="seg-btn" data-team="b" aria-pressed="false">Obsidian</button>
+                      </div>
+                    </div>
+                    <p class="rpg-subtitle">Choose a side and preview a capture. Your match and clocks stay paused.</p>
                     <div class="showcase-cards-grid">
                       <div class="showcase-card">
                         <div class="showcase-card-left">
@@ -675,11 +681,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><path d="M14 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4Zm-4 17h8l-1.5-9.5L14 9l-2.5 2.5L10 21Zm-2 3h12" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>Bishop — Lightning Smite</strong>
-                            <span>Calls down a forked arc of cathedral lightning onto the target square.</span>
+                            <strong>Bishop — Sacred Bolt</strong>
+                            <span>The crook traces a six-pointed seal and sends lightning through it.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="b" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="b" aria-label="Preview Bishop attack" type="button">Preview</button>
                       </div>
 
                       <div class="showcase-card">
@@ -688,11 +694,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><path d="M6 21h16M7 18l1.5-8.5L11.5 13 14 7l2.5 6 3-3.5L21 18H7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><circle cx="14" cy="4.5" r="1.4" fill="currentColor"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>Queen — Celestial Judgment</strong>
-                            <span>Channels a swirling arcane vortex and radiant judgment beam.</span>
+                            <strong>Queen — Astral Helix</strong>
+                            <span>A violet or rose spiral follows the star cast from the crystal staff.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="q" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="q" aria-label="Preview Queen attack" type="button">Preview</button>
                       </div>
 
                       <div class="showcase-card">
@@ -701,11 +707,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><path d="M8 6v4h2.5V7.5h2V10h3V7.5h2V10H20V6M9 10l-1 11h12l-1-11M7 24h14" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>Rook — Fortress Slam</strong>
-                            <span>Crushes the enemy with a seismic stone shockwave and debris burst.</span>
+                            <strong>Rook — Fault Line</strong>
+                            <span>A shield charge splits the stone beneath the target.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="r" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="r" aria-label="Preview Rook attack" type="button">Preview</button>
                       </div>
 
                       <div class="showcase-card">
@@ -714,11 +720,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><path d="M9 22h11l-1-6-4-3 3-3-3-4-5 3-2 4 3 2-2 7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/><path d="M7 24h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>Knight — Meteor Leap</strong>
-                            <span>Vaults high above the board and slams down in a blazing impact ring.</span>
+                            <strong>Knight — Skyfall</strong>
+                            <span>The mount rears and vaults into a descending mace strike.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="n" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="n" aria-label="Preview Knight attack" type="button">Preview</button>
                       </div>
 
                       <div class="showcase-card">
@@ -727,11 +733,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><path d="M14 3v5M11.5 5.5h5M8 22h12l-1.5-10-4.5-2.5L9.5 12 8 22Zm-1 2.5h14" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>King — Royal Spin Cleave</strong>
-                            <span>Executes a sovereign greatsword sweep with golden-blue runes.</span>
+                            <strong>King — Crown's Decree</strong>
+                            <span>The crown kindles as the greatsword falls through a ring of gold.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="k" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="k" aria-label="Preview King attack" type="button">Preview</button>
                       </div>
 
                       <div class="showcase-card">
@@ -740,11 +746,11 @@
                             <svg viewBox="0 0 28 28" fill="none"><circle cx="14" cy="9" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M10 22h8l-1.5-8h-5L10 22Zm-2 2.5h12" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
                           </div>
                           <div class="showcase-meta">
-                            <strong>Pawn — Dual-Blade Cleave</strong>
-                            <span>Delivers a swift twin-arc strike that shatters opposing stone.</span>
+                            <strong>Pawn — Crosscut</strong>
+                            <span>Two drawn swords cut across the guard in quick succession.</span>
                           </div>
                         </div>
-                        <button class="showcase-preview-btn showcase-btn" data-attack="p" type="button">Preview</button>
+                        <button class="showcase-preview-btn showcase-btn" data-attack="p" aria-label="Preview Pawn attack" type="button">Preview</button>
                       </div>
                     </div>
                   </div>

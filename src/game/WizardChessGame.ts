@@ -160,6 +160,7 @@ export class WizardChessGame {
   private selectedSquare: string | null = null;
   private legalMovesForSelected: Move[] = [];
   private isAnimating = false;
+  private showcaseSide: PieceColor = 'w';
   private aiTimerId: number | null = null;
   private aiGeneration = 0;
   private lastMoveSquares: [string, string] | null = null;
@@ -1727,9 +1728,16 @@ export class WizardChessGame {
       this.savePreferences();
     });
 
+    bindGroup('showcase-side', '.seg-btn', (btn) => {
+      this.showcaseSide = btn.dataset.team === 'b' ? 'b' : 'w';
+      document.querySelectorAll('#showcase-side [data-team]').forEach((side) => {
+        side.setAttribute('aria-pressed', String(side === btn));
+      });
+    });
     this.settingsModalEl.querySelectorAll('.showcase-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.audio.playUiConfirm();
+        if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion) return;
         const piece = (btn as HTMLElement).dataset.attack as PieceType;
         this.setClockModalVisible(this.settingsModalEl, false);
         void this.previewAttack(piece);
@@ -3318,52 +3326,55 @@ export class WizardChessGame {
     });
   }
 
-  private async previewAttack(type: PieceType): Promise<void> {
-    if (this.isAnimating || this.isEndingCinematic) return;
-
+  private async previewAttack(type: PieceType, color = this.showcaseSide): Promise<void> {
+    if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion || this.isDraggingPiece) return;
     const alreadyExpired = this.clockExpired;
     this.updateMatchClock();
     if (!alreadyExpired && this.clockExpired) return;
-    const wasMenuOpen = this.mainMenuOpen;
-    if (wasMenuOpen) {
+
+    // Build outside the match group and before taking the clock/input lock.
+    const files = type === 'n' ? 'c3d5' : type === 'p' ? 'd4e5' : type === 'k' ? 'd4d5'
+      : type === 'r' ? 'd3d5' : 'b2f6';
+    const line = color === 'w' ? files : files.replace(/[1-8]/g, rank => String(9 - Number(rank)));
+    const from = line.slice(0, 2), to = line.slice(2);
+    const group = new THREE.Group();
+    const attacker = createWizardPiece(type, color, from, this.mats);
+    const victim = createWizardPiece('p', color === 'w' ? 'b' : 'w', to, this.mats);
+    attacker.root.position.copy(squareToWorld(from));
+    victim.root.position.copy(squareToWorld(to));
+    group.add(attacker.root, victim.root);
+
+    const menu = this.mainMenuOpen;
+    const resumeAI = !menu && !this.reviewActive && !this.matchEnded && this.gameMode === 'ai'
+      && this.chess.turn() !== this.humanColor && !this.chess.isGameOver();
+    if (resumeAI) {
+      this.aiGeneration++;
+      if (this.aiTimerId !== null) window.clearTimeout(this.aiTimerId);
+      this.aiTimerId = null;
+      this.engine.cancelSearch();
+    }
+    if (menu) {
       this.mainMenuOpen = false;
       this.appEl.setAttribute('data-menu-open', 'false');
       this.mainMenuEl.classList.add('hidden');
-      this.controls.enabled = true;
     }
-
     this.isAnimating = true;
     this.clockOwner = null;
-    this.clearSelection();
-    this.setCinematicHudActive(true, `${PIECE_NAMES[type]} · ${ATTACK_TITLES[type]}`);
-
-    const fromSq = type === 'n' ? 'c3' : type === 'b' || type === 'q' ? 'b2' : 'd3';
-    const toSq = type === 'n' ? 'd5' : type === 'b' || type === 'q' ? 'f6' : 'd5';
-
-    const showcaseGroup = new THREE.Group();
-    const attacker = createWizardPiece(type, 'w', fromSq, this.mats);
-    const victim = createWizardPiece('p', 'b', toSq, this.mats);
-    attacker.root.position.copy(squareToWorld(fromSq));
-    victim.root.position.copy(squareToWorld(toSq));
-    showcaseGroup.add(attacker.root, victim.root);
-
     this.board.clearHighlights();
     this.piecesGroup.visible = false;
-    this.scene.add(showcaseGroup);
-
+    this.scene.add(group);
     try {
-      await this.presentCapture(attacker, victim, fromSq, toSq, () => showcaseGroup.remove(victim.root));
+      await this.presentCapture(attacker, victim, from, to, () => group.remove(victim.root));
     } finally {
       this.vfx.clearCombat();
-      this.scene.remove(showcaseGroup);
+      this.scene.remove(group);
       this.piecesGroup.visible = true;
-      this.setCinematicHudActive(false);
+      this.shadowDirty = true;
       this.isAnimating = false;
+      if (menu) this.openMainMenu(false);
       this.updateMatchClock();
       this.refreshHighlights();
-      if (wasMenuOpen) {
-        this.openMainMenu(false);
-      }
+      if (resumeAI) this.scheduleAIMove();
     }
   }
 }

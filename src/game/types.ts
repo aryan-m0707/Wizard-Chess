@@ -49,12 +49,12 @@ export const PIECE_VALUES: Record<PieceType, number> = {
 };
 
 export const ATTACK_TITLES: Record<PieceType, string> = {
-  p: 'Dual-Blade Cross Cleave',
-  n: 'Heroic Leap & Trample Slam',
-  r: 'Fortress Shield Bash & Slam',
-  b: 'Arcane Lightning Smite',
-  q: 'Celestial Vortex Judgment',
-  k: 'Royal 180° Crushing Spin',
+  p: "Crosscut",
+  r: "Fault Line",
+  n: "Skyfall",
+  k: "Crown's Decree",
+  b: "Sacred Bolt",
+  q: "Astral Helix",
 };
 
 export type PieceAnimState =
