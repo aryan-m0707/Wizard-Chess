@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const CAPACITY = 512;
+const CAPACITY = 1024;
 const HISTORY = 16;
 const TAU = Math.PI * 2;
 const point = () => new THREE.Vector3();
@@ -29,6 +29,7 @@ export class CombatStrokes {
   readonly mesh = new THREE.Mesh(this.geometry, this.material);
   readonly eye = point();
   private readonly axis = point();
+  private readonly lastSide = point();
   private readonly view = point();
   private readonly a = point();
   private readonly b = point();
@@ -70,6 +71,10 @@ export class CombatStrokes {
     this.mesh.visible = this.count > 0;
     this.geometry.setDrawRange(0, this.count * 6);
     if (this.count) {
+      this.positions.clearUpdateRanges();
+      this.colors.clearUpdateRanges();
+      this.positions.addUpdateRange(0, this.count * 12);
+      this.colors.addUpdateRange(0, this.count * 16);
       this.positions.needsUpdate = true;
       this.colors.needsUpdate = true;
     }
@@ -96,6 +101,51 @@ export class CombatStrokes {
     const side = this.axis.subVectors(end, start).cross(this.view.subVectors(this.eye, start)).setLength(width * 0.5);
     this.quad(this.a.copy(start).sub(side), this.b.copy(start).add(side),
       this.c.copy(end).add(side), this.d.copy(end).sub(side), color, gain);
+  }
+
+  // Feather to zero at the edge using the batch's vertex colors. The core
+  // stays visible on Low even without a bloom pass.
+  beam(start: THREE.Vector3, end: THREE.Vector3, width: number, color: THREE.Color, gain: number,
+       continuous = false): void {
+    if (gain <= 0) return;
+    const side = this.axis.subVectors(end, start).cross(this.view.subVectors(this.eye, start)).setLength(width * 0.5);
+    // Reuse the previous edge on curved runs to avoid wedge-shaped gaps.
+    const edge = continuous ? this.lastSide : side;
+    this.quad(this.a.copy(start).sub(edge), start, end, this.b.copy(end).sub(side), color, gain, 0);
+    this.quad(this.a.copy(start).add(edge), start, end, this.b.copy(end).add(side), color, gain, 0);
+    this.lastSide.copy(side);
+  }
+
+  // Kite-shaped sparks with a hot center and four transparent tips.
+  shard(start: THREE.Vector3, end: THREE.Vector3, width: number, color: THREE.Color, gain: number): void {
+    if (gain <= 0) return;
+    const side = this.axis.subVectors(end, start).cross(this.view.subVectors(this.eye, start)).setLength(width*0.5);
+    const mid = this.c.lerpVectors(start, end, 0.27);
+    this.a.copy(mid).add(side);
+    this.b.copy(mid).sub(side);
+    if (this.count+2 > CAPACITY) return;
+    const i = this.count*4;
+    this.count += 2;
+    for (let j = i; j <= i+4; j += 4) {
+      this.vertex(j, mid, color, gain*(this.reduced ? 0.52 : 1));
+      this.vertex(j+1, this.a, color, 0);
+      this.vertex(j+2, j === i ? start : end, color, 0);
+      this.vertex(j+3, this.b, color, 0);
+    }
+  }
+
+  halo(center: THREE.Vector3, radius: number, color: THREE.Color, gain: number): void {
+    if (gain <= 0 || radius <= 0) return;
+    const view = this.view.subVectors(this.eye, center).normalize();
+    const right = this.axis.set(view.z, 0, -view.x).normalize();
+    const up = this.c.crossVectors(view, right);
+    const steps = 8 + this.detail*4;
+    for (let i = 0; i <= steps; i++) {
+      const u = i * TAU / steps;
+      this.b.copy(center).addScaledVector(right, radius*Math.cos(u)).addScaledVector(up, radius*Math.sin(u));
+      if (i) this.quad(this.a, center, center, this.b, color, gain, 0);
+      this.a.copy(this.b);
+    }
   }
 
   flare(center: THREE.Vector3, radius: number, color: THREE.Color, gain: number): void {

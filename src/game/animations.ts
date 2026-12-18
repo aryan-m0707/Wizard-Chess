@@ -1,4 +1,5 @@
 import { Capture } from './combat';
+import { AttackEvents } from './attackTiming';
 import * as THREE from 'three';
 import { WizardAudio } from './audio';
 import { resetRestPoses } from './pieces';
@@ -20,6 +21,7 @@ function easeInOutQuad(t: number): number {
 }
 
 export class PieceAnimator {
+  readonly attackEvents = new AttackEvents();
   public speedMultiplier = 1.0;
   private cinematicAborted = false;
 
@@ -222,9 +224,10 @@ export class PieceAnimator {
 
   public async executeCapture(
     attacker: PieceRig, victim: PieceRig, fromSq: string, toSq: string,
-    remove: () => void, camera: (weight: number) => void
+    remove: () => void, camera: (weight: number) => void, height: number
   ): Promise<void> {
-    const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(), this.speedMultiplier, remove);
+    const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(),
+      this.speedMultiplier, remove, this.attackEvents, height);
     this.capturing = true;
     this.captureSkipped = false;
     this.audio.beginCombatDuck();

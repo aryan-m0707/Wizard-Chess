@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { createServer } from 'vite';
+import { Vector3 } from 'three';
+
+const vite = await createServer({
+  configFile: false, appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false },
+});
+after(() => vite.close());
+const load = name => vite.ssrLoadModule('/src/game/' + name + '.ts');
+const { attackTiming, AttackEvents } = await load('attackTiming');
+const { CombatStrokes } = await load('combatStrokes');
+const { Capture } = await load('combat');
+
+test('approved physical attacks keep their original contact and lock durations', () => {
+  for (const distance of [1.2, 1.2*Math.sqrt(2), 2.4, 3.6, 8.4]) {
+    for (const [kind, contact, recovery] of [['p', .65, .66], ['n', .74, .54], ['r', .84, .81]]) {
+      const hit = contact + (kind === 'r' ? Math.max(0, distance-2.4)*.087 : 0);
+      const score = attackTiming(kind, distance);
+      assert.equal(score.impact, hit);
+      assert.equal(score.recovered, hit+recovery);
+    }
+  }
+});
+
+test('every straight and diagonal queen lane extends travel and all arrival cues together', () => {
+  for (const step of [1.2,1.2*Math.SQRT2]) {
+    let previous = 0;
+    for (let i=1; i<=7; i++) {
+      const score = attackTiming('q',step*i);
+      assert.equal(score.release, score.travel);
+      assert.ok(score.impact > previous);
+      assert.equal(score.shockwave, score.impact + .095);
+      assert.equal(score.defeat, score.impact + .24);
+      assert.equal(score.residual, score.impact + .28);
+      assert.ok(score.recovered < 2.81);
+      previous = score.impact;
+    }
+  }
+});
+
+// Render all branches into the actual dynamic attributes, without a GPU.
+function fixture(type, detail, color='w') {
+  const rig = (type, color, square) => ({
+    type, color, square, root: {position:new Vector3(),rotation:{y:0}},
+    body: {getWorldPosition: v=>v.set(0,1.7,0),scale:new Vector3()},
+    restPoses:new Map(), baseHeight:1.4,
+  });
+  const combat = new CombatStrokes();
+  combat.eye.set(2,5,9);
+  combat.detail = detail;
+  const events = new AttackEvents(), log = [];
+  events.subscribe(e=>log.push(e));
+  const nop = ()=>{};
+  const vfx = new Proxy({combat},{get:(target,key)=>target[key]??nop});
+  const audio = new Proxy({},{get:()=>nop});
+  const a = rig(type,color,'d4'), v = rig('p',color==='w'?'b':'w',type==='k'?'d5':'h8');
+  const capture = new Capture(a, v, a.square, v.square, vfx, audio, 1, 1.75, nop, events, 4.2);
+  return {capture, combat, log, v};
+}
+
+test('both factions and all tiers emit once, land on contact, and stay within the stroke pool', () => {
+  for (const type of 'kqb') for (const color of 'wb') for (const tier of [0,1,2]) {
+    const {capture,combat,log,v} = fixture(type,tier,color);
+    const capacity = combat.mesh.geometry.attributes.position.count/4;
+    const score = capture.timing;
+    for (let t = .011; t < capture.duration; t += .011) {
+      capture.frame(t);
+      assert.ok(combat.count < capacity);
+      assert.equal(log.some(e=>e.phase==='impact'),t>=score.impact);
+      assert.equal(v.animState==='defeat',t>=score.defeat);
+    }
+    capture.frame(capture.duration);
+    assert.deepEqual(log.map(e=>e.phase),Object.keys(score));
+    assert.ok(log.every(e=>e.side===color && e.impactMs===score.impact*1000 && e.pace===1.75));
+    assert.ok(combat.mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.equal(combat.activeCount,0);
+  }
+});
+
+test('a slow frame crossing several boundaries preserves event order', () => {
+  const {capture,log}=fixture('q',2);
+  capture.frame(.5);
+  capture.frame(capture.duration);
+  capture.frame(capture.duration);
+  assert.deepEqual(log.map(e=>e.phase),Object.keys(capture.timing));
+});
+
+test('skipping an unfinished cast terminates its score without false contact', () => {
+  const {capture,log,combat}=fixture('b',1);
+  capture.frame(.45);
+  capture.finish(true);
+  assert.equal(log.at(-1).phase,'cancelled');
+  assert.equal(combat.activeCount,0);
+  assert.ok(!log.some(e=>['impact','defeat','recovered'].includes(e.phase)));
+});

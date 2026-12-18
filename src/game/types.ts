@@ -52,9 +52,9 @@ export const ATTACK_TITLES: Record<PieceType, string> = {
   p: "Crosscut",
   r: "Fault Line",
   n: "Skyfall",
-  k: "Crown's Decree",
-  b: "Sacred Bolt",
-  q: "Astral Helix",
+  k: "Sovereign’s Wrath",
+  b: "Celestial Retribution",
+  q: "Arcane Cataclysm",
 };
 
 export type PieceAnimState =

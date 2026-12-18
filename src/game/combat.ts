@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { CombatCueKey, WizardAudio } from './audio';
+import { AttackEvents, attackTiming, type AttackEvent } from './attackTiming';
+import { SpellArt } from './spellArt';
 import { resetRestPoses } from './pieces';
 import { PieceRig, PieceType, squareToWorld } from './types';
 import { WizardVFX } from './vfx';
@@ -9,15 +11,15 @@ const { sin, cos, PI } = Math;
 
 // All times in animation seconds. A longer lane extends travel, never the strike.
 const score: Record<PieceType, {
-  hit: number; recovery: number; sound: CombatCueKey; lead: number;
+  sound: CombatCueKey; lead: number;
   light: number; shake: number; white: number; black: number;
 }> = {
-  p: { hit: 0.65, recovery: 0.66, sound: 'pawn_slash', lead: 0.26, light: 1.8, shake: 0.042, white: 0x87eaff, black: 0xff8051 },
-  n: { hit: 0.74, recovery: 0.54, sound: 'knight_leap', lead: 0.08, light: 2.6, shake: 0.076, white: 0x57caff, black: 0xff4c35 },
-  r: { hit: 0.84, recovery: 0.81, sound: 'rook_slam', lead: 0.1, light: 2, shake: 0.12, white: 0xb5edff, black: 0xffab54 },
-  b: { hit: 0.94, recovery: 0.76, sound: 'bishop_strike', lead: 0.125, light: 3.1, shake: 0.038, white: 0x73fff1, black: 0xff665f },
-  q: { hit: 1.09, recovery: 0.8, sound: 'queen_full', lead: 1.09, light: 3.5, shake: 0.048, white: 0x753aff, black: 0xff2473 },
-  k: { hit: 0.91, recovery: 0.84, sound: 'king_cleave', lead: 0.12, light: 3, shake: 0.09, white: 0xffe49a, black: 0xff933e },
+  p: { sound: 'pawn_slash', lead: 0.26, light: 1.8, shake: 0.042, white: 0x87eaff, black: 0xff8051 },
+  n: { sound: 'knight_leap', lead: 0.08, light: 2.6, shake: 0.076, white: 0x57caff, black: 0xff4c35 },
+  r: { sound: 'rook_slam', lead: 0.1, light: 2, shake: 0.12, white: 0xb5edff, black: 0xffab54 },
+  b: { sound: 'bishop_strike', lead: 0.125, light: 3.1, shake: 0.038, white: 0x41ddff, black: 0xff506b },
+  q: { sound: 'queen_full', lead: 1.09, light: 3.5, shake: 0.048, white: 0x9145ff, black: 0xff237f },
+  k: { sound: 'king_cleave', lead: 0.12, light: 3, shake: 0.09, white: 0xffbc37, black: 0xff8727 },
 };
 
 function turn(current: number, target: number, fraction: number): number {
@@ -85,12 +87,16 @@ export class Capture {
   private previous = -1;
   private step = 0;
   private shattered = false;
+  private readonly timing: ReturnType<typeof attackTiming>;
+  private readonly markers: [AttackEvent['phase'], number][];
+  private readonly art?: SpellArt;
   private readonly hit: number;
   readonly duration: number;
 
-  constructor(attacker: PieceRig, victim: PieceRig, from: string, to: string,
+  constructor(attacker: PieceRig, victim: PieceRig, private readonly from: string, private readonly to: string,
               private readonly vfx: WizardVFX, private readonly audio: WizardAudio,
-              private readonly rate: number, private readonly pace: number, private readonly remove: () => void) {
+              private readonly rate: number, private readonly pace: number, private readonly remove: () => void,
+              private readonly events: AttackEvents, private readonly height: number) {
     const a = this.a = attacker;
     this.v = victim;
     this.start = squareToWorld(from);
@@ -108,19 +114,29 @@ export class Capture {
     const style = score[a.type];
     this.hex = a.color === 'w' ? style.white : style.black;
     this.tint = new THREE.Color(this.hex);
-    this.core = new THREE.Color(a.color === 'w' ? 0xc5fbff : 0xffcd82);
-    const lane = Math.max(0, this.distance - 2.4);
-    this.hit = style.hit + (a.type === 'r' ? lane * 0.087 : 0);
+    const royal = a.type === 'k';
     const caster = a.type === 'b' || a.type === 'q';
-    this.duration = this.hit + style.recovery + (caster ? lane * 0.069 : 0);
+    this.core = new THREE.Color(royal ? 0xfff3b7 : a.color === 'w' ? 0xc5fbff : 0xffcd82);
+    if (royal || caster) this.art = new SpellArt(vfx.combat, this.tint, this.core, this.axis, this.side);
+    this.timing = attackTiming(a.type, this.distance);
+    this.markers = Object.entries(this.timing) as typeof this.markers;
+    this.hit = this.timing.impact;
+    this.duration = this.timing.recovered;
     this.contact = this.target.clone().addScaledVector(this.axis, -0.21);
     this.contact.y = a.type === 'r' ? 0.32 : Math.min(a.type === 'p' ? 0.59 : 1.12, victim.baseHeight * 0.62);
+    if (a.type === 'b') this.contact.set(this.target.x, victim.baseHeight, this.target.z);
     a.animState = caster ? 'casting' : 'attacking';
     this.vfx.combat.reset();
+    this.emit('anticipation', 0);
   }
 
   private crosses(time: number, mark: number): boolean {
     return this.previous < mark && time >= mark;
+  }
+
+  private emit(phase: AttackEvent['phase'], time: number) {
+    this.events.emit({ phase, timeMs: time*1000, impactMs: this.hit*1000, pace: this.pace,
+      piece: this.a.type, side: this.a.color, from: this.from, to: this.to, victim: this.v.square });
   }
 
   private cues(t: number): void {
@@ -137,12 +153,12 @@ export class Capture {
     // Place the recorded transient near contact, including at fast pace.
     // The queen clip is a full cast and the paired slash begins on the first cut.
     const lead = type === 'q' || type === 'p' ? style.lead : style.lead * this.pace / rate;
-    if (this.crosses(t, this.hit - lead)) {
+    if (this.crosses(t, Math.max(0, this.hit - lead))) {
       this.sampled = this.audio.playCombatCue(style.sound, { rate, channel: 'combat_strike' });
       if (!this.sampled && type === 'p') this.audio.playDualSlash();
       if (!this.sampled && type === 'q') this.audio.playCelestialCast();
     }
-    if (type === 'q' && this.crosses(t, 0.61) && !this.sampled) this.audio.playCelestialBeam();
+    if (type === 'q' && this.crosses(t, this.timing.release) && !this.sampled) this.audio.playCelestialBeam();
   }
 
   private blade(sword: THREE.Object3D | undefined, i: number, t: number, gain: number): void {
@@ -231,102 +247,60 @@ export class Capture {
   }
 
   private king(t: number, d: number): void {
-    const a = this.a, f = this.vfx.combat;
-    const raise = smooth(t, 0.06, 0.57), cut = smooth(t, 0.68, 0.99), rest = smooth(t, 1.06, 1.58);
-    const lift = raise-cut, follow = cut-rest;
-    pose(a, a.torso, -0.08*lift + 0.16*follow, -0.28*lift + 0.18*follow);
-    pose(a, a.rightArm, -2.58*lift - 0.55*follow, 0.16*lift, 0.56*sin(raise*PI) - 0.12*follow);
-    if (a.crownOrb) {
-      a.crownOrb.getWorldPosition(this.p);
-      f.flare(this.p, 0.23*(raise-rest), this.core, 1.15);
-      f.seal(this.p, 0.29, t*2, 8, this.tint, (raise-rest)*0.78);
-    }
-    if (a.effectOrigin && a.rightArm) {
-      a.effectOrigin.getWorldPosition(this.tip);
-      this.reach(t, this.hit);
-      a.rightArm.getWorldPosition(this.hilt);
-      f.trail(0, t, this.hilt, this.tip, this.tint, smooth(t, 0.59, 0.76) - smooth(d, 0.08, 0.28));
-    }
-    if (d >= 0) f.seal(this.p.copy(this.target).setY(0.06), 0.6, this.yaw, 8, this.tint, 1-smooth(d, 0.05, 0.45));
+    const a = this.a, mark = this.timing;
+    const raise = smooth(t, 0, mark.peak), cut = smooth(t, mark.gesture, this.hit + 0.05);
+    const rest = smooth(d, 0.09, 0.69), lift = raise-cut, follow = cut-rest;
+    pose(a, a.torso, -0.12*lift + 0.22*follow, -0.34*lift + 0.25*follow);
+    pose(a, a.head, -0.12*lift + 0.08*follow);
+    pose(a, a.leftArm, -0.48*lift - 0.19*follow, 0, 0.29*lift);
+    pose(a, a.rightArm, -2.58*lift - 0.55*follow, 0.16*lift, 0.48*sin(raise*PI) - 0.12*follow);
+    pose(a, a.crownRing, 0, raise*PI*2);
+    (a.crownOrb ?? a.head ?? a.body).getWorldPosition(this.origin);
+    (a.effectOrigin ?? a.kingSword ?? a.body).getWorldPosition(this.tip);
+    (a.rightArm ?? a.body).getWorldPosition(this.hilt);
+    const gain = smooth(t, mark.charge, mark.peak) - smooth(d, -0.1, 0.42);
+    this.art!.royal(a.root.position, this.origin, this.tip, this.contact, t, gain,
+      smooth(t, mark.release, this.hit), 1-smooth(d, 0, 0.14));
+    this.vfx.combat.trail(0, t, this.hilt, this.tip, this.tint, smooth(t, mark.gesture, mark.release) - smooth(d, 0.03, 0.21));
+    if (t < mark.release) this.vfx.spawnImpactFlash(this.origin, this.hex, gain*1.15, 0.16);
   }
 
   private cast(t: number, d: number, queen: boolean): void {
-    const a = this.a, f = this.vfx.combat;
-    const launch = queen ? 0.61 : 0.76;
-    const draw = smooth(t, 0.05, launch-0.18);
-    const send = smooth(t, launch-0.19, launch+0.025);
-    const rest = smooth(d, 0.02, 0.44);
+    const a = this.a, mark = this.timing;
+    const draw = smooth(t, 0, mark.peak);
+    const send = smooth(t, mark.gesture, mark.release);
+    const rest = smooth(d, 0.05, 0.51);
     const wind = draw-send, hold = send-rest;
-    pose(a, a.torso, -0.095*wind + 0.12*hold, (queen ? -0.42 : -0.17)*wind + 0.22*hold);
-    pose(a, a.rightArm, -0.26*wind + (queen ? 0.87 : 0.61)*hold, -0.27*hold, -0.28*wind);
-    pose(a, a.leftArm, -1.36*wind - 0.64*hold, 0, 0.42*wind);
-    pose(a, a.head, -0.14*wind + 0.09*hold);
-    pose(a, a.staffRingA, 0, draw*PI*2 + send*PI*2);
-    pose(a, a.staffRingB, -draw*PI*2 - send*PI*4);
-
-    const gain = draw - smooth(d, 0, 0.24);
-    if (gain <= 0) return;
+    pose(a, a.torso, -0.12*wind + 0.15*hold, (queen ? -0.46 : -0.14)*wind + 0.25*hold);
+    pose(a, a.rightArm, (queen ? -0.31 : -0.5)*wind + (queen ? 0.73 : 0.48)*hold,
+      -0.25*hold, (queen ? -0.44 : -0.18)*sin(draw*PI) - 0.14*wind);
+    pose(a, a.leftArm, (queen ? -1.15 : -1.68)*wind - 0.68*hold, 0, 0.48*wind);
+    pose(a, a.head, -0.16*wind + 0.09*hold);
+    const spin = Math.min(1, t/mark.release)**2;
+    pose(a, a.staffRingA, 0, spin*PI*4);
+    pose(a, a.staffRingB, -spin*PI*6);
     const wand = a.staffCrystal ?? a.effectOrigin ?? a.head ?? a.body;
     wand.getWorldPosition(this.tip);
-    f.flare(this.tip, (queen ? 0.24 : 0.17)*gain, this.tint, 1.35);
-    this.p.copy(this.start).setY(0.055);
-    f.seal(this.p, 0.56, queen ? t*1.75 : -t*0.8, queen ? 5 : 6, this.tint, gain);
-    if (!queen || t > launch) {
-      this.p.copy(this.target).setY(0.06);
-      f.seal(this.p, 0.54 + 0.18*rest, -t, queen ? 5 : 6, this.core, gain*0.86);
-    }
-    if (t < launch) return;
-    if (!this.released) {
-      this.released = true;
-      this.origin.copy(this.tip);
-      this.vfx.spawnImpactFlash(this.origin, this.hex, 1.6, 0.19);
-    }
-    const travel = Math.min(1, (t-launch)/(this.hit-launch));
+    const gain = smooth(t, mark.charge, mark.peak) - smooth(t, mark.release, mark.release+0.19);
+    if (t < mark.release) this.vfx.spawnImpactFlash(this.tip, this.hex, gain*1.45, 0.18);
     if (queen) {
-      // A bright leading seed followed by counter-winding strands. Both ends
-      // meet the actual weapon and hit point, even on a one-square capture.
-      const count = 10 + 6*f.detail;
-      const strands = f.detail ? 3 : 2;
-      for (let i = 0; i < strands; i++) {
-        for (let j = 0; j <= count; j++) {
-          const u = Math.max(0, travel - (1-j/count)*0.62);
-          const angle = u*PI*5 + (i-1)*PI;
-          const r = i ? 0.2*sin(u*PI) : 0;
-          this.q.lerpVectors(this.origin, this.contact, u).addScaledVector(this.side, r*cos(angle));
-          this.q.y += 0.44*sin(u*PI) + r*sin(angle);
-          if (j) f.line(this.p, this.q, i ? 0.036 : 0.055, i ? this.tint : this.core, gain*j/count*1.5);
-          this.p.copy(this.q);
-        }
-        if (!i) {
-          f.flare(this.p, 0.26, this.tint, gain*1.25);
-          if (f.detail) f.seal(this.p, 0.18, t*8, 5, this.tint, gain);
-        }
+      this.art!.wand(this.tip, t, gain);
+      if (t < mark.release) return;
+      if (!this.released) {
+        this.released = true;
+        this.origin.copy(this.tip);
+        this.vfx.spawnImpactFlash(this.origin, this.hex, 2.1, 0.19);
       }
+      this.art!.comet(this.origin, this.contact, this.distance,
+        Math.min(1, (t-mark.release)/(this.hit-mark.release)), 1-smooth(d, 0, 0.16));
     } else {
-      // Stable zigzag with short branching filaments. Extend the bolt along
-      // the lane, then let the afterimage fade without frame-random jitter.
-      const count = 10 + f.detail*5;
-      this.p.copy(this.tip);
-      for (let i = 1; i <= count; i++) {
-        const u = i/count*travel;
-        const width = sin(u*PI)*0.16;
-        this.q.lerpVectors(this.tip, this.contact, u).addScaledVector(this.side, width*sin(i*7.9));
-        this.q.y += width*cos(i*8.5);
-        f.line(this.p, this.q, 0.035, this.core, gain*1.75);
-        if (f.detail) f.line(this.p, this.q, 0.088, this.tint, gain*0.4);
-        if (f.detail === 2 && i%4 === 0) {
-          this.hilt.copy(this.q).addScaledVector(this.side, width*2.3);
-          this.hilt.y += 0.24;
-          f.line(this.p, this.hilt, 0.02, this.tint, gain);
-        }
-        this.p.copy(this.q);
-      }
-      if (d >= 0) {
-        this.p.copy(this.target).setY(0.08);
-        this.q.copy(this.p).setY(2.5);
-        f.line(this.p, this.q, 0.052, this.core, gain);
-        f.line(this.p, this.q, 0.18, this.tint, gain*0.38);
-      }
+      if (gain > 0) this.art!.star(this.tip, 0.18, gain);
+      const ritual = smooth(t, mark.buildup, mark.peak) - smooth(d, 0.15, 0.54);
+      // The leading edge touches the top of the victim on the impact frame,
+      // then moves down to the floor as the statue crumbles.
+      const fraction = (this.height-this.contact.y)/(this.height-0.06);
+      const descent = d < 0 ? fraction*smooth(t, mark.release, this.hit) : fraction+(1-fraction)*smooth(d, 0, 0.07);
+      this.art!.ritual(this.target, t, ritual, descent, 1-smooth(d, 0.075, 0.36), this.height);
     }
   }
 
@@ -382,6 +356,12 @@ export class Capture {
     }
     const magic = type === 'b' || type === 'q';
     const end = magic ? 0.24 : 0.18;
+    if (this.art) {
+      this.art.nova(this.target, d, type === 'q' ? 5 : type === 'k' ? 8 : 6);
+      if (this.crosses(d+this.hit, this.timing.shockwave!)) {
+        f.spawnShockwave(this.target, this.hex, type === 'q' ? 4.1 : 3.45, 0.38);
+      }
+    }
     const recoil = smooth(d, 0, 0.12);
     const breakUp = smooth(d, 0.085, end);
     if (!this.shattered) {
@@ -391,7 +371,14 @@ export class Capture {
       pose(v, v.rightArm, -0.56*recoil);
       v.root.position.copy(this.target).addScaledVector(this.axis, 0.1*recoil);
       v.body.scale.setScalar(1-breakUp);
-      if (magic) v.root.position.y = 0.38*breakUp;
+      if (type === 'q') {
+        v.root.position.y = 0.54*recoil;
+        v.root.rotation.y = (v.color === 'w' ? PI : 0) + 1.45*breakUp;
+      } else if (type === 'b') {
+        v.root.position.y = -0.15*breakUp;
+      } else if (type === 'k') {
+        v.root.position.addScaledVector(this.axis, 0.16*recoil);
+      }
       if (d >= end) {
         this.shattered = true;
         v.animState = 'defeat';
@@ -401,11 +388,8 @@ export class Capture {
       }
     }
     const light = 1-smooth(d, 0.03, magic ? 0.35 : 0.21);
-    f.combat.flare(this.contact, type === 'r' ? 0.22 : 0.32, this.core, light);
-    if (type === 'q') {
-      this.p.copy(this.target).setY(0.18 + d*2);
-      f.combat.seal(this.p, 0.5*(1-breakUp), d*7, 5, this.tint, light);
-    }
+    if (this.art) f.combat.halo(this.contact, 0.31, this.core, light);
+    else f.combat.flare(this.contact, type === 'r' ? 0.22 : 0.32, this.core, light);
   }
 
   frame(t: number): void {
@@ -423,6 +407,9 @@ export class Capture {
     }
     if (d >= 0) this.impact(d);
     this.vfx.combat.flush();
+    for (const [phase, time] of this.markers) {
+      if (time > 0 && this.crosses(t, time)) this.emit(phase, time);
+    }
     this.previous = t;
   }
 
@@ -435,6 +422,7 @@ export class Capture {
     this.a.animState = 'idle';
     this.vfx.combat.reset();
     if (interrupted) {
+      this.emit('cancelled', Math.max(0, this.previous));
       this.vfx.clearCombat();
       this.audio.stopCombatCues();
     }

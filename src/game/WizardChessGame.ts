@@ -2135,15 +2135,20 @@ export class WizardChessGame {
       this.controls.target.lerpVectors(target, pose.target, weight);
     };
     this.controls.enabled = false;
-    if (moveCamera) this.camTween = null;
+    // A preview can start while a preset is still easing home. Pause that
+    // movement too when a spell is viewed with camera motion disabled.
+    if (moveCamera || attacker.type === 'b' || attacker.type === 'k' || attacker.type === 'q') this.camTween = null;
     this.skipCinematicBtnEl.classList.remove('hidden');
     this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${ATTACK_TITLES[attacker.type]}`);
     try {
-      await this.animator.executeCapture(attacker, victim, from, to, remove, frame);
+      // Keep the celestial source suspended inside the clear central nave.
+      // The open sanctum has extra headroom. No ray extends into a ceiling.
+      const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 3.65 }[this.cathedral?.id ?? 'legacy'];
+      await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height);
     } finally {
       frame(0);
+      this.camTween = pending;
       if (moveCamera) {
-        this.camTween = pending;
         this.previousDistance = this.controls.getDistance();
         this.camera.lookAt(target);
       }
@@ -2163,7 +2168,7 @@ export class WizardChessGame {
     const pFrom = squareToWorld(fromSq);
     const pTo = squareToWorld(toSq);
     const target = pFrom.clone().lerp(pTo, 0.5);
-    target.y = pieceType === 'q' ? 1.18 : 0.95;
+    target.y = pieceType === 'b' ? 1.86 : pieceType === 'q' ? 1.28 : pieceType === 'k' ? 1.16 : 0.95;
 
     const span = pFrom.distanceTo(pTo);
     const camDirXZ = savedCamPos.clone().sub(savedTarget);
@@ -2178,16 +2183,17 @@ export class WizardChessGame {
       attackXZ.normalize();
       const perp = new THREE.Vector3(-attackXZ.z, 0, attackXZ.x);
       if (perp.dot(camDirXZ) < 0) perp.negate();
-      viewDir = perp.multiplyScalar(0.42).addScaledVector(camDirXZ, 0.58).normalize();
+      const profile = pieceType === 'b' || pieceType === 'q' || pieceType === 'k';
+      viewDir = perp.multiplyScalar(profile ? 0.72 : 0.42).addScaledVector(camDirXZ, profile ? 0.28 : 0.58).normalize();
     }
 
     const vFov = THREE.MathUtils.degToRad(this.camera.fov);
     const aspect = Math.max(0.4, this.camera.aspect);
     const hFov = 2 * Math.atan(Math.tan(vFov * 0.5) * aspect);
 
-    const pad = pieceType === 'q' || pieceType === 'b' ? 2.4 : 1.75;
+    const pad = pieceType === 'q' || pieceType === 'b' ? 1.48 : 1.75;
     const needHalfW = Math.max(2.2, span * 0.5 + pad);
-    const needHalfH = pieceType === 'q' ? 2.75 : 2.25;
+    const needHalfH = pieceType === 'b' ? 2.92 : 2.25;
     const distW = needHalfW / Math.max(0.2, Math.tan(hFov * 0.5));
     const distH = needHalfH / Math.max(0.2, Math.tan(vFov * 0.5));
     const zoomDist = THREE.MathUtils.clamp(Math.max(distW, distH) * 1.12, 6.2, 15.5);
