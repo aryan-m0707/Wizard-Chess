@@ -147,3 +147,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 ## 2026-12-18 — Phase 5B combat
 
 - Verified the approved parent 3f90ae5 and the rigid pivots on all 12 GLBs. Built the unchanged game and started the [combat benchmark](PHASE_5B.md) against that production bundle on the dedicated feature branch.
+- Completed all 97 baseline samples in Edge at 720p with no browser errors. The 18 High capture samples averaged 52.67 FPS. The third High showcase cycle held at 215 geometries, 37 textures and 119 programs.
