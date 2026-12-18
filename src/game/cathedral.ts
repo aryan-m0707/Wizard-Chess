@@ -556,8 +556,20 @@ export class ForbiddenCathedral {
       loadGLB('lion_medallion'),
     ]);
 
+    // Four extra 7.2-unit nave modules. Widen only the arches, web and
+    // closures. Keep the court, clock stands and prop proportions unchanged.
+    const bays = [-28.8,-21.6,-14.4,-7.2,0,7.2,14.4,21.6,28.8];
+    const rise = 1.45;
+    const span = 1.5;
+    const spring = 0.88*(rise-1);
+    const extend = (group: THREE.Group, z: number) => {
+      group.scale.set(span,rise,1);
+      group.position.set(0,spring,z);
+    };
+    this.addInnerShell(!vaultGlb || !bayGlb || !pierGlb, !floorGlb);
     // 1. Static Core Sanctuary & Cathedral Shell
     if (floorGlb) {
+      floorGlb.scale.set(1.29,1,1.36);
       floorGlb.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.receiveShadow = true;
@@ -576,6 +588,7 @@ export class ForbiddenCathedral {
       this.coreGroup.add(daisGlb);
     }
     if (apseGlb) {
+      extend(apseGlb,-14.4);
       apseGlb.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.receiveShadow = true;
@@ -585,6 +598,7 @@ export class ForbiddenCathedral {
       this.coreGroup.add(apseGlb);
     }
     if (choirGlb) {
+      extend(choirGlb,14.4);
       choirGlb.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.receiveShadow = true;
@@ -594,42 +608,42 @@ export class ForbiddenCathedral {
       this.coreGroup.add(choirGlb);
     }
 
-    // 2. Instanced Compound Piers (12 nave piers + 2 sanctum flank piers)
+    // 2. Instanced Compound Piers (20 nave piers + 2 sanctum flank piers)
     if (pierGlb) {
       const pierMatrices: THREE.Matrix4[] = [];
-      for (const pz of [-18.0, -10.8, -3.6, 3.6, 10.8, 18.0]) {
-        for (const px of [-16.8, 16.8]) {
-          pierMatrices.push(this.composeTransform(px, 0, pz, 0, 1));
+      for (const pz of [-32.4, ...bays.map(center=>center+3.6)]) {
+        for (const px of [-25.2, 25.2]) {
+          pierMatrices.push(this.composeTransform(px, spring, pz, 0, 1).scale(new THREE.Vector3(1.2,rise,1)));
         }
       }
       // Flanking apse piers
-      pierMatrices.push(this.composeTransform(-11.4, 0, -18.2, 0, 0.88));
-      pierMatrices.push(this.composeTransform(11.4, 0, -18.2, 0, 0.88));
+      pierMatrices.push(this.composeTransform(-17.1, spring, -32.6, 0, 1.27));
+      pierMatrices.push(this.composeTransform(17.1, spring, -32.6, 0, 1.27));
       this.addInstancedModel(this.coreGroup, pierGlb, pierMatrices, false, true);
     }
 
-    // 3. Instanced Pointed Arcade & Clerestory Stained-Glass Bays (10 bays)
+    // 3. Instanced Pointed Arcade & Clerestory Stained-Glass Bays (18 bays)
     if (bayGlb) {
       const bayMatrices: THREE.Matrix4[] = [];
-      for (const bz of [-14.4, -7.2, 0.0, 7.2, 14.4]) {
-        bayMatrices.push(this.composeTransform(-16.8, 0, bz, Math.PI, 1));
-        bayMatrices.push(this.composeTransform(16.8, 0, bz, 0, 1));
+      for (const bz of bays) {
+        bayMatrices.push(this.composeTransform(-25.2, spring, bz, Math.PI, 1).scale(new THREE.Vector3(span,rise,1)));
+        bayMatrices.push(this.composeTransform(25.2, spring, bz, 0, 1).scale(new THREE.Vector3(span,rise,1)));
       }
       this.addInstancedModel(this.coreGroup, bayGlb, bayMatrices, false, true);
     }
 
-    // 4. Instanced Ribbed Vaulted Ceiling Bays (5 bays)
+    // 4. Instanced Ribbed Vaulted Ceiling Bays (9 bays)
     if (vaultGlb) {
-      const vaultMatrices = [-14.4, -7.2, 0.0, 7.2, 14.4].map((vz) =>
-        this.composeTransform(0, 0, vz, 0, 1)
+      const vaultMatrices = bays.map((vz) =>
+        this.composeTransform(0, spring, vz, 0, 1).scale(new THREE.Vector3(span,rise,1))
       );
       this.addInstancedModel(this.coreGroup, vaultGlb, vaultMatrices, false, false);
     }
 
-    // 5. Sealed Forbidden Iron Gate (North Portal z = -25.0, y = 0.20)
+    // 5. Sealed Forbidden Iron Gate (North Portal north apse)
     if (gateGlb) {
-      gateGlb.position.set(0, 0.2, -25.0);
-      gateGlb.scale.setScalar(1.88);
+      gateGlb.position.set(0, 0.69, -39.4);
+      gateGlb.scale.setScalar(2.68);
       gateGlb.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           o.castShadow = false;
@@ -658,17 +672,17 @@ export class ForbiddenCathedral {
       this.refreshClockDisplays();
 
       const outerBraziers = [
-        this.composeTransform(-6.8, -0.88, -16.2, 0, 1.1),
-        this.composeTransform(6.8, -0.88, -16.2, 0, 1.1),
-        this.composeTransform(-6.8, -0.88, 16.2, 0, 1.1),
-        this.composeTransform(6.8, -0.88, 16.2, 0, 1.1),
+        this.composeTransform(-10.2, -0.88, -30.6, 0, 1.1),
+        this.composeTransform(10.2, -0.88, -30.6, 0, 1.1),
+        this.composeTransform(-10.2, -0.88, 30.6, 0, 1.1),
+        this.composeTransform(10.2, -0.88, 30.6, 0, 1.1),
       ];
       this.addInstancedModel(this.mediumGroup, brazierGlb, outerBraziers, false, true);
       [
-        [-6.8, 0.48, -16.2],
-        [6.8, 0.48, -16.2],
-        [-6.8, 0.48, 16.2],
-        [6.8, 0.48, 16.2],
+        [-10.2, 0.48, -30.6],
+        [10.2, 0.48, -30.6],
+        [-10.2, 0.48, 30.6],
+        [10.2, 0.48, 30.6],
       ].forEach(([fx, fy, fz], idx) => {
         this.addRichBrazierFire(this.mediumGroup, fx, fy, fz, 0.85, 0, false, idx * 1.9 + 1.1);
       });
@@ -677,16 +691,16 @@ export class ForbiddenCathedral {
     // 7. Royal Guardian Statues (2 Sanctum Guardians in Core; 4 Nave/Choir Guardians in Medium)
     if (guardianGlb) {
       const coreGuardians = [
-        this.composeTransform(-9.4, 0.2, -19.2, 0.52, 1.48),
-        this.composeTransform(9.4, 0.2, -19.2, -0.52, 1.48),
+        this.composeTransform(-14.1, 0.69, -33.6, 0.52, 1.48),
+        this.composeTransform(14.1, 0.69, -33.6, -0.52, 1.48),
       ];
       this.addInstancedModel(this.coreGroup, guardianGlb, coreGuardians, false, true);
 
       const extraGuardians = [
-        this.composeTransform(-13.8, -0.88, -3.6, Math.PI * 0.45, 1.38),
-        this.composeTransform(13.8, -0.88, -3.6, -Math.PI * 0.45, 1.38),
-        this.composeTransform(-9.4, -0.88, 18.8, Math.PI - 0.52, 1.4),
-        this.composeTransform(9.4, -0.88, 18.8, -Math.PI + 0.52, 1.4),
+        this.composeTransform(-21.6, -0.88, -3.6, Math.PI * 0.45, 1.38),
+        this.composeTransform(21.6, -0.88, -3.6, -Math.PI * 0.45, 1.38),
+        this.composeTransform(-14.1, -0.88, 33.2, Math.PI - 0.52, 1.4),
+        this.composeTransform(14.1, -0.88, 33.2, -Math.PI + 0.52, 1.4),
       ];
       this.addInstancedModel(this.mediumGroup, guardianGlb, extraGuardians, false, true);
     }
@@ -694,30 +708,30 @@ export class ForbiddenCathedral {
     // 8. Forbidden Altar Props (Candelabras & Chalice)
     if (candelabraGlb) {
       const cMatrices = [
-        this.composeTransform(-1.68, 1.48, -20.6, 0.12, 1.0),
-        this.composeTransform(1.68, 1.48, -20.6, -0.12, 1.0),
+        this.composeTransform(-2.36, 2.54, -35.0, 0.12, 1.0),
+        this.composeTransform(2.36, 2.54, -35.0, -0.12, 1.0),
       ];
       this.addInstancedModel(this.coreGroup, candelabraGlb, cMatrices, false, false);
     }
     if (chaliceGlb) {
-      chaliceGlb.position.set(0, 1.48, -20.6);
+      chaliceGlb.position.set(0, 2.54, -35.0);
       this.mediumGroup.add(chaliceGlb);
     }
 
     // 9. Hanging Chandeliers along Outer Nave Bays (Medium+)
     if (ornateChandelierGlb) {
       const chMatrices = [
-        this.composeTransform(-11.4, 11.8, -10.8, 0, 1.08),
-        this.composeTransform(11.4, 11.8, -10.8, 0, 1.08),
+        this.composeTransform(-17.1, 17.5, -10.8, 0, 1.08),
+        this.composeTransform(17.1, 17.5, -10.8, 0, 1.08),
       ];
       this.addInstancedModel(this.mediumGroup, ornateChandelierGlb, chMatrices, false, false);
     }
     if (lanternChandelierGlb) {
       const lanMatrices = [
-        this.composeTransform(-12.2, 10.8, -3.6, 0.4, 1.05),
-        this.composeTransform(12.2, 10.8, -3.6, -0.4, 1.05),
-        this.composeTransform(-12.2, 10.8, 10.8, 0.2, 1.05),
-        this.composeTransform(12.2, 10.8, 10.8, -0.2, 1.05),
+        this.composeTransform(-18.3, 16.05, -3.6, 0.4, 1.05),
+        this.composeTransform(18.3, 16.05, -3.6, -0.4, 1.05),
+        this.composeTransform(-18.3, 16.05, 10.8, 0.2, 1.05),
+        this.composeTransform(18.3, 16.05, 10.8, -0.2, 1.05),
       ];
       this.addInstancedModel(this.mediumGroup, lanternChandelierGlb, lanMatrices, false, false);
     }
@@ -725,18 +739,18 @@ export class ForbiddenCathedral {
     // 10. Ancient Carved Rune Steles & Lion Medallions (Medium+)
     if (steleGlb) {
       const steleMatrices = [
-        this.composeTransform(-11.6, -0.88, -12.6, 0.46, 1.0),
-        this.composeTransform(11.6, -0.88, -12.6, -0.46, 1.0),
-        this.composeTransform(-13.8, -0.88, 3.6, Math.PI * 0.5, 1.0),
-        this.composeTransform(13.8, -0.88, 3.6, -Math.PI * 0.5, 1.0),
-        this.composeTransform(-11.6, -0.88, 12.6, Math.PI - 0.46, 1.0),
-        this.composeTransform(11.6, -0.88, 12.6, -Math.PI + 0.46, 1.0),
+        this.composeTransform(-18.2, -0.88, -12.6, 0.46, 1.0),
+        this.composeTransform(18.2, -0.88, -12.6, -0.46, 1.0),
+        this.composeTransform(-21.6, -0.88, 3.6, Math.PI * 0.5, 1.0),
+        this.composeTransform(21.6, -0.88, 3.6, -Math.PI * 0.5, 1.0),
+        this.composeTransform(-18.2, -0.88, 12.6, Math.PI - 0.46, 1.0),
+        this.composeTransform(18.2, -0.88, 12.6, -Math.PI + 0.46, 1.0),
       ];
       this.addInstancedModel(this.mediumGroup, steleGlb, steleMatrices, false, true);
     }
     if (lionGlb) {
       const lionMatrices = [
-        this.composeTransform(0, 6.2, -24.5, 0, 1.25),
+        this.composeTransform(0, 9.4, -38.9, 0, 1.25),
         this.composeTransform(0, -0.66, -6.32, Math.PI, 0.65),
         this.composeTransform(0, -0.66, 6.32, 0, 0.65),
       ];
@@ -746,14 +760,14 @@ export class ForbiddenCathedral {
     // 11. Weathered Swaying Banners hung on Nave Piers (Medium+)
     if (bannerGlb) {
       const bannerPositions: Array<[number, number, number, number]> = [
-        [-15.35, 7.6, -10.8, 0],
-        [15.35, 7.6, -10.8, Math.PI],
-        [-15.35, 7.6, -3.6, 0],
-        [15.35, 7.6, -3.6, Math.PI],
-        [-15.35, 7.6, 3.6, 0],
-        [15.35, 7.6, 3.6, Math.PI],
-        [-15.35, 7.6, 10.8, 0],
-        [15.35, 7.6, 10.8, Math.PI],
+        [-23.55, 11.42, -10.8, 0],
+        [23.55, 11.42, -10.8, Math.PI],
+        [-23.55, 11.42, -3.6, 0],
+        [23.55, 11.42, -3.6, Math.PI],
+        [-23.55, 11.42, 3.6, 0],
+        [23.55, 11.42, 3.6, Math.PI],
+        [-23.55, 11.42, 10.8, 0],
+        [23.55, 11.42, 10.8, Math.PI],
       ];
       bannerPositions.forEach(([bx, by, bz, ry], idx) => {
         const clone = bannerGlb.clone(true);
@@ -769,6 +783,35 @@ export class ForbiddenCathedral {
     }
 
     this.applyQualityTier(this.currentQuality);
+  }
+
+  // Opaque inner lining behind the window recesses and at module seams.
+  // If a core GLB is missing this also supplies a cheap enclosed fallback.
+  private addInnerShell(fallback: boolean, missingFloor: boolean) {
+    const lining = new THREE.MeshStandardMaterial({
+      color: 0x272b39, side: THREE.BackSide, roughness: 0.94, envMapIntensity: 0.25,
+    });
+    lining.name = 'solidShell';
+    const box = new THREE.BoxGeometry(65.4,44,88);
+    const shell = new THREE.Mesh(box,lining);
+    shell.position.y = 21.05;
+    shell.raycast = NOOP_RAYCAST;
+    shell.renderOrder = 4;
+    this.coreGroup.add(shell);
+    if (missingFloor) {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(66,89), new THREE.MeshStandardMaterial({color:0x393a49}));
+      floor.material.name = 'solidShell';
+      floor.rotation.x = -Math.PI/2;
+      floor.position.y = -0.79;
+      floor.raycast = NOOP_RAYCAST;
+      this.coreGroup.add(floor);
+    }
+    if (!fallback) return;
+    const supports = new THREE.InstancedMesh(new THREE.CylinderGeometry(1,1.38,24,8),
+      new THREE.MeshStandardMaterial({color:0x696779}), 16);
+    for (let i=0;i<16;i++) supports.setMatrixAt(i,new THREE.Matrix4().makeTranslation(i%2 ? 25 : -25,11,(Math.floor(i/2)-3.5)*9));
+    supports.raycast = NOOP_RAYCAST;
+    this.coreGroup.add(supports);
   }
 
   private resolveSharedMaterial(src: THREE.Material): THREE.Material {
@@ -1062,13 +1105,13 @@ export class ForbiddenCathedral {
 
   private setupAtmosphereAndLighting(): void {
     // 1. Distant Sanctum Altar Warm Candle PointLight & Sealed Gate Arcane Blue PointLight
-    this.apseLight = new THREE.PointLight(0xff9244, 3.8, 16.5, 1.7);
-    this.apseLight.position.set(0, 3.2, -20.6);
+    this.apseLight = new THREE.PointLight(0xff9244, 5.3, 22, 1.7);
+    this.apseLight.position.set(0, 4.7, -35);
     this.apseLight.castShadow = false;
     this.coreGroup.add(this.apseLight);
 
-    this.gateSealLight = new THREE.PointLight(0x4ea8ff, 2.2, 13.5, 1.8);
-    this.gateSealLight.position.set(0, 2.8, -24.6);
+    this.gateSealLight = new THREE.PointLight(0x4ea8ff, 3.8, 19, 1.8);
+    this.gateSealLight.position.set(0, 4.4, -39);
     this.gateSealLight.castShadow = false;
     this.mediumGroup.add(this.gateSealLight);
 
@@ -1082,7 +1125,8 @@ export class ForbiddenCathedral {
 
     for (const bz of [-10.8, -3.6, 3.6]) {
       const beam = new THREE.Mesh(beamGeo, westBeamMat);
-      beam.position.set(-10.2, 6.8, bz);
+      beam.position.set(-15.3, 10.2, bz);
+      beam.scale.set(1.22,1.5,1.22);
       beam.rotation.z = -0.66;
       beam.raycast = NOOP_RAYCAST;
       this.highGroup.add(beam);
@@ -1093,8 +1137,8 @@ export class ForbiddenCathedral {
     this.mats.disposables.push(northBeamMat);
 
     const northBeam = new THREE.Mesh(beamGeo, northBeamMat);
-    northBeam.position.set(0, 7.6, -20.2);
-    northBeam.scale.set(1.45, 1.1, 1.25);
+    northBeam.position.set(0, 11.42, -34.6);
+    northBeam.scale.set(1.8, 1.6, 1.5);
     northBeam.rotation.x = 0.56;
     northBeam.raycast = NOOP_RAYCAST;
     this.highGroup.add(northBeam);
@@ -1115,8 +1159,8 @@ export class ForbiddenCathedral {
       [11.5, -0.74, -12.0],
       [-12.5, -0.74, 4.0],
       [12.5, -0.74, 4.0],
-      [0.0, 0.28, -21.8],
-      [0.0, -0.74, 14.5],
+      [0.0, 0.8, -36.2],
+      [0.0, -0.74, 28.9],
     ];
     fogCoords.forEach(([fx, fy, fz], idx) => {
       const m = new THREE.Mesh(fogPlaneGeo, fogMat);
@@ -1158,8 +1202,8 @@ export class ForbiddenCathedral {
       { anchor: [12.0, 3.6, -13.5], cyan: true, rx: 1.6, ry: 0.65, rz: 2.2 },
       { anchor: [-12.6, 2.8, 8.5], cyan: true, rx: 1.4, ry: 0.55, rz: 1.9 },
       { anchor: [12.6, 3.1, 8.5], cyan: true, rx: 1.4, ry: 0.55, rz: 1.9 },
-      { anchor: [-3.4, 2.5, -20.2], cyan: false, rx: 0.8, ry: 0.4, rz: 0.8 },
-      { anchor: [3.4, 2.5, -20.2], cyan: false, rx: 0.8, ry: 0.4, rz: 0.8 },
+      { anchor: [-5.1, 3.8, -34.6], cyan: false, rx: 0.8, ry: 0.4, rz: 0.8 },
+      { anchor: [5.1, 3.8, -34.6], cyan: false, rx: 0.8, ry: 0.4, rz: 0.8 },
     ];
     wispConfigs.forEach((cfg, idx) => {
       const g = new THREE.Group();
@@ -1207,9 +1251,9 @@ export class ForbiddenCathedral {
       const s3 = Math.sin((i + 131) * 41.123) * 43758.5453;
       const r3 = s3 - Math.floor(s3);
       this.dustMotes.push({
-        x: (r1 - 0.5) * 30.0,
+        x: (r1 - 0.5) * 46,
         y: 0.6 + r2 * 12.0,
-        z: (r3 - 0.5) * 42.0,
+        z: (r3 - 0.5) * 70,
         vx: (r2 - 0.5) * 0.14,
         vy: 0.06 + r1 * 0.10,
         vz: (r3 - 0.5) * 0.14,
@@ -1222,8 +1266,8 @@ export class ForbiddenCathedral {
     // 6. Floating Brazier Embers (1 InstancedMesh)
     const emberOrigins: Array<[number, number, number]> = [
       [-6.85, 1.24, 0.0], [6.85, 1.24, 0.0],
-      [-6.8, 0.58, -16.2], [6.8, 0.58, -16.2],
-      [-6.8, 0.58, 16.2], [6.8, 0.58, 16.2],
+      [-10.2, 0.58, -30.6], [10.2, 0.58, -30.6],
+      [-10.2, 0.58, 30.6], [10.2, 0.58, 30.6],
     ];
     const emberCount = 48;
     const emberGeo = new THREE.OctahedronGeometry(0.028, 0);
@@ -1281,7 +1325,7 @@ export class ForbiddenCathedral {
     this.mats.runeGold.emissiveIntensity = 0.80 + Math.sin(elapsed * 1.12 + 1.3) * 0.24;
 
     if (this.apseLight) {
-      this.apseLight.intensity = 3.6 + Math.sin(elapsed * 6.4) * 0.25 + Math.sin(elapsed * 11.2) * 0.14;
+      this.apseLight.intensity = 5.1 + Math.sin(elapsed * 6.4) * 0.25 + Math.sin(elapsed * 11.2) * 0.14;
     }
 
     // 2. Volumetric GLSL fire flicker & active-clock surge (runs on all quality tiers for side braziers)

@@ -65,33 +65,15 @@ function batchLights(hall: Hall, id: Concept) {
   const batch = new T.InstancedMesh(shape, material, sources.length);
   batch.frustumCulled = false;
   batch.name = 'Lantern and window light';
-  batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
   hall.root.remove(hall.flares);
   hall.root.add(batch);
-  for (const source of sources) source.updateMatrix();
-  // Refresh the compacted batch only if a source crosses a cutaway.
-  const visible = new Uint8Array(sources.length);
-  let dirty = true;
-  function sync() {
-    for (let i = 0; i < sources.length; i++) {
-      const next = Number(sources[i].visible);
-      if (visible[i] !== next) dirty = true;
-      visible[i] = next;
-    }
-    if (!dirty) return;
-    dirty = false;
-    batch.count = 0;
-    for (const source of sources) {
-      if (!source.visible) continue;
-      batch.setMatrixAt(batch.count, source.matrix);
-      batch.setColorAt(batch.count++, source.material.color);
-    }
-    batch.instanceMatrix.needsUpdate = true;
-    if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
-  }
   if (id !== 'B') hall.glowMaterial.color.setRGB(1.25, .29, .057);
-  sync();
-  return { sync, dispose: () => material.dispose() };
+  sources.forEach((source,index) => {
+    source.updateMatrix();
+    batch.setMatrixAt(index, source.matrix);
+    batch.setColorAt(index, source.material.color);
+  });
+  return { dispose: () => material.dispose() };
 }
 
 export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
@@ -120,7 +102,6 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
     update(dt: number) {
       const t = hall.kit.time.value += dt;
       if (dt > 0) animate?.(t);
-      lights.sync();
       for (let i = 0; i < fires.length; i++) {
         const phase = i * 2.71;
         fires[i].intensity = 20 + 1.33 * Math.sin(4.6*t+phase) + .78 * Math.sin(10.7*t+phase*3);

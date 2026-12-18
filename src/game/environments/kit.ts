@@ -22,43 +22,6 @@ export type XYZ = [number, number, number];
 export type Concept = 'A' | 'B' | 'C';
 export type Quality = 'high' | 'medium' | 'low';
 
-// The observatory stays fully assembled. Only fragments between the eye
-// and the court can obscure play. Keep the lower walkway and distant bays.
-function protectCourt(material: T.Material) {
-  const compile = material.onBeforeCompile.bind(material);
-  const key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + '/court';
-  material.onBeforeCompile = (shader, renderer) => {
-    compile(shader, renderer);
-    const declaration = 'varying vec3 courtPoint;\n';
-    shader.vertexShader = declaration + shader.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-       vec4 pointInHall = vec4(transformed, 1.);
-       #ifdef USE_INSTANCING
-         pointInHall = instanceMatrix * pointInHall;
-       #endif
-       courtPoint = (modelMatrix * pointInHall).xyz;`
-    );
-    shader.fragmentShader = declaration + shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>',
-      `#include <clipping_planes_fragment>
-       if (courtPoint.y > -1.4 && dot(courtPoint,courtPoint) > 110.) {
-         vec3 axis = normalize(cameraPosition);
-         float depth = dot(courtPoint,axis);
-         float separation = length(courtPoint - axis*depth);
-         if (depth > 2. && separation < 10.5) {
-           // Narrow the opening with perspective on long shots. Keep a
-           // little clearance around the lens when crossing a rib.
-           float width = max(2.5, 9.2 * (1. - depth / length(cameraPosition)));
-           float fade = smoothstep(2.,5.,depth) * (1.-smoothstep(width,width+1.3,separation));
-           float grain = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-           if (grain < fade) discard;
-         }
-       }`
-    );
-  };
-}
 const gold = new T.Color(0xc69756);
 // Vite emits only these binary exports. Importing URLs does not fetch the meshes.
 const urls: Record<string, string> = {
@@ -235,7 +198,6 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
     wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
-  if (concept === 'B') Object.values(materials).forEach(protectCourt);
   return { library, materials, lightField, fieldWidth, illumination, time, perimeter, concept };
 }
 
@@ -259,6 +221,11 @@ export class Hall {
   root = new T.Group();
   triangles = 0;
   private cutawayBatches: { mesh: T.InstancedMesh; matrices: T.Matrix4[] }[] = [];
+  private readonly staticBatches: {
+    mesh: T.InstancedMesh; matrices: T.Matrix4[]; bounds: T.Box3[]; drawn: Int32Array;
+  }[] = [];
+  private readonly projection = new T.Matrix4();
+  private readonly frustum = new T.Frustum();
   private bearing = new T.Vector2();
   batches = new Map<string, Batch>();
   shapes = new Map<string, T.BufferGeometry>();
@@ -429,7 +396,17 @@ export class Hall {
       else if (material === this.kit.materials.wall || material === this.kit.materials.limestone) mesh.renderOrder = 2;
       mesh.receiveShadow = label === 'Dais';
       this.root.add(mesh);
-      if (label !== 'Dais' && label !== 'Groin vault' && label !== 'Enclosure') {
+      // Keep every transform in the static source. Three culls an entire
+      // InstancedMesh as one sphere, which rarely rejects a ring of columns.
+      if (this.kit.concept && label !== 'Armillary' && matrices.length > 1) {
+        mesh.computeBoundingSphere();
+        if (!shape.boundingBox) shape.computeBoundingBox();
+        const bounds = matrices.map(m => shape.boundingBox!.clone().applyMatrix4(m).expandByScalar(.35));
+        const drawn = Int32Array.from(matrices, (_, i) => i);
+        this.staticBatches.push({ mesh, matrices, bounds, drawn });
+      }
+      // Only the standalone prototype viewer still requests manual cutaways.
+      if (!this.kit.concept && label !== 'Dais' && label !== 'Groin vault' && label !== 'Enclosure') {
         mesh.computeBoundingSphere();
         this.cutawayBatches.push({ mesh, matrices });
       }
@@ -468,6 +445,28 @@ export class Hall {
 
   // Keep whole columns and recesses on the far side. Slicing through them
   // with the near plane exposed hollow surfaces and clipped the pavement.
+  // Compact the draw buffer only for instances wholly outside the camera
+  // frustum. Padded world boxes include flame deformation and small shakes.
+  cullOutsideView(camera: T.Camera) {
+    camera.updateMatrixWorld();
+    this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projection);
+    for (const { mesh, matrices, bounds, drawn } of this.staticBatches) {
+      let count = 0, changed = false;
+      for (let i = 0; i < bounds.length; i++) {
+        if (!this.frustum.intersectsBox(bounds[i])) continue;
+        if (drawn[count] !== i) {
+          mesh.setMatrixAt(count, matrices[i]);
+          drawn[count] = i;
+          changed = true;
+        }
+        count++;
+      }
+      mesh.count = count;
+      if (changed) mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   cutaway(x: number, z: number) {
     if (Math.abs(x - this.bearing.x) + Math.abs(z - this.bearing.y) < 0.001) return;
     this.bearing.set(x, z);

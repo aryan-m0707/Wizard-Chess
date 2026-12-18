@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
-import { Mesh, InstancedMesh, MeshStandardMaterial, PerspectiveCamera, Vector3, BoxGeometry, Texture } from 'three';
+import { Box3, Frustum, Mesh, InstancedMesh, MeshStandardMaterial, PerspectiveCamera, Vector3, BoxGeometry, Texture } from 'three';
 
 const vite = await createServer({
   configFile: false,
@@ -12,9 +12,53 @@ after(() => vite.close());
 const load = path => vite.ssrLoadModule('/src/game/' + path + '.ts');
 const { environmentId, distanceLimit, distanceScale, framePreset, galleryAngle } = await load('environments/arena');
 const { createClocks } = await load('environments/clocks');
-const { modelNames } = await load('environments/kit');
+const { modelNames, Hall } = await load('environments/kit');
 const { ForbiddenCathedral } = await load('cathedral');
 const { WizardChessGame } = await load('WizardChessGame');
+
+const { SightlineFade } = await load('environments/visibility');
+
+test('static batches submit every in-frustum transform, including the lens and neighbouring columns', () => {
+  const hall = Object.assign(Object.create(Hall.prototype), {staticBatches:[]});
+  const camera = new PerspectiveCamera(60,1,.1,100);
+  const mesh = new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial(),4);
+  const positions = [[0,0,-5],[1,0,-5],[0,0,5],[0,0,0]];
+  const matrices = positions.map(p=>camera.matrix.clone().makeTranslation(...p));
+  const bounds = matrices.map(m=>new Box3(new Vector3(-1,-1,-1),new Vector3(1,1,1)).applyMatrix4(m));
+  Object.assign(hall,{projection:camera.matrix.clone(),frustum:new Frustum()});
+  hall.staticBatches.push({mesh,matrices,bounds,drawn:new Int32Array(4).fill(-1)});
+  for(const [yaw,visible] of [[0,[0,1,3]],[Math.PI,[2,3]],[0,[0,1,3]]]){
+    camera.rotation.y=yaw;
+    hall.cullOutsideView(camera);
+    assert.equal(mesh.count,visible.length);
+    visible.forEach((id,i)=>{
+      const m=camera.matrix.clone();
+      mesh.getMatrixAt(i,m);
+      assert.deepEqual(new Vector3().setFromMatrixPosition(m).toArray(),positions[id]);
+    });
+  }
+});
+
+test('the local obstruction guard eases out, holds in its dead band and returns without changing depth state', () => {
+  const fade = new SightlineFade(), camera = new PerspectiveCamera();
+  const mesh = new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial(),2);
+  fade.install(mesh);
+  const shader = {uniforms:{},vertexShader:'#include <clipping_planes_vertex>',fragmentShader:'#include <clipping_planes_fragment>'};
+  mesh.material.onBeforeCompile(shader);
+  const wake = shader.uniforms.lensWake.value;
+  camera.position.set(0,.85,10);
+  fade.update(camera,.1);
+  camera.rotation.y=1;
+  fade.update(camera,.016);
+  assert.ok(wake.w>0 && wake.w<1);
+  camera.rotation.y=.6;
+  fade.update(camera,1);
+  assert.ok(wake.w<.001);
+  camera.rotation.y=0;
+  fade.update(camera,1);
+  assert.ok(wake.w>.999);
+  assert.ok(mesh.material.depthWrite && !mesh.material.transparent && mesh.visible);
+});
 
 test('unrecognized saved choices default to Celestial Sanctum', () => {
   for (const value of [null, undefined, 'constructor', '__proto__', {}, '']) assert.equal(environmentId(value), 'B');
@@ -77,7 +121,7 @@ test('production sync paints authoritative seconds, reuses textures, and handles
 
 test('zoom limits and clock placement follow viewport and camera side', t => {
   const { clocks } = fixture(t);
-  for (const [hall, limit] of [['A', 41], ['C', 38], ['B', 49], ['legacy', 21]]) {
+  for (const [hall, limit] of [['A', 41], ['C', 38], ['B', 49], ['legacy', 29]]) {
     assert.equal(distanceLimit(hall, 1.6), limit);
     assert.equal(distanceLimit(hall, 0.45), hall === 'legacy' ? 28.5 : limit);
   }

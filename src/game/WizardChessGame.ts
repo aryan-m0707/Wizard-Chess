@@ -34,12 +34,11 @@ import { WizardVFX } from './vfx';
 import { FantasySliderInstance, mountFantasySlider } from '../ui/fantasySlider';
 
 // Three r174 funnels both touch and mouse rotation through this hook.
-// In enclosed halls drag down to lower the eye. Keep horizontal orbit intact.
+// Drag down to lower the eye in every hall. Keep horizontal orbit intact.
 class HallControls extends OrbitControls {
   _rotateUp(angle: number) {
-    const direction = this.maxPolarAngle > Math.PI / 2 ? -1 : 1;
     // @ts-expect-error The examples typings omit OrbitControls' input hooks.
-    super._rotateUp(direction * angle);
+    super._rotateUp(-angle);
   }
 }
 
@@ -3185,12 +3184,21 @@ export class WizardChessGame {
     this.controls.update();
     this.previousDistance = this.controls.getDistance();
 
-    if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
+    if (this.cathedral) {
       const eye = this.camera.position, aim = this.controls.target;
       const free = !this.mainMenuOpen && !this.camTween?.active && !this.animator.capturing && !this.isEndingCinematic;
+      if (free && this.cathedral.id === 'legacy') {
+        // Keep Legacy's two-finger pan inside the expanded shell, even at full zoom.
+        const dx = THREE.MathUtils.clamp(aim.x, -2, 2) - aim.x;
+        const dz = THREE.MathUtils.clamp(aim.z, -9, 9) - aim.z;
+        const dy = THREE.MathUtils.clamp(aim.y, this.orbitLift, this.orbitLift + 5) - aim.y;
+        eye.x += dx; aim.x += dx;
+        eye.z += dz; aim.z += dz;
+        eye.y += dy; aim.y += dy;
+      }
       // Translate eye and target together. OrbitControls retains its radius,
       // yaw and pitch, even when the player pinches while looking up.
-      const clearance = interiorClearance(eye.x, eye.z);
+      const clearance = interiorClearance(eye.x, eye.z, this.cathedral.id);
       const dy = Math.max(clearance - eye.y, free ? -this.orbitLift : 0);
       eye.y += dy;
       aim.y += dy;
@@ -3203,11 +3211,6 @@ export class WizardChessGame {
           this.camera.updateProjectionMatrix();
         }
       }
-    }
-    if (this.cathedral?.id === 'legacy') {
-      this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -15.4, 15.4);
-      this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -16.6, 22.8);
-      this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.15, 24.5);
     }
     this.cathedral?.update(elapsed, dt, this.camera, this.prefs.reducedMotion);
 

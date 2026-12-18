@@ -166,3 +166,4 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 ## 2026-12-18 — Phase 5B final pass
 
 - Verified a8f1597 on the private origin. Set up matched four-hall measurements before changing the runtime. Found the vertical input sign depended on the room’s polar limit. The A/C visibility code rewrote instance lists by bearing and hid all vaults at once. Both Bishop exports attach the crook and its effect socket to RightArm without a wrist joint. The King joins the three approved physical captures in the preservation set.
+- Opened all four roof views and extended the Legacy nave to nine vault sections. Replaced production cutaways with local depth-tested coverage. Preserved static transforms and added conservative per-instance frustum culling after profiling full batches. The build and nine environment tests passed, along with all four halls in desktop and touch runs, including pinch zoom and return to Black’s preset.

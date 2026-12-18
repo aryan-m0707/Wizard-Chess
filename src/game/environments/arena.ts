@@ -2,6 +2,7 @@ import * as T from 'three';
 import { ForbiddenCathedral, type ClockVisualState } from '../cathedral';
 import type { Concept, Quality } from './kit';
 import { loadKit } from './kit';
+import { SightlineFade } from './visibility';
 import { buildHall } from './halls';
 import { createClocks } from './clocks';
 import { createAtmosphere } from './atmosphere';
@@ -9,9 +10,9 @@ import { createAtmosphere } from './atmosphere';
 export type Environment = Concept | 'legacy';
 export const rooms = {
   A: { name: 'Royal Forbidden Cathedral', distance: 41, polar: 2.42, fog: 0x202b43, density: 0.0105 },
-  B: { name: 'Celestial Sanctum', distance: 49, polar: 1.29, fog: 0x101d3a, density: 0.014 },
+  B: { name: 'Celestial Sanctum', distance: 49, polar: 2.55, fog: 0x101d3a, density: 0.014 },
   C: { name: 'Forgotten Wizard’s Chamber', distance: 38, polar: 2.42, fog: 0x161326, density: 0.012 },
-  legacy: { name: 'Legacy Cathedral', distance: 21, polar: Math.PI * 0.46, fog: 0x090d17, density: 0.0155 },
+  legacy: { name: 'Legacy Cathedral', distance: 29, polar: 2.4, fog: 0x090d17, density: 0.012 },
 };
 
 export function environmentId(value: unknown): Environment {
@@ -30,10 +31,13 @@ export function galleryAngle(distance: number, limit: number) {
   return 0.39 * T.MathUtils.smoothstep(distance, 21, limit);
 }
 
-// The board, corner fires and processional lamps are fixed even when the
-// near aisle is cut away. Ease above them without shortening the zoom range.
-export function interiorClearance(x: number, z: number) {
+// The board, corner fires and processional lamps remain fixed. Ease above them without shortening the zoom range.
+export function interiorClearance(x: number, z: number, id: Environment) {
   const radius = Math.hypot(x, z);
+  if (id === 'B' || id === 'legacy') {
+    const lamp = id === 'B' ? Math.hypot(Math.abs(x)-6.47, Math.abs(z)-6.47) : Math.hypot(Math.abs(x)-6.85,z);
+    return 0.74 + 2.12*(1-T.MathUtils.smoothstep(Math.min(radius-5.7,lamp),0.75,3.15));
+  }
   const aisle = Math.hypot(Math.abs(x) - 6, Math.abs(z) - T.MathUtils.clamp(Math.round(Math.abs(z)/9), 2, 4)*9);
   const corner = Math.hypot(Math.abs(x) - 8.45, Math.abs(z) - 8.45);
   return 0.78 + 2.05 * (1 - T.MathUtils.smoothstep(Math.min(radius - 5.7, corner, aisle), 0.8, 3.2));
@@ -45,17 +49,22 @@ export function distanceLimit(id: Environment, aspect: number) {
 }
 
 export async function prepareArena(id: Environment, tier: Quality, anisotropy: number) {
+  const visibility = new SightlineFade();
   if (id === 'legacy') {
     let hasBraziers = false;
     const legacy = new ForbiddenCathedral(anisotropy, () => { hasBraziers = true; });
     await legacy.loadAll();
     legacy.applyQualityTier(tier);
+    visibility.install(legacy.group);
     return {
       id, tier, group: legacy.group, hasBraziers,
       applyTier(next: Quality) { legacy.applyQualityTier(next); },
       setClockState(state: ClockVisualState) { legacy.setClockState(state); },
       setBrazierExtinguished(side: 'w' | 'b' | null) { legacy.setBrazierExtinguished(side); },
-      update(time: number, dt: number, camera: T.Camera) { legacy.update(time, dt, camera.position); },
+      update(time: number, dt: number, camera: T.Camera) {
+        visibility.update(camera, dt);
+        legacy.update(time, dt, camera.position);
+      },
       dispose() { legacy.dispose(); },
     };
   }
@@ -66,10 +75,9 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   const group = new T.Group();
   group.add(hall.root, clocks.root);
   kit.perimeter.value = id === 'B' ? 0 : 0.46;
-  const vaults = hall.root.children.filter(part => part.name === 'Groin vault');
-  const sight = new T.Vector3();
-  for (const part of vaults) part.visible = false;
   const atmosphere = createAtmosphere(hall, id, group);
+  visibility.install(hall.root);
+  visibility.install(clocks.root);
   group.traverse(object => { object.raycast = ignoreHit; });
   return {
     id, tier, group, clocks, hasBraziers: true,
@@ -78,27 +86,8 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     // A zero balance already extinguishes the active glow on these dials.
     setBrazierExtinguished: () => {},
     update(_time: number, dt: number, camera: T.Camera, reducedMotion = false) {
-      if (id === 'B') {
-        // Additive glow sprites have no depth-writing surface of their own.
-        // Suppress a halo if its source lies directly along the viewing ray.
-        const eye = camera.position;
-        const distance = eye.length();
-        for (const flare of hall.flares.children) {
-          const p = flare.position;
-          const depth = p.dot(eye) / distance;
-          const width = Math.max(2.5, 9.2 * (1 - depth / distance));
-          flare.visible = depth < 2 || p.lengthSq() - depth * depth > width * width;
-        }
-      } else {
-        const { x, y, z } = camera.position;
-        const radius = Math.hypot(x, z) || 1;
-        // Restore the complete web before the top of the frustum reaches it.
-        // The lowest gallery soffit is above 20 world units in both halls.
-        const interior = y < 18 && camera.getWorldDirection(sight).y > -0.30;
-        for (const part of vaults) part.visible = interior;
-        if (interior && sight.y > 0 && radius < 14) hall.cutaway(0, 0);
-        else hall.cutaway(x / radius, z / radius);
-      }
+      visibility.update(camera, dt);
+      hall.cullOutsideView(camera);
       atmosphere.update(reducedMotion ? 0 : dt);
       clocks.update(camera, true);
     },

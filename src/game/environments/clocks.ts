@@ -137,17 +137,10 @@ export function createClocks(kit: Library) {
   }
 
   const orientation = new T.Quaternion();
-  const sightline = new T.Vector3();
-  const position = new T.Vector3();
-  function update(camera: T.Camera, free: boolean) {
+  function update(camera: T.Camera, _free: boolean) {
     if (!root.visible) return;
-    // A near-side clock can mask the board during a side-on orbit.
-    // Use the same foreground cutaway principle as the stone arcade.
-    sightline.copy(camera.position).normalize();
     orientation.copy(root.quaternion).invert().multiply(camera.quaternion);
     for (const clock of pair) {
-      clock.mount.getWorldPosition(position);
-      clock.mount.visible = !free || position.dot(sightline) < 3.8;
       clock.dial.quaternion.copy(orientation);
     }
   }
