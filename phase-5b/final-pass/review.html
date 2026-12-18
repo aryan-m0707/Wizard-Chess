@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wizard’s Chess · Phase 5B review</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c0d15;color:#f4eee3;font:16px/1.55 system-ui,sans-serif;color-scheme:dark}
+main{width:min(1180px,92%);margin:2.5rem auto 6rem}
+header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:1rem}
+h1,h2{font:normal clamp(1.8rem,4vw,2.9rem)/1.2 Georgia,serif;margin:0}
+h2{font-size:clamp(1.5rem,3vw,2rem);margin:2.75rem 0 .7rem}
+small{display:block;text-transform:uppercase;color:#e3bd81;letter-spacing:.15em;margin-bottom:.55rem}
+a{color:#f5cd90;text-underline-offset:5px}
+p,figcaption{color:#cdc8bf;margin:.6rem 0 1rem}
+figure{margin:0}
+img,video{width:100%;display:block;background:#080912;border:1px solid #64533c}
+video{max-height:72vh;aspect-ratio:16/9}
+.twins{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+fieldset{border:0;display:flex;flex-wrap:wrap;gap:.5rem;margin:0 0 1rem;padding:0}
+button{font:inherit;font-size:.94rem;background:#151626;color:#f2e7d5;cursor:pointer;padding:.55rem .85rem;border:1px solid #726549}
+button[aria-pressed=true],button:hover{background:#e1bf84;color:#15121a}
+:focus-visible{outline:2px solid white;outline-offset:3px}
+input{accent-color:#e1bf84;display:block;width:100%;height:2.5rem;cursor:ew-resize}
+#hall{max-height:80vh;object-fit:contain}
+@media(max-width:680px){.twins{grid-template-columns:1fr;gap:0}main{margin-top:1.25rem}}
+</style>
+</head>
+<body><main>
+<header><div><small>Wizard’s Chess &nbsp; / &nbsp; Phase 5B</small><h1>Spell and camera review</h1></div>
+<a href="http://127.0.0.1:4185/">Play the local build</a></header>
+<p>The silent recording shows both Bishops, then both Queens. Each pair opens with White.</p>
+<video controls playsinline preload="metadata" src="review/spells.webm" poster="review/bw-2.jpg"></video>
+<h2>Inspect the capture</h2>
+<fieldset aria-label="Attack stage" id="stage">
+<button aria-pressed="true">Charge</button><button aria-pressed="false">Release</button><button aria-pressed="false">Impact</button><button aria-pressed="false">One square</button><button aria-pressed="false">Four squares</button>
+</fieldset>
+<div class="twins">
+<figure><a id="boltLink" href="review/bw-0.jpg"><img id="bolt" src="review/bw-0.jpg" alt="Bishop raising the crook"></a><figcaption>Arcane Stormbolt</figcaption></figure>
+<figure><a id="skyLink" href="review/qw-0.jpg"><img id="sky" src="review/qw-0.jpg" alt="Queen casting with her wand"></a><figcaption>Celestial Cataclysm</figcaption></figure>
+</div>
+<fieldset id="team" aria-label="Showcase side"><button aria-pressed="true">White</button><button aria-pressed="false">Black</button></fieldset>
+<p id="source" aria-live="polite">Select a still to view at full resolution. Distance examples use live White captures.</p>
+<h2>Look up from the court</h2>
+<fieldset id="room" aria-label="Hall">
+<button aria-pressed="true">Royal Forbidden Cathedral</button><button aria-pressed="false">Celestial Sanctum</button><button aria-pressed="false">Forgotten Wizard’s Chamber</button><button aria-pressed="false">Legacy Cathedral</button>
+</fieldset>
+<fieldset id="angle" aria-label="Camera angle">
+<button aria-pressed="true">Roof</button><button aria-pressed="false">Aisle</button><button aria-pressed="false">Overhead</button><button aria-pressed="false">Wide</button><button aria-pressed="false">Phone</button>
+</fieldset>
+<img id="hall" src="review/A-roof.jpg" alt="Royal Forbidden Cathedral roof">
+<h2>Pass a pillar</h2>
+<p>Drag through seven camera positions. Watch the foreground column fade across the board and return on the other side.</p>
+<img id="pillar" src="review/column-0.jpg" alt="Foreground column in the Royal Forbidden Cathedral">
+<input aria-label="Position along the orbit" id="orbit" type="range" min="0" max="6" step="1" value="0">
+<a href="../../PHASE_5B_FINAL.md">Timing, measurements and test results</a>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const choices={team:0,stage:0,room:0,angle:0}
+function update(){
+  const {team,stage,room,angle}=choices
+  const side=team?'b':'w'
+  el('team').style.display=stage>2?'none':'flex'
+  el('source').textContent=stage>2?'Live White capture from b3 to '+(stage===3?'c4.':'f7.'):'Select a still to view at full resolution. Distance examples use live White captures.'
+  for(const [id,piece,frame] of [['bolt','b',stage],['sky','q',[0,2,3][stage]]]){
+    const suffix=stage>2?(stage===3?'-b3c4':'-b3f7'):side+'-'+frame
+    el(id+'Link').href=el(id).src='review/'+piece+suffix+'.jpg'
+    el(id).alt=(piece==='b'?'Bishop':'Queen')+' · '+el('stage').children[stage].textContent
+  }
+  el('hall').src='review/'+['A','B','C','legacy'][room]+'-'+['roof','aisle','vault','wide','touch'][angle]+'.jpg'
+  el('hall').alt=el('room').children[room].textContent+' · '+el('angle').children[angle].textContent
+}
+for(const id in choices){
+  const buttons=[...el(id).children]
+  buttons.forEach((button,index)=>button.onclick=()=>{
+    choices[id]=index
+    buttons.forEach((other,i)=>other.setAttribute('aria-pressed',String(index===i)))
+    update()
+  })
+}
+el('orbit').oninput=e=>el('pillar').src='review/column-'+e.target.value+'.jpg'
+</script></body></html>

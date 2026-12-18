@@ -46,7 +46,7 @@ test('only lightning travel extends with distance, while celestial invocation st
 });
 
 // Render all branches into the actual dynamic attributes, without a GPU.
-function fixture(type, detail, color='w') {
+function fixture(type, detail, color='w', from='d4', to=type==='k'?'d5':'h8') {
   const rig = (type, color, square) => ({
     type, color, square, root: {position:new Vector3(),rotation:{y:0}},
     body: {getWorldPosition: v=>v.set(0,1.7,0),scale:new Vector3()},
@@ -60,7 +60,7 @@ function fixture(type, detail, color='w') {
   const nop = ()=>{};
   const vfx = new Proxy({combat},{get:(target,key)=>target[key]??nop});
   const audio = new Proxy({},{get:()=>nop});
-  const a = rig(type,color,'d4'), v = rig('p',color==='w'?'b':'w',type==='k'?'d5':'h8');
+  const a = rig(type,color,from), v = rig('p',color==='w'?'b':'w',to);
   const capture = new Capture(a, v, a.square, v.square, vfx, audio, 1, 1.75, nop, events, 4.2);
   return {capture, combat, log, v};
 }
@@ -81,6 +81,23 @@ test('both factions and all tiers emit once, land on contact, and stay within th
     assert.ok(log.every(e=>e.side===color && e.impactMs===score.impact*1000 && e.pace===1.75));
     assert.ok(combat.mesh.geometry.attributes.position.array.every(Number.isFinite));
     assert.equal(combat.activeCount,0);
+  }
+});
+
+test('adjacent and full diagonals keep both casts within the shared pool through impact', () => {
+  for (const type of 'bq') for (const side of 'wb') for (const tier of [0,1,2]) {
+    for (const distance of [1,7]) {
+      const corner = side==='w' ? 'a1' : 'h8';
+      const end = side==='w' ? distance : 7-distance;
+      const {capture,combat,v} = fixture(type,tier,side,corner,'abcdefgh'[end]+(end+1));
+      const hit = capture.timing.impact;
+      for (const d of [-.2,-.06,-.001,0,.025,.075,.16,.21,.26]) {
+        capture.frame(hit+d);
+        assert.ok(combat.count>0 && combat.count< combat.mesh.geometry.attributes.position.count/4);
+        assert.equal(v.animState==='hit',d>=0 && d<.24);
+      }
+      assert.equal(v.animState,'defeat');
+    }
   }
 });
 

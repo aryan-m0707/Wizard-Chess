@@ -258,7 +258,9 @@ def spells(page,dest):
 if __name__ == '__main__':
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='msedge',headless=True)
-        page, errors = open_game(browser)
+        # Optional historical Vite bundle, loaded only on the isolated test page.
+        bundle = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+        page, errors = open_game(browser,bundle)
         if sys.argv[1] in ['views','touch']:
             views(page,ROOT/'review',sys.argv[1]=='touch')
         elif sys.argv[1]=='bounds':
