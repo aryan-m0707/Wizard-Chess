@@ -154,3 +154,7 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 - Recorded the 11.55 second canvas reel and 7.38 second checkmate in Edge. Reviewed live captures from A, B and C plus the desktop and phone-size showcase, and decoded both 720p clips to inspect the action. Review assets stay outside dist.
 - All 17 Node tests and the existing gameplay and environment suites passed. The new browser suite passed skip, interruption, both teams, free orbit, special captures, forced Stockfish capture, simulated visibility, timeout, graphics and ending checks. Kept all 97 samples from each run, including the power-limited intermediate run.
 - [Phase 5B review](PHASE_5B.md) records a High capture mean of 59.85 FPS versus 52.67 and a mean lock time of 1.72 seconds versus 2.97. One Medium queen frame reached 83.3 ms. Physical mobile testing remains pending. Stopped before merge, deployment or Phase 5C.
+
+## 2026-12-18 — Phase 5B refinement
+
+- Verified origin at 82ff46c and isolated this pass on codex/phase-5b-refinement. Started fresh production measurements before edits. Compared the prior pillar, vortex and double sword trails against the current shared stroke batch. Found both enclosed halls hide every vault permanently and cap orbit below the horizon. Scope is the three magical captures, timing events and interior views. Keep the three approved physical attacks and existing audio assets.
