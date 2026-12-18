@@ -53,7 +53,7 @@ export class PieceAnimator {
       const now = await sleepFrame();
       if (cancellable && this.cinematicAborted) break;
       if (this.capturing && this.captureSkipped) break;
-      const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+      const dt = Math.max(0, Math.min(this.capturing ? 0.075 : 0.05, (now - last) / 1000));
       last = now;
       elapsed += dt;
       onUpdate(Math.min(1, elapsed / effDuration), dt * this.speedMultiplier);
@@ -224,7 +224,7 @@ export class PieceAnimator {
     attacker: PieceRig, victim: PieceRig, fromSq: string, toSq: string,
     remove: () => void, camera: (weight: number) => void
   ): Promise<void> {
-    const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(), remove);
+    const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(), this.speedMultiplier, remove);
     this.capturing = true;
     this.captureSkipped = false;
     this.audio.beginCombatDuck();

@@ -13,11 +13,11 @@ const score: Record<PieceType, {
   light: number; shake: number; white: number; black: number;
 }> = {
   p: { hit: 0.65, recovery: 0.66, sound: 'pawn_slash', lead: 0.26, light: 1.8, shake: 0.042, white: 0x87eaff, black: 0xff8051 },
-  n: { hit: 0.74, recovery: 0.54, sound: 'knight_leap', lead: 0.33, light: 2.6, shake: 0.076, white: 0x57caff, black: 0xff4c35 },
-  r: { hit: 0.84, recovery: 0.81, sound: 'rook_slam', lead: 0.03, light: 2, shake: 0.12, white: 0xb5edff, black: 0xffab54 },
-  b: { hit: 0.94, recovery: 0.76, sound: 'bishop_strike', lead: 0.18, light: 3.1, shake: 0.038, white: 0x73fff1, black: 0xff665f },
+  n: { hit: 0.74, recovery: 0.54, sound: 'knight_leap', lead: 0.08, light: 2.6, shake: 0.076, white: 0x57caff, black: 0xff4c35 },
+  r: { hit: 0.84, recovery: 0.81, sound: 'rook_slam', lead: 0.1, light: 2, shake: 0.12, white: 0xb5edff, black: 0xffab54 },
+  b: { hit: 0.94, recovery: 0.76, sound: 'bishop_strike', lead: 0.125, light: 3.1, shake: 0.038, white: 0x73fff1, black: 0xff665f },
   q: { hit: 1.09, recovery: 0.8, sound: 'queen_full', lead: 1.09, light: 3.5, shake: 0.048, white: 0x753aff, black: 0xff2473 },
-  k: { hit: 0.91, recovery: 0.84, sound: 'king_cleave', lead: 0.16, light: 3, shake: 0.09, white: 0xffe49a, black: 0xff933e },
+  k: { hit: 0.91, recovery: 0.84, sound: 'king_cleave', lead: 0.12, light: 3, shake: 0.09, white: 0xffe49a, black: 0xff933e },
 };
 
 function turn(current: number, target: number, fraction: number): number {
@@ -90,7 +90,7 @@ export class Capture {
 
   constructor(attacker: PieceRig, victim: PieceRig, from: string, to: string,
               private readonly vfx: WizardVFX, private readonly audio: WizardAudio,
-              private readonly rate: number, private readonly remove: () => void) {
+              private readonly rate: number, private readonly pace: number, private readonly remove: () => void) {
     const a = this.a = attacker;
     this.v = victim;
     this.start = squareToWorld(from);
@@ -134,7 +134,10 @@ export class Capture {
     if (type === 'p' && (this.crosses(t, 0.12) || this.crosses(t, 0.96))) {
       if (!this.audio.playCombatCue('pawn_draw', { rate, gain: 0.72, channel: 'pawn_draw' })) this.audio.playSwordDraw();
     }
-    if (this.crosses(t, this.hit - style.lead)) {
+    // Place the recorded transient near contact, including at fast pace.
+    // The queen clip is a full cast and the paired slash begins on the first cut.
+    const lead = type === 'q' || type === 'p' ? style.lead : style.lead * this.pace / rate;
+    if (this.crosses(t, this.hit - lead)) {
       this.sampled = this.audio.playCombatCue(style.sound, { rate, channel: 'combat_strike' });
       if (!this.sampled && type === 'p') this.audio.playDualSlash();
       if (!this.sampled && type === 'q') this.audio.playCelestialCast();
@@ -344,7 +347,7 @@ export class Capture {
     root.rotation.y = turn(facing, home, smooth(t, this.duration-0.4, this.duration));
     if (knight) {
       const leap = THREE.MathUtils.clamp((t-0.25)/0.51, 0, 1);
-      root.position.y = 4*leap*(1-leap)*0.83;
+      root.position.y = 4*leap*(1-leap)*1.08;
       return;
     }
 

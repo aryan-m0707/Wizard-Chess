@@ -73,7 +73,8 @@ const MAX_DEBRIS_PER_BUCKET = 48;
 const MAX_SPARKS = 180;
 const MAX_DUST = 56;
 const MAX_SHOCKWAVES = 12;
-const MAX_FLASH_LIGHTS = 2;
+// Cast and contact use consecutive pulses. Keep only one point light in PBR shaders.
+const MAX_FLASH_LIGHTS = 1;
 const MAX_CIRCLES = 4;
 
 export class WizardVFX {
@@ -205,7 +206,7 @@ export class WizardVFX {
 
     // Pre-allocated PointLights (never added/removed dynamically -> 0 mid-combat shader recompiles)
     for (let i = 0; i < MAX_FLASH_LIGHTS; i++) {
-      const light = new THREE.PointLight(0xffffff, 0, 10, 1.5);
+      const light = new THREE.PointLight(0xffffff, 0, 3.2, 1.5);
       light.castShadow = false;
       this.group.add(light);
       this.flashPool.push({ active: false, light, age: 0, duration: 0.35, peakIntensity: 12 });
@@ -266,7 +267,7 @@ export class WizardVFX {
   public spawnImpactFlash(pos: THREE.Vector3, colorHex: number, peakIntensity = 12, duration = 0.35): void {
     if (!this.combat.detail) return;
     peakIntensity *= this.combat.detail === 2 ? 1 : 0.55;
-    const slot = this.flashPool.find((f) => !f.active) ?? this.flashPool[0];
+    const slot = this.flashPool[0];
     slot.active = true;
     slot.light.color.setHex(colorHex);
     slot.light.position.copy(pos);
