@@ -13,7 +13,7 @@ import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import type { CathedralQualityTier, ClockVisualState } from './cathedral';
-import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, interiorClearance, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
+import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, interiorClearance, vaultLimit, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
 import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
@@ -3189,8 +3189,8 @@ export class WizardChessGame {
       const free = !this.mainMenuOpen && !this.camTween?.active && !this.animator.capturing && !this.isEndingCinematic;
       if (free && this.cathedral.id === 'legacy') {
         // Keep Legacy's two-finger pan inside the expanded shell, even at full zoom.
-        const dx = THREE.MathUtils.clamp(aim.x, -2, 2) - aim.x;
-        const dz = THREE.MathUtils.clamp(aim.z, -9, 9) - aim.z;
+        const dx = THREE.MathUtils.clamp(aim.x, -1.2, 1.2) - aim.x;
+        const dz = THREE.MathUtils.clamp(aim.z, -2, 2) - aim.z;
         const dy = THREE.MathUtils.clamp(aim.y, this.orbitLift, this.orbitLift + 5) - aim.y;
         eye.x += dx; aim.x += dx;
         eye.z += dz; aim.z += dz;
@@ -3202,6 +3202,11 @@ export class WizardChessGame {
       const dy = Math.max(clearance - eye.y, free ? -this.orbitLift : 0);
       eye.y += dy;
       aim.y += dy;
+      const ceiling = vaultLimit(this.cathedral.id,eye.x);
+      if (eye.y > ceiling) {
+        eye.y = ceiling;
+        this.camera.lookAt(aim);
+      }
       if (free) {
         this.orbitLift += dy;
         const tilt = THREE.MathUtils.smoothstep(this.controls.getPolarAngle(), 1.26, 2);

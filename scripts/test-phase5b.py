@@ -106,9 +106,13 @@ def verify(browser, dest):
     # Fast capture from a free orbit. Force a presentation failure after the move
     # is committed and verify that the rebuilt board has exactly one victim gone.
     load('4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1')
-    ev("""()=>{g.camera.position.set(5.2,7.6,-6.7);g.controls.target.set(.14,.31,.07)
+    # A user orbit interrupts resetMatch's pending preset. Simulate the same
+    # OrbitControls start event before setting the exact pose for comparison.
+    ev("""()=>{g.controls.dispatchEvent({type:'start'})
+        g.camera.position.set(5.2,7.6,-6.7);g.controls.target.set(.14,.31,.07)
         g.controls.update();window.eye=g.camera.position.clone();window.aim=g.controls.target.clone()
         g.animator.speedMultiplier=1.75}""")
+    assert ev('!g.camTween?.active')
     ev("g.performMove('e4','d5')")
     check()
     assert ev('g.camera.position.distanceTo(eye)<.001 && g.controls.target.distanceTo(aim)<.001')

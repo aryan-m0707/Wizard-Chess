@@ -131,6 +131,62 @@ def views(page, folder, touch=False):
         print(hall,'touch' if touch else 'mouse','passed',flush=True)
 
 
+def boundaries(page, dest):
+    ev=page.evaluate
+    for hall in ['C','legacy','A']:
+        start(page,hall)
+        ev("""async ()=> {
+          for(let i=0;i<36;i++){
+            g.camera.position.setFromSphericalCoords(g.controls.maxDistance,.72,Math.PI*i/18).add(g.controls.target)
+            g.controls.update()
+            await new Promise(requestAnimationFrame)
+            const p=g.camera.position
+            if(Math.abs(p.x)>(g.cathedral.id==='legacy'?24:20.5) && p.y>18.51)
+              throw Error('above aisle '+p.toArray())
+          }
+        }""")
+        for i in [2,1,3,0]:
+            ev('i=>g.setCameraPreset(i)',i)
+            page.wait_for_function('!g.camTween?.active')
+            assert ev('Math.abs(g.controls.target.y)<=.41 && !g.orbitLift')
+    # Orbit past the first Royal nave pillar. The draw buffer must still
+    # contain this column when the projected board passes behind it.
+    ev("""()=>{window.pillar=()=>{
+       let count=0
+       g.cathedral.group.traverse(m=>{
+         if(!m.isInstancedMesh)return
+         const a=m.instanceMatrix.array
+         for(let i=0;i<m.count*16;i+=16){
+           if(Math.abs(a[i+12]-21.84)<.05 && Math.abs(a[i+14]-7.396)<.05)count++
+         }
+       })
+       return count
+    }}""")
+    for i,offset in enumerate([-.2,-.12,-.065,0,.065,.12,.2]):
+        ev("""offset=>{
+          const yaw=Math.atan2(21.84,7.396)+offset
+          g.camera.position.set(30*Math.sin(yaw),6.4,30*Math.cos(yaw))
+          g.controls.update()
+        }""",offset)
+        page.wait_for_timeout(400)
+        assert ev("pillar()>0")
+        page.screenshot(path=str(dest/f'column-{i}.jpg'),quality=91)
+    assert not errors,errors[:1]
+    print('High orbit, four presets and retained column passed.',flush=True)
+    # Simulate invalid binary responses, without a failed HTTP request.
+    for asset in ['vault_bay','pier_compound','cathedral_bay','cathedral_floor']:
+        page.route('**/environment/'+asset+'.glb',lambda r:r.fulfill(status=200,body=b'broken'))
+    start(page,'legacy')
+    assert ev("""()=>{
+      let ok=false
+      g.cathedral.group.traverse(m=>{if(m.isInstancedMesh&&m.geometry.type==='CylinderGeometry'&&m.count===16)ok=true})
+      return ok && g.pieceRigs.size===32
+    }""")
+    ev("g.performMove('e2','e4')")
+    assert ev("g.chess.history().join()==='e4'")
+    print('Legacy fallback move passed.',flush=True)
+
+
 def spells(page,dest):
     ev = page.evaluate
     ev("g.setGraphicsQuality('high')")
@@ -205,6 +261,8 @@ if __name__ == '__main__':
         page, errors = open_game(browser)
         if sys.argv[1] in ['views','touch']:
             views(page,ROOT/'review',sys.argv[1]=='touch')
+        elif sys.argv[1]=='bounds':
+            boundaries(page,ROOT/'review')
         elif sys.argv[1]=='spells':
             spells(page,ROOT/'review')
         else:

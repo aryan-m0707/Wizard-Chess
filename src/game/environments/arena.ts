@@ -43,6 +43,16 @@ export function interiorClearance(x: number, z: number, id: Environment) {
   return 0.78 + 2.05 * (1 - T.MathUtils.smoothstep(Math.min(radius - 5.7, corner, aisle), 0.8, 3.2));
 }
 
+// The side galleries spring lower than the central ribs. Stay below
+// their underside even on a full-zoom diagonal or a preset flight.
+export function vaultLimit(id: Environment, x: number) {
+  if (id === 'B') return Infinity;
+  const legacy = id === 'legacy';
+  const crown = id === 'A' ? 41.5 : legacy ? 35 : 38.5;
+  const side = legacy ? 24 : 20.5;
+  return T.MathUtils.lerp(crown,18.5,T.MathUtils.smoothstep(Math.abs(x),legacy ? 12 : 7,side));
+}
+
 export function distanceLimit(id: Environment, aspect: number) {
   if (id === 'legacy') return aspect < 0.85 ? 28.5 : rooms.legacy.distance;
   return rooms[id].distance;
