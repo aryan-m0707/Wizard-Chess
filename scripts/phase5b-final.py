@@ -133,6 +133,18 @@ def views(page, folder, touch=False):
 
 def boundaries(page, dest):
     ev=page.evaluate
+    ev("g.setGraphicsQuality('high')")
+    page.wait_for_function('!g.pendingTier')
+    repeats=[]
+    for i in range(3):
+        start(page,'C')
+        ev(FIXTURE,['b',ATTACKS['b']])
+        page.wait_for_timeout(500)
+        sample=ev(BENCH,[ATTACKS['b'],0])
+        assert ev("g.pieceRigs.get('e6')?.type==='b' && !g.isAnimating")
+        repeats.append(dict(hall='C',action='b',**sample))
+        print('C High repeat',i,sample['fps'],sample['max'],sample['release'],flush=True)
+    (ROOT/'repeats.json').write_text(json.dumps(repeats,indent=2)+'\n')
     for hall in ['C','legacy','A']:
         start(page,hall)
         ev("""async ()=> {
@@ -185,6 +197,17 @@ def boundaries(page, dest):
     ev("g.performMove('e2','e4')")
     assert ev("g.chess.history().join()==='e4'")
     print('Legacy fallback move passed.',flush=True)
+    page.set_viewport_size(dict(width=390,height=844))
+    start(page,'B')
+    session=page.context.new_cdp_session(page)
+    session.send('Emulation.setTouchEmulationEnabled',{'enabled':True})
+    for i in range(17):
+        session.send('Input.dispatchTouchEvent',dict(type='touchMove' if i else 'touchStart',
+            touchPoints=[dict(x=70,y=200+12*i)]))
+    session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+    page.wait_for_timeout(1600)
+    assert ev('g.controls.getPolarAngle()>1.85 && !g.chess.history().length')
+    page.screenshot(path=str(dest/'B-touch.jpg'),quality=92)
 
 
 def spells(page,dest):

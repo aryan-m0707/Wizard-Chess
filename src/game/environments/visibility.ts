@@ -7,11 +7,17 @@ const field = `
   uniform vec4 courtRay;
   uniform vec4 lensWake;
   float obstruction(vec3 p) {
-    float along = dot(p,courtRay.xyz);
     float near2 = dot(p,p);
-    vec3 delta = p-lensWake.xyz;
-    float distance2 = min(near2, dot(delta,delta));
-    float proximity = 1.-smoothstep(.36,7.84,distance2);
+    // Most fragments are on the far side of the court. The cone ends
+    // 3.8 units short of its centre, and the two lens spheres reach
+    // at most 2.8 + .65 units. Skip both fields outside that bound.
+    if (near2 > max(12.25,courtRay.w*courtRay.w)) return 0.;
+    float proximity = 0.;
+    if (near2 < 12.25) {
+      vec3 delta = p-lensWake.xyz;
+      proximity = 1.-smoothstep(.36,7.84,min(near2,dot(delta,delta)));
+    }
+    float along = dot(p,courtRay.xyz);
     float depth = courtRay.w-along;
     if (depth <= 3.8 || along <= 0. || lensWake.w <= 0.) return proximity;
     float radius = 6.95*along/courtRay.w;
@@ -87,10 +93,12 @@ export class SightlineFade {
             'lensPosition=mvPosition.xyz;\n#include <clipping_planes_vertex>');
           shader.fragmentShader = vary + field + shader.fragmentShader.replace('#include <clipping_planes_fragment>',
             `#include <clipping_planes_fragment>
-             float heightAboveCourt = dot(viewMatrix[1].xyz,lensPosition)+cameraPosition.y;
-             float obscured = obstruction(lensPosition)*smoothstep(-.24,.12,heightAboveCourt);
-             float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
-             if (obscured > threshold) discard;`);
+             float obscured = obstruction(lensPosition);
+             if (obscured > 0.) {
+               float heightAboveCourt = dot(viewMatrix[1].xyz,lensPosition)+cameraPosition.y;
+               float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+               if (obscured*smoothstep(-.24,.12,heightAboveCourt) > threshold) discard;
+             }`);
         };
       }
     });
