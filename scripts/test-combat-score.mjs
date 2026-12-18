@@ -4,6 +4,7 @@ import { createServer } from 'vite';
 import { Vector3 } from 'three';
 
 const vite = await createServer({
+  optimizeDeps: { noDiscovery: true, include: [] },
   configFile: false, appType: 'custom', server: { middlewareMode: true, hmr: false, ws: false },
 });
 after(() => vite.close());
@@ -23,14 +24,19 @@ test('approved physical attacks keep their original contact and lock durations',
   }
 });
 
-test('every straight and diagonal queen lane extends travel and all arrival cues together', () => {
+test('only lightning travel extends with distance, while celestial invocation stays on its beat', () => {
   for (const step of [1.2,1.2*Math.SQRT2]) {
     let previous = 0;
     for (let i=1; i<=7; i++) {
-      const score = attackTiming('q',step*i);
+      const queen = attackTiming('q',step*i);
+      assert.equal(queen.impact,1.09);
+      assert.equal(queen.invocation,.46);
+      assert.equal(queen.shockwave,queen.impact+.095);
+      const score = attackTiming('b',step*i);
+      assert.equal(score.impact,.74+(.08+.012*(step*i)));
       assert.equal(score.release, score.travel);
       assert.ok(score.impact > previous);
-      assert.equal(score.shockwave, score.impact + .095);
+      assert.equal(score.shockwave, score.impact + .075);
       assert.equal(score.defeat, score.impact + .24);
       assert.equal(score.residual, score.impact + .28);
       assert.ok(score.recovered < 2.81);
@@ -66,7 +72,7 @@ test('both factions and all tiers emit once, land on contact, and stay within th
     const score = capture.timing;
     for (let t = .011; t < capture.duration; t += .011) {
       capture.frame(t);
-      assert.ok(combat.count < capacity);
+      assert.ok(combat.count < capacity,[type,color,tier,t].join(" "));
       assert.equal(log.some(e=>e.phase==='impact'),t>=score.impact);
       assert.equal(v.animState==='defeat',t>=score.defeat);
     }

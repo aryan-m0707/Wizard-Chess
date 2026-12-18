@@ -2142,7 +2142,7 @@ export class WizardChessGame {
     try {
       // Keep the celestial source suspended inside the clear central nave.
       // The open sanctum has extra headroom. No ray extends into a ceiling.
-      const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 3.65 }[this.cathedral?.id ?? 'legacy'];
+      const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 4.25 }[this.cathedral?.id ?? 'legacy'];
       await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height);
     } finally {
       frame(0);
@@ -2167,7 +2167,7 @@ export class WizardChessGame {
     const pFrom = squareToWorld(fromSq);
     const pTo = squareToWorld(toSq);
     const target = pFrom.clone().lerp(pTo, 0.5);
-    target.y = pieceType === 'b' ? 1.86 : pieceType === 'q' ? 1.28 : pieceType === 'k' ? 1.16 : 0.95;
+    target.y = pieceType === 'q' ? 2.16 : pieceType === 'b' ? 1.2 : pieceType === 'k' ? 1.16 : 0.95;
 
     const span = pFrom.distanceTo(pTo);
     const camDirXZ = savedCamPos.clone().sub(savedTarget);
@@ -2192,7 +2192,7 @@ export class WizardChessGame {
 
     const pad = pieceType === 'q' || pieceType === 'b' ? 1.48 : 1.75;
     const needHalfW = Math.max(2.2, span * 0.5 + pad);
-    const needHalfH = pieceType === 'b' ? 2.92 : 2.25;
+    const needHalfH = pieceType === 'q' ? 3.05 : 2.25;
     const distW = needHalfW / Math.max(0.2, Math.tan(hFov * 0.5));
     const distH = needHalfH / Math.max(0.2, Math.tan(vFov * 0.5));
     const zoomDist = THREE.MathUtils.clamp(Math.max(distW, distH) * 1.12, 6.2, 15.5);

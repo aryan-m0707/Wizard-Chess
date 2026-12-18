@@ -5,6 +5,8 @@ const { sin, cos, PI } = Math;
 const tau = PI*2;
 const smooth = MathUtils.smoothstep;
 const gold = new Color(0xffcb65);
+const azure = new Color(0x389cff);
+const violet = new Color(0x9040ff);
 const white = new Color(0xfff7eb);
 
 // All coordinates live in world space. The local horizontal basis follows
@@ -159,60 +161,117 @@ export class SpellArt {
     }
   }
 
-  comet(start: Vector3, end: Vector3, distance: number, travel: number, fade: number) {
-    if (fade <= 0) return;
-    const steps = 14 + 7*this.f.detail;
-    const length = Math.min(0.94, 4.6/distance);
-    const turns = 1.25 + distance*0.19;
-    for (let i = 0; i < 3+this.f.detail; i++) {
-      for (let j = 0; j <= steps; j++) {
-        const v = j/steps, u = Math.max(0, travel-length*(1-v)*fade);
-        const a = i*PI/2 + tau*(turns*u - travel*0.61);
-        const r = i ? (0.24+0.12*fade)*sin(PI*v)*sin(PI*u)**0.45 : 0;
-        this.q.lerpVectors(start, end, u).addScaledVector(this.side, r*cos(a));
-        this.q.y += (0.52+0.06*distance)*sin(PI*u) + r*sin(a);
-        if (j && u > 0) {
-          const gain = v*fade;
-          if (!i) {
-            this.f.beam(this.p, this.q, 0.48, this.ink, gain*0.83);
-            this.f.beam(this.p, this.q, 0.1, this.core, gain*2.3);
-          } else {
-            this.f.beam(this.p, this.q, i === 3 ? 0.048 : i === 4 ? 0.065 : 0.14,
-              i === 3 ? gold : i === 4 ? this.core : this.ink, gain*1.7, j > 1 && u > length/steps);
-          }
-        }
+  // Seed each offshoot from a point on its parent. Phase changes bend the
+  // same path between frames, leaving the two endpoints locked to the rig.
+  private fork(at: Vector3, size: number, angle: number, seed: number, gain: number) {
+    const steps = 5 + this.f.detail*2;
+    this.p.copy(at);
+    for (let j=1; j<=steps; j++) {
+      const u = j/steps;
+      const kink = .115*sin(seed+j*9.7);
+      this.q.copy(at).addScaledVector(this.axis,size*(u*.68+kink))
+        .addScaledVector(this.side,size*(u*cos(angle)+kink));
+      this.q.y += size*(sin(angle)*u + .13*cos(seed+j*17));
+      this.f.beam(this.p,this.q,.073,this.ink,gain*(1-u*.84),j>1);
+      this.f.line(this.p,this.q,.019*(1-.68*u),this.core,gain*1.6);
+      this.p.copy(this.q);
+    }
+  }
+
+  stormbolt(tip: Vector3, target: Vector3, t: number, gain: number, travel: number, fade: number) {
+    const f = this.f;
+    if (gain>0) {
+      this.star(tip,.066+.11*gain,gain);
+      const charge = gain*(1-smooth(travel,0,.75));
+      this.motes(tip,t,.76,.57,charge,'draw');
+      for (let i=0; charge>0 && i<3+f.detail; i++) {
+        this.fork(tip,gain*(.2+.14*sin(i*21+t*26)),i*2.4+t*5,t*24+i,charge);
+      }
+    }
+    if (travel<=0 || fade<=0) return;
+    const length = tip.distanceTo(target);
+    const steps = Math.ceil(8+length*(2.6+f.detail));
+    const forkSpacing = Math.max(3,Math.ceil(steps/(3+f.detail)));
+    const scale = Math.min(1,.44+length*.16);
+    const jitter = .052 + .022*Math.min(length,6);
+    this.head.copy(tip);
+    for (let i=1; i<=steps; i++) {
+      const u = Math.min((i+.31*sin(i*i*2.17)*(i===steps ? 0 : 1))/steps,travel);
+      const radius = jitter*sin(PI*u)**.52;
+      const phase = i*i*5.13+i*2.75+t*18;
+      this.tail.lerpVectors(tip,target,u)
+        .addScaledVector(this.side,radius*(sin(phase)+.58*cos(i*1.76+t*14)));
+      this.tail.y += radius*(cos(phase*1.31)+.53*sin(i*1.36+t*10));
+      f.beam(this.head,this.tail,.36*scale,this.ink,fade*.72);
+      f.beam(this.head,this.tail,.13*scale,this.ink,fade*1.65);
+      f.line(this.head,this.tail,.034*scale,white,fade*2.6);
+      if (i%forkSpacing===2 && u<.94) {
+        this.fork(this.tail,scale*(.66+.23*sin(i*3+t*17)),i*2.32+t*3,phase,fade*1.7);
+      }
+      this.head.copy(this.tail);
+      if (u===travel) break;
+    }
+    if (travel<1) this.star(this.head,.115,fade);
+  }
+
+  discharge(hit: Vector3, at: Vector3, d: number) {
+    const gain = 1-smooth(d,.055,.43);
+    if (!gain) return;
+    this.star(hit,.30*gain,gain);
+    const spokes = 5+this.f.detail*2;
+    for (let i=0; i<spokes; i++) {
+      const a = i*tau/spokes + d*3;
+      this.head.copy(hit);
+      for (let j=1; j<=8; j++) {
+        const u=j/8;
+        const angle=a+.26*sin(i*17+j*9+d*39);
+        this.radial(this.tail,at,angle,(.36+.19*u+.075*sin(j*22+i+d*53))*sin(PI*u*.6));
+        this.tail.y = .06+(hit.y-.06)*(1-u)+(.26+.47*(i%2))*sin(PI*u);
+        this.f.beam(this.head,this.tail,.11,this.ink,gain,j>1);
+        this.f.line(this.head,this.tail,.019,this.core,gain*1.6);
+        if (j===4 && i%2) this.fork(this.tail,.27,a,d*53+i,gain);
+        this.head.copy(this.tail);
+      }
+    }
+  }
+
+  ritual(tip: Vector3, at: Vector3, t: number, gain: number, glow: number, descent: number, fade: number, height: number) {
+    if (gain<=0) return;
+    this.center.copy(at).setY(.06);
+    this.f.seal(this.center,.56,t*1.6,6,this.core,gain*1.4);
+    this.motes(at,t,.54,height*.82,gain,'rise');
+    this.center.y = height;
+    this.f.seal(this.center,.51*gain,-t*2,6,this.ink,gain);
+    this.band(this.center,.77*gain,2*t,6,.58,gold,gain*1.6);
+    this.band(this.center,(.72+.32*gain),-1.8*t,6,-.48,azure,gain*1.55);
+    this.star(this.center,.2,gain);
+    if (glow>0) {
+      this.star(tip,.16,glow);
+      this.p.copy(tip);
+      for (let j=1; j<=18; j++) {
+        const u=j/18;
+        this.q.lerpVectors(tip,this.center,u);
+        this.q.y += .54*sin(PI*u);
+        this.f.beam(this.p,this.q,.093,this.ink,glow*gain,j>1);
+        this.f.line(this.p,this.q,.016,gold,glow*gain);
         this.p.copy(this.q);
       }
     }
-    this.center.copy(this.p);
-    this.star(this.center, 0.31, fade);
-    this.band(this.center, 0.34, travel*9, 5, 1.27, this.core, fade);
-  }
-
-  ritual(at: Vector3, t: number, gain: number, descent: number, fade: number, height: number) {
-    if (gain <= 0) return;
-    this.center.copy(at).setY(0.06);
-    this.f.seal(this.center, 0.56, t*1.6, 6, this.core, gain*1.4);
-    this.band(this.center, 0.69, -2*t, 6, 0, this.ink, gain);
-    if (this.f.detail) {
-      this.center.y = 0.17 + smooth(t, 0.23, 0.87)*0.41;
-      this.band(this.center, 0.52, 2.8*t, 6, 0, this.core, gain*0.75);
-    }
-    this.motes(at, t, 0.54, height*0.82, gain, 'rise');
-    this.center.y = height;
-    this.f.seal(this.center, 0.51, -t*2, 6, this.ink, gain);
-    this.band(this.center, 0.64, 2*t, 6, 0.34, gold, gain);
-    this.star(this.center, 0.2, gain);
-    if (descent <= 0 || fade <= 0) return;
-    this.tail.copy(at).setY(height + (0.06-height)*descent);
-    this.f.beam(this.center, this.tail, 0.92, this.ink, fade*0.51);
-    this.f.beam(this.center, this.tail, 0.38, this.ink, fade*1.3);
-    this.f.beam(this.center, this.tail, 0.125, white, fade*2.5);
-    for (let i = 0; i < 4+2*this.f.detail; i++) {
-      const a = i*2.4 + t*2;
-      this.radial(this.p, this.center, a, 0.28 + 0.13*cos(i*5+t*12));
-      this.radial(this.q, this.tail, a, 0.16);
-      this.f.line(this.p, this.q, i%2 ? 0.014 : 0.026, i%2 ? this.ink : this.core, fade);
+    if (descent<=0 || fade<=0) return;
+    this.tail.copy(at).setY(height + (.06-height)*descent);
+    this.f.beam(this.center,this.tail,.92,this.ink,fade*.51);
+    this.f.beam(this.center,this.tail,.38,violet,fade*1.3);
+    this.f.beam(this.center,this.tail,.125,white,fade*2.5);
+    const steps=14+this.f.detail*5;
+    for (let i=0; i<3; i++) {
+      for (let j=0; j<=steps; j++) {
+        const u=descent*j/steps;
+        const r=.16+.24*sin(PI*u)+.07*cos(4*PI*u);
+        this.radial(this.q,this.center,i*tau/3+t*8-u*9.5,r);
+        this.q.y -= u*(height-.06);
+        if (j) this.f.beam(this.p,this.q,i===2 ? .067 : .13,i===0?azure:i===1?this.ink:gold,fade*1.83,j>1);
+        this.p.copy(this.q);
+      }
     }
   }
 

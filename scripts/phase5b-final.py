@@ -1,5 +1,7 @@
 """Matched production workloads for the final Phase 5B pass. Use port 4185."""
 import json
+import runpy
+from base64 import b64decode
 from pathlib import Path
 import sys
 from phase5 import SAMPLE, open_game, start, sync_playwright
@@ -129,12 +131,82 @@ def views(page, folder, touch=False):
         print(hall,'touch' if touch else 'mouse','passed',flush=True)
 
 
+def spells(page,dest):
+    ev = page.evaluate
+    ev("g.setGraphicsQuality('high')")
+    page.wait_for_function('!g.pendingTier')
+    start(page, 'B')
+    ev("""()=>{
+      window.events=[]
+      g.animator.attackEvents.subscribe(e=>events.push(e))
+      const strokes=g.vfx.combat, flush=strokes.flush.bind(strokes)
+      window.peak=0
+      strokes.flush=()=>{peak=Math.max(peak,strokes.count);flush()}
+    }""")
+    record = runpy.run_path(str(Path(__file__).with_name('record-phase5b.py')))['RECORD']
+    (dest/'spells.webm').write_bytes(b64decode(ev(record,['bw','bb','qw','qb'])))
+    assert ev("events.filter(e=>e.phase==='recovered').length===4 && peak<1024")
+    print('Peak batch', ev('peak'),flush=True)
+    (dest/'events.json').write_text(json.dumps(ev('events'),indent=2)+'\n')
+    # Step only the test page's animation clock for exact frames of short casts.
+    ev("""()=>{
+      const run=g.animator.runTimed.bind(g.animator)
+      g.animator.runTimed=async (seconds,frame,...args)=>{
+        if(!g.animator.capturing)return run(seconds,frame,...args)
+        let t=0
+        while(t<seconds){
+          const next=Math.min(t+1/60,seconds,window.stopAt)
+          frame(next/seconds,next-t)
+          t=next
+          if(t===window.stopAt)await new Promise(r=>window.resume=r)
+        }
+      }
+    }""")
+    for hall,kind,marks in [('B','q',[.53,.79,1.038,1.18]),('C','b',[.58,.875,.954])]:
+        if hall!='B':
+            start(page,hall)
+        for side in 'wb':
+            ev("""([piece,side,t])=>{
+              g.camera.position.set(-5,8,side==='w'?10:-10)
+              g.controls.target.set(0,.4,0);g.controls.update()
+              window.stopAt=t;window.events=[];window.resume=null
+              window.anim=g.previewAttack(piece,side)
+            }""",[kind,side,marks[0]])
+            for i,mark in enumerate(marks):
+                page.wait_for_function('!!window.resume')
+                page.wait_for_timeout(100)
+                page.screenshot(path=str(dest/f'{kind}{side}-{i}.jpg'),quality=94)
+                ev('t=>{window.stopAt=t;const go=window.resume;window.resume=null;go()}',(marks+[4])[i+1])
+            ev('anim')
+            assert ev("events.at(-1).phase==='recovered' && events.filter(e=>e.phase==='impact').length===1")
+    for kind in 'bq':
+        for move in ['b3c4','b3f7']:
+            ev(FIXTURE,[kind,move])
+            impact=1090 if kind=='q' else 820+12*1.2*2**.5*(1 if move=='b3c4' else 4)
+            ev("""([m,stop])=>{
+              window.events=[];window.stopAt=stop;window.resume=null
+              window.anim=g.performMove(m.slice(0,2),m.slice(2))
+            }""", [move,impact/1000+.04])
+            page.wait_for_function('!!window.resume')
+            page.wait_for_timeout(120)
+            page.screenshot(path=str(dest/f'{kind}-{move}.jpg'),quality=94)
+            ev('window.stopAt=4;window.resume()')
+            ev('anim')
+            actual=ev("events.find(e=>e.phase==='impact').timeMs")
+            assert abs(actual-impact)<.001 and ev('events.every(e=>e.impactMs===events.find(x=>x.phase==="impact").timeMs)')
+            assert ev("s=>g.pieceRigs.get(s)?.color==='w'",move[2:])
+            print(kind,move,actual,flush=True)
+    assert ev('peak<1024')
+
+
 if __name__ == '__main__':
     with sync_playwright() as p:
         browser = p.chromium.launch(channel='msedge',headless=True)
         page, errors = open_game(browser)
         if sys.argv[1] in ['views','touch']:
             views(page,ROOT/'review',sys.argv[1]=='touch')
+        elif sys.argv[1]=='spells':
+            spells(page,ROOT/'review')
         else:
             measure(page,ROOT/sys.argv[1])
         assert not errors,errors

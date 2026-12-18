@@ -1,4 +1,4 @@
-// Compare the three approved captures against the Phase 5B Git checkpoint.
+// Compare the four approved captures against the Phase 5B Git checkpoint.
 // Load historical modules into Vite's test process without changing the worktree.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -13,8 +13,9 @@ const vite = await createServer({
     name: 'approved-captures',
     enforce: 'pre',
     load(id) {
-      const match = id.match(/(src\/game\/combat(?:Strokes)?\.ts)\?approved$/);
-      if (match) return execFileSync('git', ['show', '82ff46c:'+match[1]], {encoding:'utf8'});
+      const match = id.match(/(src\/game\/(?:combat(?:Strokes)?|attackTiming|spellArt)\.ts)\?approved$/);
+      if (match) return execFileSync('git', ['show', 'a8f1597:'+match[1]], {encoding:'utf8'})
+        .replace(/'\.\/(attackTiming|spellArt)'/g,"'./$1.ts?approved'");
     },
   }],
 });
@@ -35,7 +36,7 @@ try {
     const result = {type,color,square,root,restPoses:new Map(),baseHeight:1.7};
     const names = ['body','torso','head','rightArm','leftArm','steed','steedNeck','frontLeftLeg',
       'frontRightLeg','backLeftLeg','backRightLeg','leftLeg','rightLeg','effectOrigin',
-      'handSocketL','handSocketR','sheathSocketL','sheathSocketR','swordL','swordR'];
+      'handSocketL','handSocketR','sheathSocketL','sheathSocketR','swordL','swordR','kingSword','crownOrb','crownRing'];
     for(const [i,key] of names.entries()){
       const joint = result[key] = new Group();
       joint.position.set(i%3*.2, .1*i, .05*i);
@@ -72,14 +73,14 @@ try {
     return hash.digest('hex');
   }
   let compared=0;
-  for(const [kind,from,to,victim=to] of [['p','d4','e5'],['p','e5','d6','d5'],['n','c3','d5'],['r','d3','d5'],['r','a1','a8']]){
+  for(const [kind,from,to,victim=to] of [['k','d4','d5'],['k','d4','e5'],['p','d4','e5'],['p','e5','d6','d5'],['n','c3','d5'],['r','d3','d5'],['r','a1','a8']]){
     for(const side of 'wb') for(const detail of [0,1,2]) for(const pace of [1,1.75]){
       const [approved,current]=versions.map(v=>sample(v,kind,from,to,victim,side,detail,pace));
       assert.equal(current,approved,[kind,from,to,side,detail,pace].join(' '));
       compared++;
     }
   }
-  console.log(compared,'matching traces of 91 frames against 82ff46c');
+  console.log(compared,'matching traces of 91 frames against a8f1597');
 } finally {
   await vite.close();
 }

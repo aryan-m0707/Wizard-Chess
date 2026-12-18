@@ -7,8 +7,8 @@ const beats = {
   n: [0.04, 0.24, 0.30, 0.47, 0.51, 0.74, 0.54],
   r: [0.10, 0.33, 0.36, 0.60, 0.63, 0.84, 0.81],
   k: [0.08, 0.26, 0.64, 0.68, 0.78, 0.96, 0.84],
-  q: [0.06, 0.21, 0.55, 0.56, 0.70, 0, 0.80],
-  b: [0.08, 0.23, 0.72, 0.74, 0.86, 0.98, 0.76],
+  q: [0.06, 0.21, 0.72, 0.74, 0.90, 1.09, 0.80],
+  b: [0.08, 0.23, 0.55, 0.56, 0.74, 0, 0.76],
 } as const;
 
 export function attackTiming(piece: PieceType, distance: number) {
@@ -16,10 +16,12 @@ export function attackTiming(piece: PieceType, distance: number) {
   const lane = Math.max(0, distance - 2.4);
   const rush = piece === 'r' ? lane * 0.087 : 0;
   const caster = piece === 'b' || piece === 'q';
-  const travel = piece === 'q' ? 0.26 + 0.034 * Math.max(0, distance - 1.2) : 0;
+  const travel = piece === 'b' ? 0.08 + 0.012 * distance : 0;
   const impact = travel ? release + travel : contact + rush;
   return {
-    anticipation: 0, charge, buildup, peak, gesture: gesture + rush,
+    anticipation: 0, charge, buildup,
+    ...(piece === 'q' ? { invocation: 0.46 } : {}),
+    peak, gesture: gesture + rush,
     ...(piece === 'p' ? { firstCut: 0.48 } : {}),
     release: release + rush,
     ...(travel ? { travel: release } : {}),

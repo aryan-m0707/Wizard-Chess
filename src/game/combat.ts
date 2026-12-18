@@ -82,7 +82,6 @@ export class Capture {
   private readonly p = new THREE.Vector3();
   private readonly q = new THREE.Vector3();
   private readonly origin = new THREE.Vector3();
-  private released = false;
   private sampled = false;
   private previous = -1;
   private step = 0;
@@ -124,7 +123,7 @@ export class Capture {
     this.duration = this.timing.recovered;
     this.contact = this.target.clone().addScaledVector(this.axis, -0.21);
     this.contact.y = a.type === 'r' ? 0.32 : Math.min(a.type === 'p' ? 0.59 : 1.12, victim.baseHeight * 0.62);
-    if (a.type === 'b') this.contact.set(this.target.x, victim.baseHeight, this.target.z);
+    if (a.type === 'q') this.contact.set(this.target.x, victim.baseHeight, this.target.z);
     a.animState = caster ? 'casting' : 'attacking';
     this.vfx.combat.reset();
     this.emit('anticipation', 0);
@@ -265,43 +264,47 @@ export class Capture {
     if (t < mark.release) this.vfx.spawnImpactFlash(this.origin, this.hex, gain*1.15, 0.16);
   }
 
-  private cast(t: number, d: number, queen: boolean): void {
+  private bishop(t: number, d: number): void {
     const a = this.a, mark = this.timing;
-    const draw = smooth(t, 0, mark.peak);
-    const send = smooth(t, mark.gesture, mark.release);
-    const rest = smooth(d, 0.05, 0.51);
-    const wind = draw-send, hold = send-rest;
-    pose(a, a.torso, -0.12*wind + 0.15*hold, (queen ? -0.46 : -0.14)*wind + 0.25*hold);
-    pose(a, a.rightArm, (queen ? -0.31 : -0.5)*wind + (queen ? 0.73 : 0.48)*hold,
-      -0.25*hold, (queen ? -0.44 : -0.18)*sin(draw*PI) - 0.14*wind);
-    pose(a, a.leftArm, (queen ? -1.15 : -1.68)*wind - 0.68*hold, 0, 0.48*wind);
-    pose(a, a.head, -0.16*wind + 0.09*hold);
-    const spin = Math.min(1, t/mark.release)**2;
+    const aim = smooth(t, 0, mark.peak);
+    const fire = smooth(t, mark.gesture, mark.release);
+    const rest = smooth(d, .08, .50);
+    const wind = aim-fire, hold = fire-rest;
+    // Both GLBs carry the crook and orb socket on RightArm, with no
+    // independent wrist. The shoulder pitches the shaft along local +Z.
+    const pitch = 1.27 + Math.atan2(1-this.contact.y,this.distance);
+    pose(a, a.torso ?? a.body, -.06*wind + .13*hold, -.24*wind - .12*hold);
+    pose(a, a.head, .08*wind - .1*hold, .18*wind + .1*hold);
+    pose(a, a.rightArm, .65*wind + pitch*hold, -.16*hold, -.22*wind);
+    (a.effectOrigin ?? a.head ?? a.body).getWorldPosition(this.tip);
+    const gain = smooth(t,mark.charge,mark.peak) - smooth(d,.02,.26);
+    if (t < mark.release) this.vfx.spawnImpactFlash(this.tip,this.hex,gain*1.45,.18);
+    this.art!.stormbolt(this.tip,this.contact,t,gain,
+      THREE.MathUtils.clamp((t-mark.release)/(this.hit-mark.release),0,1),1-smooth(d,.04,.22));
+  }
+
+  private queen(t: number, d: number): void {
+    const a = this.a, mark = this.timing;
+    const draw = smooth(t,0,mark.peak);
+    const send = smooth(t,mark.gesture,mark.release);
+    const wind = draw-send, hold = send-smooth(d,.05,.51);
+    pose(a, a.torso ?? a.body, -.12*wind + .15*hold, -.46*wind + .25*hold);
+    pose(a, a.rightArm, -.31*wind + .73*hold, -.25*hold, -.44*sin(draw*PI) - .14*wind);
+    pose(a, a.leftArm, -1.15*wind - .68*hold, 0, .48*wind);
+    pose(a, a.head, -.16*wind + .09*hold);
+    const spin = Math.min(1,t/mark.release)**2;
     pose(a, a.staffRingA, 0, spin*PI*4);
     pose(a, a.staffRingB, -spin*PI*6);
-    const wand = a.staffCrystal ?? a.effectOrigin ?? a.head ?? a.body;
-    wand.getWorldPosition(this.tip);
-    const gain = smooth(t, mark.charge, mark.peak) - smooth(t, mark.release, mark.release+0.19);
-    if (t < mark.release) this.vfx.spawnImpactFlash(this.tip, this.hex, gain*1.45, 0.18);
-    if (queen) {
-      this.art!.wand(this.tip, t, gain);
-      if (t < mark.release) return;
-      if (!this.released) {
-        this.released = true;
-        this.origin.copy(this.tip);
-        this.vfx.spawnImpactFlash(this.origin, this.hex, 2.1, 0.19);
-      }
-      this.art!.comet(this.origin, this.contact, this.distance,
-        Math.min(1, (t-mark.release)/(this.hit-mark.release)), 1-smooth(d, 0, 0.16));
-    } else {
-      if (gain > 0) this.art!.star(this.tip, 0.18, gain);
-      const ritual = smooth(t, mark.buildup, mark.peak) - smooth(d, 0.15, 0.54);
-      // The leading edge touches the top of the victim on the impact frame,
-      // then moves down to the floor as the statue crumbles.
-      const fraction = (this.height-this.contact.y)/(this.height-0.06);
-      const descent = d < 0 ? fraction*smooth(t, mark.release, this.hit) : fraction+(1-fraction)*smooth(d, 0, 0.07);
-      this.art!.ritual(this.target, t, ritual, descent, 1-smooth(d, 0.075, 0.36), this.height);
-    }
+    (a.staffCrystal ?? a.effectOrigin ?? a.head ?? a.body).getWorldPosition(this.tip);
+    const glow = smooth(t,mark.charge,mark.peak) - smooth(t,mark.release,mark.impact);
+    if (t < mark.release) this.vfx.spawnImpactFlash(this.tip,this.hex,glow*1.45,.18);
+    if (this.crosses(t,mark.release)) this.vfx.spawnImpactFlash(this.tip,this.hex,2.1,.19);
+    const invocation = smooth(t,mark.invocation!,mark.peak) - smooth(d,.15,.54);
+    this.art!.wand(this.tip,t,smooth(t,mark.charge,mark.invocation!) - smooth(t,.58,mark.peak));
+    // First contact is the victim's crown, independent of model or ceiling.
+    const fraction = (this.height-this.contact.y)/(this.height-.06);
+    const descent = d < 0 ? fraction*smooth(t,mark.release,this.hit) : fraction+(1-fraction)*smooth(d,0,.07);
+    this.art!.ritual(this.tip,this.target,t,invocation,glow,descent,1-smooth(d,.075,.36),this.height);
   }
 
   private move(t: number, d: number): void {
@@ -357,9 +360,10 @@ export class Capture {
     const magic = type === 'b' || type === 'q';
     const end = magic ? 0.24 : 0.18;
     if (this.art) {
-      this.art.nova(this.target, d, type === 'q' ? 5 : type === 'k' ? 8 : 6);
+      if (type === 'b') this.art.discharge(this.contact, this.target, d);
+      else this.art.nova(this.target, d, type === 'q' ? 5 : 8);
       if (this.crosses(d+this.hit, this.timing.shockwave!)) {
-        f.spawnShockwave(this.target, this.hex, type === 'q' ? 4.1 : 3.45, 0.38);
+        f.spawnShockwave(this.target, this.hex, type === 'q' ? 4.1 : type === 'b' ? 1.95 : 3.45, 0.38);
       }
     }
     const recoil = smooth(d, 0, 0.12);
@@ -375,7 +379,8 @@ export class Capture {
         v.root.position.y = 0.54*recoil;
         v.root.rotation.y = (v.color === 'w' ? PI : 0) + 1.45*breakUp;
       } else if (type === 'b') {
-        v.root.position.y = -0.15*breakUp;
+        v.root.position.addScaledVector(this.side,.048*sin(d*87)*(1-breakUp));
+        v.root.position.y = .09*recoil*(1-breakUp);
       } else if (type === 'k') {
         v.root.position.addScaledVector(this.axis, 0.16*recoil);
       }
@@ -402,8 +407,8 @@ export class Capture {
       case 'n': this.knight(t); break;
       case 'r': this.rook(t, d); break;
       case 'k': this.king(t, d); break;
-      case 'q': this.cast(t, d, true); break;
-      case 'b': this.cast(t, d, false); break;
+      case 'q': this.queen(t, d); break;
+      case 'b': this.bishop(t, d); break;
     }
     if (d >= 0) this.impact(d);
     this.vfx.combat.flush();
