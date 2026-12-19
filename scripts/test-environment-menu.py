@@ -22,7 +22,7 @@ def run(browser):
     def choose(hall, menu=False, cancel=False):
         page.tap("#btn-menu-play" if menu else "#btn-new-game")
         page.tap("#nm-mode-select [data-mode=local]")
-        page.tap("[data-nm-tab=environment]")
+        assert page.locator(".arena-option:visible").count() == 4
         page.tap(f'input[name=arena][value="{hall}"]')
         page.tap("#btn-cancel-new-match" if cancel else "#btn-confirm-new-match")
 

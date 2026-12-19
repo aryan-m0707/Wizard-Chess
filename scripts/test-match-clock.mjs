@@ -15,7 +15,7 @@ after(() => server.close());
 
 function element() {
   const classes = new Set(['hidden']);
-  return { classList: {
+  return { querySelector: () => null, classList: {
     contains: name => classes.has(name),
     add: name => classes.add(name),
     toggle: (name, value) => value ? classes.add(name) : classes.delete(name),

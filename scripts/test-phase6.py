@@ -1,0 +1,158 @@
+"""Run against the production preview on port 4185 with Playwright and Edge."""
+from pathlib import Path
+from phase5 import open_game, start, sync_playwright
+
+out = Path('phase-6/after')
+out.mkdir(exist_ok=True, parents=True)
+with sync_playwright() as p:
+    browser = p.chromium.launch(channel='msedge', headless=True)
+    page, errors = open_game(browser)
+    ev, click, wait = page.evaluate, page.click, page.wait_for_function
+    key = page.keyboard.press
+
+    def shot(name):
+        page.wait_for_timeout(420)
+        page.screenshot(path=out/(name+'.jpg'), quality=88)
+        assert ev('document.documentElement.scrollWidth<=innerWidth')
+        assert ev("""()=>[...document.querySelectorAll('.gameover-actions button, .rpg-scroll-area')]
+            .every(el=>!el.clientWidth || el.scrollWidth<=el.clientWidth+1)"""), name
+        print(name, ev("""()=>Array.from(document.querySelectorAll('.rpg-scroll-area'))
+            .filter(el=>el.clientHeight).map(el=>[el.scrollWidth-el.clientWidth,el.scrollHeight-el.clientHeight])"""), flush=True)
+
+    click('#btn-menu-play')
+    initial = ev('g.prefs.aiElo')
+    for elo in [400, 800, 1200, 1600, 2000, 2400, 3000]:
+        click(f'[data-elo="{elo}"]')
+        assert ev('g.nmEloSlider.getValue()') == elo
+    click('#nm-side-select [data-side=b]')
+    click('#nm-time-select [data-inc="10"]')
+    key('Escape')
+    click('#btn-menu-play')
+    assert ev('g.nmEloSlider.getValue()===g.prefs.aiElo') and ev('g.prefs.aiElo') == initial
+    click('#btn-cancel-new-match')
+    click('#btn-menu-credits')
+    click('#btn-credits-done')
+    click('#btn-menu-settings')
+    key('ArrowRight')
+    assert ev("document.activeElement.dataset.tab==='graphics'")
+    shot('graphics')
+    click('[data-tab=audio]')
+    shot('audio')
+    click('[data-tab=camera]')
+    shot('controls')
+    click('#toggle-invert')
+    key('Escape')
+    page.reload()
+    wait('window.g && g.assetsReady && !g.appEl.inert')
+    assert ev('g.controls.invertVertical')
+    click('#btn-menu-showcase')
+    shot('showcase')
+    click('[data-attack=p]')
+    wait('g.animator.capturing')
+    key('Escape')
+    wait('!g.isAnimating')
+    click('#btn-menu-showcase')
+    click('#btn-replay')
+    wait('g.animator.capturing')
+    key('Escape')
+    wait('!g.isAnimating')
+    start(page,'B')
+    session = page.context.new_cdp_session(page)
+    session.send('Emulation.setTouchEmulationEnabled',dict(enabled=True))
+    def drag(y,end):
+        for i in range(13):
+            session.send('Input.dispatchTouchEvent',dict(type='touchStart' if not i else 'touchMove',
+                touchPoints=[dict(x=70,y=y+(end-y)*i/12)]))
+        session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        page.wait_for_timeout(1150)
+        return ev('g.camera.position.y')
+    y = ev('g.camera.position.y')
+    inverted = drag(240,280)
+    assert inverted > y
+    click('#btn-settings')
+    click('[data-tab=camera]')
+    click('#toggle-invert')
+    click('#btn-close-settings')
+    for name,w,h in [('tablet',820,1024),('landscape',844,390),('phone',390,844)]:
+        page.set_viewport_size(dict(width=w,height=h))
+        ev('g.setCameraPreset(0)')
+        page.wait_for_timeout(750)
+        shot(name+'-board')
+        click('#btn-open-menu')
+        shot(name+'-menu')
+        click('#btn-menu-play')
+        shot(name+'-setup')
+        click('#btn-cancel-new-match')
+        click('#btn-menu-settings')
+        for tab in ['match','camera','graphics','showcase']:
+            click(f'[data-tab={tab}]')
+            shot(name+'-'+tab)
+        key('Escape')
+        click('#btn-menu-continue')
+        wait('g.isClockRunning()')
+    page.wait_for_timeout(900)
+    y = ev('g.camera.position.y')
+    low = drag(225,290)
+    high = drag(290,225)
+    print('Touch',y,low,high,'inverted down',inverted,flush=True)
+    assert low < y and high > low
+    click('#btn-toggle-chronicle-drawer')
+    assert page.is_visible('#panel-history .moves-list')
+    click('#btn-toggle-chronicle-drawer')
+    def expire():
+        ev("g.prefs.endingCinematic='off';g.whiteTimeMs=1;g.clockOwner='w';g.updateMatchClock()")
+        wait('g.matchEnded')
+        page.wait_for_selector('#btn-rematch')
+    expire()
+    shot('phone-result')
+    click('#btn-rematch')
+    wait('g.isClockRunning()')
+    page.set_viewport_size(dict(width=1280,height=720))
+    expire()
+    shot('result')
+    click('#btn-play-again')
+    click('#btn-confirm-new-match')
+    wait('g.isClockRunning()')
+    expire()
+    click('#btn-inspect-board')
+    assert not page.is_visible('#gameover-modal')
+    start(page,'B')
+    ev("g.chess.move('e4');g.syncBoardFromChess()")
+    expire()
+    page.set_viewport_size(dict(width=390,height=844))
+    click('#btn-review-battle')
+    assert ev('g.reviewActive')
+    click('#btn-rev-start')
+    click('#btn-rev-end')
+    click('#btn-rev-exit')
+    assert page.inner_text('#stat-moves') == '1 (1 ply)'
+    shot('phone-review-result')
+    start(page,'B')
+    expire()
+    click('#btn-result-menu')
+    assert page.is_visible('#btn-menu-play')
+    page.set_viewport_size(dict(width=1366,height=768))
+    click('#btn-menu-play')
+    click('#nm-mode-select [data-mode=ai]')
+    click('#nm-side-select [data-side=w]')
+    click('[data-elo="1600"]')
+    click('#nm-time-select [data-inc="10"]')
+    click('#btn-confirm-new-match')
+    wait('g.isClockRunning()')
+    assert ev("g.gameMode==='ai' && g.humanColor==='w' && g.prefs.timeControlSec===900 && g.prefs.timeIncrementSec===10 && g.prefs.aiElo===1600")
+    for outcome, moves in [('defeat',['f3','e5','g4','Qh4#']),
+                           ('victory',['e4','e5','Bc4','Nc6','Qh5','Nf6','Qxf7#']),
+                           ('draw',['Nf3','Nf6','Ng1','Ng8']*2)]:
+        ev("""async moves=>{
+            for (const move of moves) g.chess.move(move)
+            if(!g.chess.isGameOver()) throw Error('Invalid test ending')
+            g.syncBoardFromChess()
+            await g.triggerChessGameOver()
+        }""",moves)
+        assert page.get_attribute('#gameover-card','data-outcome')==outcome
+        shot(outcome)
+        click('#btn-rematch')
+        wait('g.isClockRunning()')
+    assert not errors, errors
+    print('Phase 6 interaction checks passed')
+    browser.close()

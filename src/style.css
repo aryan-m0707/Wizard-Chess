@@ -212,26 +212,6 @@ input:focus-visible,
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 }
 
-.menu-item-diamond {
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg);
-  border: 1px solid var(--gold-antique);
-  background: transparent;
-  flex-shrink: 0;
-  transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out);
-}
-
-.menu-item-primary {
-  background: rgba(34, 27, 15, 0.9);
-  border-color: var(--border-brass-strong);
-  color: var(--gold-bright);
-}
-
-.menu-item-primary .menu-item-diamond {
-  background: var(--gold-bright);
-}
-
 .menu-item-meta {
   margin-left: auto;
   font-family: var(--font-sans);
@@ -239,24 +219,6 @@ input:focus-visible,
   font-weight: 500;
   letter-spacing: 0.02em;
   color: var(--ink-secondary);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .menu-item:hover {
-    border-color: var(--gold-bright);
-    color: var(--gold-bright);
-    background: rgba(24, 21, 16, 0.92);
-    transform: translateX(4px);
-  }
-  .menu-item:hover .menu-item-diamond {
-    background: var(--gold-bright);
-  }
-}
-
-.menu-engine-note {
-  font-size: 11.5px;
-  color: var(--ink-secondary);
-  opacity: 0.85;
 }
 
 /* Hide gameplay HUD cleanly while Main Menu is open */
@@ -1319,14 +1281,6 @@ input:focus-visible,
   max-height: min(68vh, 620px);
 }
 
-.nm-panel {
-  display: none;
-}
-
-.nm-panel.active {
-  display: block;
-}
-
 /* Dedicated Attack Showcase Cards */
 .showcase-heading {
   display: flex;
@@ -1432,14 +1386,6 @@ input:focus-visible,
   transform: scale(0.97);
 }
 
-/* Dedicated New Match Detail Panels */
-.elo-presets-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
-
 .elo-preset-btn {
   padding: 6px 11px;
   font-size: 11.5px;
@@ -1455,41 +1401,6 @@ input:focus-visible,
   color: #f4e2b8;
   border-color: #c59b49;
   background: rgba(197, 155, 73, 0.16);
-}
-
-.detail-note-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-
-.detail-note-item {
-  padding: 10px 12px;
-  background: rgba(8, 10, 16, 0.75);
-  border: 1px solid rgba(168, 134, 66, 0.24);
-  border-radius: 2px;
-}
-
-.detail-note-item strong {
-  display: block;
-  font-size: 12px;
-  color: #e4c37b;
-  margin-bottom: 3px;
-}
-
-.detail-note-item small {
-  display: block;
-  font-size: 11.5px;
-  color: #9ba4b5;
-  line-height: 1.45;
-}
-
-@media (max-width: 780px) {
-  .showcase-cards-grid,
-  .detail-note-list {
-    grid-template-columns: 1fr;
-  }
 }
 
 .rpg-group {
@@ -2673,7 +2584,6 @@ input:focus-visible,
 }
 @media (max-width: 780px) {
   #new-match-modal .rpg-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); padding: 6px 12px 12px; }
-  #nm-sidebar { min-width: 0; }
   #new-match-modal .rpg-subtitle { display: none; }
   #new-match-modal .rpg-scroll-area { max-height: none; }
 }

@@ -178,3 +178,9 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 
 ## 2026-12-20 - Phase 6 baseline
 Captured the production menu, match setup and board on the Phase 5B game with audio preparation retained. Measured camera elevation in four halls with real pointer drags before UI changes.
+
+### Phase 6 interface
+
+- Updated the live menu and introduced a single New Match form with four WebP previews captured from the approved halls. Cancelling a draft now preserves AI strength.
+- Refined the HUD, settings, keyboard focus, battle review, result actions and showcase replay. Added persistent optional vertical inversion while retaining the measured default direction.
+- Verified the production build, 25 Node checks, gameplay and touch regressions and 12 attack variants. High quality idle samples averaged 60 FPS in all four halls on Iris Xe at 1280 × 720. Physical mobile hardware remains untested. Held for manual approval on the feature branch.

@@ -36,9 +36,11 @@ import { FantasySliderInstance, mountFantasySlider } from '../ui/fantasySlider';
 // Three r174 funnels both touch and mouse rotation through this hook.
 // Drag down to lower the eye in every hall. Keep horizontal orbit intact.
 class HallControls extends OrbitControls {
+  invertVertical = false;
+
   _rotateUp(angle: number) {
     // @ts-expect-error The examples typings omit OrbitControls' input hooks.
-    super._rotateUp(-angle);
+    super._rotateUp(this.invertVertical ? angle : -angle);
   }
 }
 
@@ -73,6 +75,7 @@ interface PersistedPreferences {
   cinematicCam: boolean;
   endingCinematic: EndingCinematicMode;
   animationPace: AnimationPace;
+  invertVertical: boolean;
   orbitFeel: OrbitFeel;
   autoHideHud: boolean;
   boardHints: boolean;
@@ -142,7 +145,7 @@ export class WizardChessGame {
   private readonly bloomPass: UnrealBloomPass;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
-  private readonly controls: OrbitControls;
+  private readonly controls: HallControls;
   private moonLight!: THREE.DirectionalLight;
 
   private readonly mats: WizardMaterials;
@@ -204,6 +207,7 @@ export class WizardChessGame {
     cinematicCam: true,
     endingCinematic: 'full',
     animationPace: 'cinematic',
+    invertVertical: false,
     orbitFeel: 'smooth',
     autoHideHud: true,
     boardHints: true,
@@ -288,7 +292,7 @@ export class WizardChessGame {
 
   // Custom fantasy sliders
   private nmEloSlider!: EloSliderInstance;
-  private nmStrengthEloSlider!: EloSliderInstance;
+  private returnFocus: HTMLElement | null = null;
   private settingsEloSlider!: EloSliderInstance;
   private bloomSlider!: FantasySliderInstance;
   private masterVolSlider!: FantasySliderInstance;
@@ -371,6 +375,7 @@ export class WizardChessGame {
     this.camera.position.copy(initialPreset.pos);
 
     this.controls = new HallControls(this.camera, this.canvas);
+    this.controls.invertVertical = this.prefs.invertVertical === true;
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.46;
@@ -460,38 +465,31 @@ export class WizardChessGame {
     }
   }
 
-  private initCustomSliders(): void {
-    const onEloChanged = (elo: number) => {
-      this.prefs.aiElo = clampElo(elo);
-      this.nmEloSlider.setValue(this.prefs.aiElo, false);
-      this.nmStrengthEloSlider.setValue(this.prefs.aiElo, false);
-      this.settingsEloSlider.setValue(this.prefs.aiElo, false);
-      document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets .elo-preset-btn').forEach((btn) => {
-        btn.classList.toggle('active', Number(btn.dataset.elo) === this.prefs.aiElo);
-      });
-      this.savePreferences();
-    };
+  private updateDraftStrength(elo: number): void {
+    document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets button').forEach((btn) => {
+      const selected = Number(btn.dataset.elo) === elo;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
+  }
 
+  private initCustomSliders(): void {
     this.nmEloSlider = mountEloSlider(
-      document.getElementById('nm-elo-slider-mount')!,
-      this.prefs.aiElo,
-      onEloChanged
-    );
-    this.nmStrengthEloSlider = mountEloSlider(
-      document.getElementById('nm-strength-elo-mount')!,
-      this.prefs.aiElo,
-      onEloChanged
+      document.getElementById('nm-elo-slider-mount')!, this.prefs.aiElo,
+      (elo) => this.updateDraftStrength(elo)
     );
     this.settingsEloSlider = mountEloSlider(
-      document.getElementById('settings-elo-slider-mount')!,
-      this.prefs.aiElo,
-      onEloChanged
+      document.getElementById('settings-elo-slider-mount')!, this.prefs.aiElo,
+      (elo) => {
+        this.prefs.aiElo = clampElo(elo);
+        this.savePreferences();
+      }
     );
-    document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets .elo-preset-btn').forEach((btn) => {
-      btn.classList.toggle('active', Number(btn.dataset.elo) === this.prefs.aiElo);
+    document.querySelectorAll<HTMLButtonElement>('#nm-elo-presets button').forEach((btn) => {
       btn.addEventListener('click', () => {
         const elo = Number(btn.dataset.elo);
-        if (Number.isFinite(elo)) onEloChanged(elo);
+        this.nmEloSlider.setValue(elo, false);
+        this.updateDraftStrength(elo);
       });
     });
 
@@ -688,6 +686,7 @@ export class WizardChessGame {
   private applyAtmosphere(id: Environment) {
     const legacy = id === 'legacy';
     const room = rooms[id];
+    this.mainMenuEl.querySelector('.menu-subtitle')!.textContent = room.name;
     this.scene.background = new THREE.Color(legacy ? 0x070a12 : 0x090e1c);
     this.scene.fog = new THREE.FogExp2(room.fog, room.density);
     this.renderer.toneMappingExposure = legacy ? 0.96 : 1.12;
@@ -1035,7 +1034,9 @@ export class WizardChessGame {
     const group = document.getElementById(groupId);
     if (!group) return;
     group.querySelectorAll(`[${attr}]`).forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute(attr) === value);
+      const active = btn.getAttribute(attr) === value;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
@@ -1045,7 +1046,9 @@ export class WizardChessGame {
     group.querySelectorAll('[data-time]').forEach((btn) => {
       const t = Number(btn.getAttribute('data-time') ?? 300);
       const inc = Number(btn.getAttribute('data-inc') ?? 0);
-      btn.classList.toggle('active', t === timeSec && inc === incSec);
+      const active = t === timeSec && inc === incSec;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   }
 
@@ -1064,15 +1067,13 @@ export class WizardChessGame {
     document.getElementById('side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
 
     this.setGroupActive('nm-mode-select', 'data-mode', this.gameMode);
-    this.setGroupActive('nm-mode-detail-select', 'data-mode', this.gameMode);
     this.setGroupActive('nm-side-select', 'data-side', this.humanColor);
-    this.setGroupActive('nm-side-detail-select', 'data-side', this.humanColor);
     this.setTimeGridActive('nm-time-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
-    this.setTimeGridActive('nm-time-detail-select', this.prefs.timeControlSec, this.prefs.timeIncrementSec);
     document.getElementById('nm-ai-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
     document.getElementById('nm-side-options')!.classList.toggle('hidden', this.gameMode !== 'ai');
 
     this.nmEloSlider.setValue(this.prefs.aiElo, false);
+    this.updateDraftStrength(this.prefs.aiElo);
     this.settingsEloSlider.setValue(this.prefs.aiElo, false);
     this.matchConfirmBoxEl.classList.add('hidden');
   }
@@ -1100,6 +1101,7 @@ export class WizardChessGame {
 
     this.setSwitchState('toggle-perf-overlay', this.prefs.showPerfOverlay);
     this.setSwitchState('toggle-mute-audio', this.prefs.muted);
+    this.setSwitchState('toggle-invert', this.controls.invertVertical);
     this.setSwitchState('toggle-cinematic-hud', this.prefs.autoHideHud);
     this.setSwitchState('toggle-board-hints', this.prefs.boardHints);
     this.setSwitchState('toggle-reduced-motion', this.prefs.reducedMotion);
@@ -1470,8 +1472,18 @@ export class WizardChessGame {
       const open = chronicleWing.classList.toggle('drawer-open');
       btnChronicleDrawer.classList.toggle('active', open);
       if (open) {
+        chronicleWing.classList.remove('is-collapsed');
+        document.getElementById('btn-toggle-history')!.setAttribute('aria-expanded', 'true');
         ledgerWing.classList.remove('drawer-open');
         btnLedgerDrawer.classList.remove('active');
+      }
+    });
+
+    this.settingsModalEl.querySelectorAll('.switch-btn').forEach((button) => {
+      const label = button.closest('.rpg-row')?.querySelector('strong');
+      if (label) {
+        label.id ||= button.id + '-label';
+        button.setAttribute('aria-labelledby', label.id);
       }
     });
 
@@ -1482,6 +1494,8 @@ export class WizardChessGame {
       tab.addEventListener('click', () => {
         this.audio.playUiSelect();
         const target = tab.getAttribute('data-tab');
+        this.settingsModalEl.querySelector('.rpg-scroll-area')!.scrollTo({top: 0, behavior: 'instant'});
+        tab.scrollIntoView({block: 'nearest', inline: 'nearest'});
         tabs.forEach((t) => {
           const active = t === tab;
           t.classList.toggle('active', active);
@@ -1514,8 +1528,10 @@ export class WizardChessGame {
       group.querySelectorAll(selector).forEach((btn) => {
         btn.addEventListener('click', () => {
           this.audio.playUiSelect();
-          group.querySelectorAll(selector).forEach((b) => b.classList.remove('active'));
-          btn.classList.add('active');
+          group.querySelectorAll(selector).forEach((b) => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-pressed', String(b === btn));
+          });
           onPick(btn as HTMLElement);
         });
       });
@@ -1564,66 +1580,13 @@ export class WizardChessGame {
       applyDraftAndRestart();
     });
 
-    // Prepare New Match sidebar navigation & synced detail panels
-    const nmTabs = Array.from(this.newMatchModalEl.querySelectorAll<HTMLButtonElement>('[data-nm-tab]'));
-    const nmPanels = Array.from(this.newMatchModalEl.querySelectorAll<HTMLElement>('[data-nm-panel]'));
-    nmTabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const target = tab.dataset.nmTab || 'overview';
-        this.newMatchModalEl.querySelector('.rpg-scroll-area')!.scrollTop = 0;
-        nmTabs.forEach((t) => {
-          const active = t.dataset.nmTab === target;
-          t.classList.toggle('active', active);
-          t.setAttribute('aria-selected', String(active));
-        });
-        nmPanels.forEach((p) => {
-          p.classList.toggle('active', p.dataset.nmPanel === target);
-        });
-      });
-    });
-
-    const syncModeSelection = (mode: 'ai' | 'local') => {
-      ['nm-mode-select', 'nm-mode-detail-select'].forEach((id) => {
-        document.querySelectorAll<HTMLElement>(`#${id} .opponent-card`).forEach((b) => {
-          b.classList.toggle('active', b.dataset.mode === mode);
-        });
-      });
-      document.getElementById('nm-ai-options')!.classList.toggle('hidden', mode !== 'ai');
-      document.getElementById('nm-side-options')!.classList.toggle('hidden', mode !== 'ai');
-    };
-    const syncSideSelection = (side: 'w' | 'b') => {
-      ['nm-side-select', 'nm-side-detail-select'].forEach((id) => {
-        document.querySelectorAll<HTMLElement>(`#${id} .faction-card`).forEach((b) => {
-          b.classList.toggle('active', b.dataset.side === side);
-        });
-      });
-    };
-    const syncTimeSelection = (time: string, inc: string) => {
-      ['nm-time-select', 'nm-time-detail-select'].forEach((id) => {
-        document.querySelectorAll<HTMLElement>(`#${id} .time-btn`).forEach((b) => {
-          b.classList.toggle('active', b.dataset.time === time && b.dataset.inc === inc);
-        });
-      });
-    };
-
     bindGroup('nm-mode-select', '.opponent-card', (btn) => {
-      syncModeSelection(btn.dataset.mode === 'local' ? 'local' : 'ai');
+      const local = btn.dataset.mode === 'local';
+      document.getElementById('nm-ai-options')!.classList.toggle('hidden', local);
+      document.getElementById('nm-side-options')!.classList.toggle('hidden', local);
     });
-    bindGroup('nm-mode-detail-select', '.opponent-card', (btn) => {
-      syncModeSelection(btn.dataset.mode === 'local' ? 'local' : 'ai');
-    });
-    bindGroup('nm-side-select', '.faction-card', (btn) => {
-      syncSideSelection(btn.dataset.side === 'b' ? 'b' : 'w');
-    });
-    bindGroup('nm-side-detail-select', '.faction-card', (btn) => {
-      syncSideSelection(btn.dataset.side === 'b' ? 'b' : 'w');
-    });
-    bindGroup('nm-time-select', '.time-btn', (btn) => {
-      syncTimeSelection(btn.dataset.time || '300', btn.dataset.inc || '0');
-    });
-    bindGroup('nm-time-detail-select', '.time-btn', (btn) => {
-      syncTimeSelection(btn.dataset.time || '300', btn.dataset.inc || '0');
-    });
+    bindGroup('nm-side-select', '.faction-card', () => {});
+    bindGroup('nm-time-select', '.time-btn', () => {});
 
     // Prevent wheel events inside modals from affecting the 3D chessboard camera
     document.querySelectorAll<HTMLElement>('.modal-backdrop').forEach((backdrop) => {
@@ -1719,6 +1682,12 @@ export class WizardChessGame {
       this.savePreferences();
     });
 
+    document.getElementById('toggle-invert')!.addEventListener('click', () => {
+      this.prefs.invertVertical = this.controls.invertVertical = !this.controls.invertVertical;
+      this.setSwitchState('toggle-invert', this.controls.invertVertical);
+      this.savePreferences();
+    });
+
     document.getElementById('toggle-cinematic-hud')!.addEventListener('click', () => {
       this.audio.playUiSelect();
       this.prefs.autoHideHud = !this.prefs.autoHideHud;
@@ -1748,12 +1717,18 @@ export class WizardChessGame {
         side.setAttribute('aria-pressed', String(side === btn));
       });
     });
-    this.settingsModalEl.querySelectorAll('.showcase-btn').forEach((btn) => {
+    const replay = document.getElementById('btn-replay')!;
+    let lastAttack: HTMLElement | undefined;
+    replay.addEventListener('click', () => lastAttack?.click());
+    this.settingsModalEl.querySelectorAll<HTMLElement>('.showcase-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.audio.playUiConfirm();
         if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion) return;
         const piece = (btn as HTMLElement).dataset.attack as PieceType;
         this.setClockModalVisible(this.settingsModalEl, false);
+        lastAttack = btn;
+        replay.textContent = 'Replay ' + btn.getAttribute('aria-label')!.split(' ')[1];
+        replay.classList.remove('hidden');
         void this.previewAttack(piece);
       });
     });
@@ -1761,8 +1736,27 @@ export class WizardChessGame {
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (this.appEl.inert) return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.target as HTMLElement | null)?.getAttribute('role') === 'slider') return;
+      const dialog = document.querySelector<HTMLElement>('.modal-backdrop:not(.hidden)');
+      if (dialog && e.key === 'Tab') {
+        const items = Array.from(dialog.querySelectorAll<HTMLElement>(
+          'button:enabled, input:enabled:not([type=radio]), input:checked, a[href], [tabindex="0"]'
+        )).filter(el => el.getClientRects().length);
+        const first = items[0], last = items[items.length - 1];
+        if (document.activeElement === (e.shiftKey ? first : last) || !dialog.contains(document.activeElement)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+        return;
+      }
+      if (e.target instanceof HTMLElement && e.target.matches('.tab-btn') && e.key.startsWith('Arrow')) {
+        e.preventDefault();
+        const step = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1;
+        const next = tabs[(Array.from(tabs).indexOf(e.target) + step + tabs.length) % tabs.length] as HTMLElement;
+        next.focus();
+        next.click();
+        return;
+      }
+      if (e.key !== 'Escape' && e.target instanceof HTMLElement && e.target.matches('input, textarea, [role="slider"]')) return;
 
       if (this.animator.capturing && (e.key === 'Escape' || e.key === ' ')) {
         e.preventDefault();
@@ -2465,8 +2459,6 @@ export class WizardChessGame {
     }
     this.syncMatchPanelsFromState();
     this.newMatchModalEl.querySelector<HTMLInputElement>(`input[name="arena"][value="${this.prefs.environment}"]`)!.checked = true;
-    this.newMatchModalEl.querySelector<HTMLButtonElement>('[data-nm-tab="overview"]')!.click();
-    document.getElementById('nm-sidebar')!.scrollLeft = 0;
     document.getElementById('btn-confirm-new-match')!.textContent = this.hasResumableMatch() ? 'Replace Match' : 'Begin Match';
     this.setClockModalVisible(this.newMatchModalEl, true);
     this.audio.playMenuOpen();
@@ -2494,7 +2486,19 @@ export class WizardChessGame {
   }
 
   private setClockModalVisible(modal: HTMLElement, visible: boolean): void {
+    const wasHidden = modal.classList.contains('hidden');
     modal.classList.toggle('hidden', !visible);
+    if (visible && wasHidden) {
+      this.returnFocus = document.activeElement as HTMLElement | null;
+      modal.querySelector('.rpg-scroll-area')?.scrollTo({top: 0, behavior: 'instant'});
+      const focus = modal.querySelector<HTMLElement>('.tab-btn.active, input[name="arena"]:checked')
+        ?? modal.querySelector<HTMLElement>('button:enabled:not(.hidden)');
+      focus?.focus({preventScroll: true});
+      if (focus?.matches('.tab-btn')) focus.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    } else if (!visible && !wasHidden) {
+      this.returnFocus?.focus({preventScroll: true});
+      this.returnFocus = null;
+    }
     this.updateMatchClock();
   }
 
@@ -2875,7 +2879,7 @@ export class WizardChessGame {
 
     const plies = this.chess.history().length;
     const fullMoves = Math.ceil(plies / 2);
-    document.getElementById('stat-moves')!.textContent = `${fullMoves} (${plies} plies)`;
+    document.getElementById('stat-moves')!.textContent = `${fullMoves} (${plies} ${plies === 1 ? 'ply' : 'plies'})`;
     document.getElementById('stat-duration')!.textContent = this.formatDuration(this.matchDurationSec);
 
     const clockCell = document.getElementById('stat-clock-cell')!;
@@ -2912,7 +2916,12 @@ export class WizardChessGame {
     this.reviewActive = true;
     this.setClockModalVisible(this.gameOverModalEl, false);
     this.reviewControlsEl.classList.remove('hidden');
-    document.getElementById('panel-history')!.classList.remove('is-collapsed');
+    const history = document.getElementById('panel-history')!;
+    history.classList.remove('is-collapsed');
+    document.getElementById('btn-toggle-history')!.setAttribute('aria-expanded', 'true');
+    if (window.matchMedia('(max-width: 1040px)').matches && !history.classList.contains('drawer-open')) {
+      document.getElementById('btn-toggle-chronicle-drawer')!.click();
+    }
     this.stepBattleReview(this.reviewSans.length);
   }
 

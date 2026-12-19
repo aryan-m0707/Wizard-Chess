@@ -35,6 +35,7 @@ with sync_playwright() as p:
   ys.append(ev('g.camera.position.y'))
   drag(320,260)
   ys.append(ev('g.camera.position.y'))
+  assert ys[1]<ys[0] and ys[2]>ys[1], (hall,ys)
   results[hall]['elevations']=ys
   print(hall,ys,flush=True)
   if sys.argv[1]=='before':

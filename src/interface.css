@@ -1,0 +1,183 @@
+/* The live hall supplies the artwork. Keep text on the shaded side. */
+:root {
+  --parchment: #fff0ce;
+  --brass: #e5c17b;
+  --slate: #171b24;
+  --ink-secondary: #c1c6d0;
+}
+#app :focus-visible { outline: 2px solid #aadeff; outline-offset: 2px; }
+.menu-scrim { background: linear-gradient(90deg,#070911fa, #090b14e8 28%, #080a1340 68%, #080a1311); }
+.menu-column { width: clamp(310px,30vw,460px); gap: clamp(20px,5vh,54px); }
+.menu-crest-block { align-items: center; text-align: center; gap: 12px; }
+.menu-rule span:first-child { max-width: none; background: linear-gradient(90deg,transparent,var(--gold-antique)); }
+.menu-crown-emblem { width: 52px; height: 36px; }
+.menu-title {
+  font-size: clamp(42px,4.5vw,74px);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: .055em;
+  color: var(--parchment);
+}
+.menu-title span { display: block; font-size: 1.18em; letter-spacing: .13em; padding-left: .13em; color: var(--brass); }
+.menu-subtitle { color: #eddbb7; letter-spacing: .22em; font-size: 12px; margin-top: 4px; }
+.menu-nav { gap: 3px; width: 90%; align-self: center; }
+.menu-item, .menu-item:hover {
+  min-height: 48px;
+  justify-content: center;
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+  color: #f5eada;
+  transition: color .16s, background-color .16s, transform .16s;
+}
+.menu-item:hover, .menu-item:focus-visible { color: #ffda8c; background-color: #d9b76416; transform: translateY(-1px); }
+.menu-item-primary, .rpg-btn-brass, .gameover-actions .hud-btn-primary {
+  background: linear-gradient(165deg,#f5db9c,#c59954);
+  border: 1px solid #ffdfa1;
+  box-shadow: inset 0 0 0 3px #d5af69, inset 0 0 0 4px #735427;
+  color: #211807;
+  text-shadow: none;
+}
+.menu-item-primary { font-size: 19px; letter-spacing: .19em; margin: 3px 3px 10px; }
+.menu-item-primary:hover, .menu-item-primary:focus-visible, .rpg-btn-brass:hover, .gameover-actions .hud-btn-primary:hover { background: #ffe4a4; color: #211807; }
+#btn-menu-continue { flex-direction: column; gap: 3px; padding: 6px; }
+.menu-item-meta { margin: 0; color: #e0d7c6; }
+
+/* Shared frames and controls */
+#app .rpg-modal {
+  width: min(94vw,1100px);
+  max-height: 94dvh;
+  background: linear-gradient(155deg,#181c26,#0d1017 66%);
+  box-shadow: 0 20px 54px #000a;
+}
+.rpg-topbar { min-height: 56px; }
+.rpg-title-plaque { background: none; margin: 0; border: none; box-shadow: none; }
+.rpg-title-plaque h2 { font-size: 22px; color: var(--parchment); }
+.rpg-close-btn { width: 38px; height: 38px; top: 9px; }
+.rpg-main, .rpg-scroll-area, .new-match-col { min-width: 0; }
+.rpg-scroll-area { max-height: none; padding: 5px; overscroll-behavior: contain; }
+.rpg-group { background: none; border: none; box-shadow: none; padding: 0; }
+.rpg-group-title {
+  position: static;
+  display: block;
+  padding: 0;
+  margin-bottom: 9px;
+  border: none;
+  background: none;
+  font-size: 13px;
+  color: var(--brass);
+}
+.rpg-footer { margin-top: 12px; padding-top: 12px; }
+.rpg-footer button, .showcase-btn, .rpg-nav-btn { min-height: 40px; }
+.rpg-sidebar { background: #090c1377; border-color: #51452f; }
+.rpg-nav-btn, .seg-btn, .rpg-row-label strong { font-size: 14px; }
+.rpg-row-label small, .showcase-meta span, .rpg-footer-note, .elo-desc, .opponent-card small, .faction-card small { color: #bec4ce; font-size: 12px; }
+.seg-btn { min-height: 36px; }
+.switch-btn::before { content: ''; position: absolute; inset: -10px -3px; }
+
+/* A single draft, with the action row outside its scroll region */
+#new-match-modal .rpg-shell { display: flex; flex-direction: column; padding: 0 clamp(12px,2vw,28px) 18px; }
+.arena-options { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin-bottom: 20px; }
+.arena-option { padding: 0; grid-template-columns: 1fr; background: var(--slate); transition: border-color .16s; }
+.arena-option img { height: clamp(98px,16vh,152px); min-height: 0; grid-row: auto; }
+.arena-option strong { padding: 10px 4px; text-align: center; font-size: 14px; }
+.arena-option small, #nm-ai-options :is(.elo-desc,.elo-scale-labels,.elo-rank-note) { display: none; }
+.arena-option:has(:checked) { border-color: #ffdc8d; background: #433521; color: #ffe4aa; box-shadow: 0 0 0 1px #ffdc8d; }
+.new-match-grid { gap: 24px; }
+#new-match-modal :is(.opponent-card,.faction-card) { padding: 10px; min-height: 64px; }
+#new-match-modal :is(.opponent-card,.faction-card,.time-btn) strong { font-size: 14px; }
+#nm-ai-options .elo-widget { padding: 8px 12px; gap: 6px; }
+#nm-elo-presets { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; margin-top: 6px; }
+.elo-preset-btn { padding: 5px 1px; min-height: 32px; font-size: 12px; color: #e2dece; }
+.time-btn { min-height: 52px; justify-content: center; }
+.time-btn small { font-size: 12px; }
+
+/* Showcase and conclusion */
+.showcase-card { display: grid; grid-template-columns: 1fr; align-content: space-between; padding: 16px; background: #171b24; }
+.showcase-thumb { color: var(--brass); width: 46px; height: 54px; background: transparent; border: none; }
+.showcase-thumb svg { width: 42px; height: 42px; }
+.showcase-meta strong { font: 600 14px/1.4 var(--font-display); color: var(--parchment); }
+.showcase-btn { width: 100%; font-size: 14px; }
+.showcase-heading .rpg-group-title { font-size: 18px; }
+#gameover-card { overflow-y: auto; background: #10131cf7; border-color: #c49e5a; }
+#gameover-card > * { flex-shrink: 0; }
+#gameover-title { font: 600 clamp(22px,3vw,32px)/1.2 var(--font-display); color: var(--parchment); }
+.gameover-kicker { letter-spacing: .26em; }
+.gameover-actions { flex-wrap: wrap; }
+.gameover-actions .hud-btn { min-height: 42px; }
+#gameover-modal:not(.hidden) .gameover-emblem { animation: modalCardIn .42s var(--ease-out); }
+.hud-bar .hud-btn, .hud-bar .hud-turn, .hud-bar .hud-brand { background-color: #0b0e17eb; }
+.hud-wing:not(.drawer-open) { box-shadow: none; }
+#panel-history.is-collapsed { max-width: 202px; }
+#btn-toggle-history { min-width: 32px; min-height: 32px; }
+@media (max-width: 1150px) {
+  .hud-actions .btn-text { display: none; }
+  .showcase-cards-grid { grid-template-columns: 1fr; }
+  .showcase-card { grid-template-columns: 1fr auto; align-items: center; }
+}
+@media (max-width: 860px) {
+  .rpg-modal .rpg-shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); padding: 0 12px 12px; }
+  .rpg-sidebar { flex-direction: row; overflow-x: auto; padding: 4px; }
+  .rpg-nav-btn { width: auto; flex-shrink: 0; white-space: nowrap; }
+  .arena-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .arena-option strong { font-size: 12px; }
+  .new-match-grid { grid-template-columns: 1fr; gap: 16px; }
+
+}
+@media (max-width: 620px) {
+  .main-menu { justify-content: center; padding: 12px; }
+  .menu-column { width: min(86vw,360px); }
+  .menu-scrim { background: linear-gradient(#05071377,#080912de 54%,#080912ef); }
+  .rpg-row { flex-wrap: wrap; gap: 8px; }
+  .rpg-row-label { flex: 1 1 72%; }
+  .rpg-row .seg-group { width: 100%; flex-wrap: wrap; }
+  .seg-btn { font-size: 12px; padding: 6px; }
+  .rpg-title-plaque h2 { font-size: 17px; }
+  .rpg-footer-actions { width: 100%; justify-content: center; }
+  .rpg-footer-actions button { padding-inline: 12px; }
+  .opponent-grid,.faction-grid { grid-template-columns: 1fr; }
+  #new-match-modal :is(.opponent-card,.faction-card) { min-height: 52px; }
+  #nm-elo-presets { grid-template-columns: repeat(4,1fr); }
+  .time-grid { grid-template-columns: 1fr 1fr; }
+  .arena-option img { height: 90px; }
+  .showcase-card { grid-template-columns: 1fr; }
+  .gameover-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .gameover-actions .hud-btn { width: 100%; padding: 4px; white-space: normal; }
+  .gameover-actions:not(:has(.hidden)) .hud-btn:last-child { grid-column: 1 / -1; }
+  .settings-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .settings-tabs .tab-btn { grid-column: span 2; justify-content: center; padding: 4px 1px; font-size: 12px; white-space: normal; }
+  .settings-tabs .tab-btn:nth-child(n+4) { grid-column: span 3; }
+  .settings-tabs .tab-btn svg { display: none; }
+  .hud-actions .hud-btn { height: 40px; width: 40px; }
+  .hud-brand { display: none; }
+  .hud-actions { grid-column: 1 / -1; justify-self: center; }
+  .arena-option input { left: auto; right: 12px; }
+}
+@media (max-height: 580px) {
+  .main-menu { padding: 10px; justify-content: center; }
+  .menu-column { flex-direction: row; width: min(92vw,760px); align-items: center; }
+  .menu-crest-block, .menu-nav { width: 48%; }
+  .menu-title { font-size: clamp(25px,5vw,42px); }
+  .menu-subtitle { font-size: 10px; }
+  .menu-item { padding: 6px; min-height: 42px; }
+  .menu-scrim { background: #080a14ba; }
+  .rpg-topbar { min-height: 44px; }
+  .rpg-close-btn { top: 4px; }
+  .rpg-footer { padding-top: 5px; margin-top: 4px; }
+}
+
+#app[data-menu-open='true'] :is(.hud-bar,.hud-wing,.drawer-toggles) { visibility: hidden; }
+@media (max-width: 1040px) {
+  .hud-wing:not(.drawer-open) { visibility: hidden; }
+  .drawer-toggle-btn { height: 40px; }
+  .hud-wing.drawer-open { overflow-y: auto; }
+}
+@media (max-width: 620px) and (max-height: 500px) and (orientation: landscape) {
+  .hud-actions .hud-btn { width: 34px; height: 36px; }
+}
+@media (max-width: 390px) {
+  .rpg-footer-actions button { padding-inline: 7px; font-size: 12px; }
+  .menu-title { font-size: 10vw; }
+  .elo-rank-name { font-size: 11px; }
+  .elo-emblem { display: none; }
+}
