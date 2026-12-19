@@ -1,0 +1,102 @@
+{
+  "B": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99999999999999,
+    "p95": 16.899999999999636,
+    "max": 17.30000000000109,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 8.6749127,
+    "calls": 280,
+    "triangles": 446262,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 199,
+    "textures": 37,
+    "programs": 76,
+    "elevations": [
+      10.6,
+      3.84616382362369,
+      10.589794602426478
+    ]
+  },
+  "A": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99200106652443,
+    "p95": 16.900000000001455,
+    "max": 16.900000000001455,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 9.348030777777778,
+    "calls": 266,
+    "triangles": 394142,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 222,
+    "textures": 39,
+    "programs": 75,
+    "elevations": [
+      12.190140199120787,
+      4.416365779352689,
+      12.178404826923927
+    ]
+  },
+  "C": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 60.00659413122322,
+    "p95": 17.299999999999272,
+    "max": 17.5,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 9.70902943956044,
+    "calls": 269,
+    "triangles": 398827,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 221,
+    "textures": 39,
+    "programs": 76,
+    "elevations": [
+      12.19015074459975,
+      4.416379912781278,
+      12.1792371993522
+    ]
+  },
+  "legacy": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99999999999999,
+    "p95": 17,
+    "max": 17.5,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 9.56237566666667,
+    "calls": 294,
+    "triangles": 473909,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 217,
+    "textures": 78,
+    "programs": 104,
+    "elevations": [
+      10.600068216376116,
+      3.8451449094660193,
+      10.591978196745115
+    ]
+  }
+}

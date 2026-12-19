@@ -175,3 +175,6 @@ Recorded benchmark results and matched camera captures in PHASE_2A_REPORT.md. Sy
 ## 2026-12-19 — Phase 5C.1 audio pre-production
 
 - Captured all twelve White and Black Showcase event traces from the `f60e744` production build and verified the exact animation-clock timing. Reviewed the rendered contact frames, validated reference moves in chess.js and checked six existing combat tests. Wrote the four Suno directions, six complete ElevenLabs concepts, synchronized stem and gameplay cues, plus a JSON timing manifest. The layered plan has 39 unique sources and reuses spell and board sounds across teams and events. [Audio master plan](AUDIO_MASTER_PLAN.md) is ready for manual generation approval.
+
+## 2026-12-20 - Phase 6 baseline
+Captured the production menu, match setup and board on the Phase 5B game with audio preparation retained. Measured camera elevation in four halls with real pointer drags before UI changes.
