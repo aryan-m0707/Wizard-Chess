@@ -1,0 +1,1652 @@
+{
+  "version": 1,
+  "phase": "5C.1",
+  "sourceCommit": "f60e74401322a032c9df8430db63430f272863f5",
+  "clock": {
+    "unit": "ms",
+    "origin": "start of Capture",
+    "wallTimeAtConstantPace": "timeMs / pace",
+    "arrival": "first rendered frame crossing marker",
+    "distanceBasis": "attacker to victim, including en passant"
+  },
+  "formulas": {
+    "D": "1.2 * hypot(fileDelta, rankDelta)",
+    "L": "max(0, D - 2.4)",
+    "bishopTravelMs": "80 + 12 * D",
+    "bishopImpactMs": "820 + 12 * D",
+    "rookShiftMs": "87 * L",
+    "rookImpactMs": "840 + 87 * L",
+    "queenImpactMs": 1090,
+    "queenRecoveredMs": "1890 + 69 * L"
+  },
+  "validation": {
+    "rendered": "12 production Showcase sequences, both sides at 1x",
+    "traceSource": "AttackEvents observed in isolated browser page",
+    "distanceRenderEvidence": "Phase 5B final-pass spell capture tests"
+  },
+  "attacks": {
+    "k": {
+      "name": "King",
+      "title": "Sovereign’s Wrath",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "d4",
+          "to": "d5",
+          "victim": "d5",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 80
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 260
+            },
+            {
+              "phase": "peak",
+              "timeMs": 640
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 680
+            },
+            {
+              "phase": "release",
+              "timeMs": 780
+            },
+            {
+              "phase": "impact",
+              "timeMs": 960
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 1035
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1140
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1170
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1799.9999999999998
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "d5",
+          "to": "d4",
+          "victim": "d4",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 80
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 260
+            },
+            {
+              "phase": "peak",
+              "timeMs": 640
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 680
+            },
+            {
+              "phase": "release",
+              "timeMs": 780
+            },
+            {
+              "phase": "impact",
+              "timeMs": 960
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 1035
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1140
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1170
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1799.9999999999998
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Adjacent straight",
+          "from": "d4",
+          "to": "d5",
+          "victim": "d5",
+          "distanceWorld": 1.2,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 80,
+            "buildup": 260,
+            "peak": 640,
+            "gesture": 680,
+            "release": 780,
+            "impact": 960,
+            "shockwave": 1035,
+            "defeat": 1140,
+            "residual": 1170,
+            "recovered": 1800
+          }
+        },
+        {
+          "label": "Adjacent diagonal (max)",
+          "from": "d4",
+          "to": "e5",
+          "victim": "e5",
+          "distanceWorld": 1.697056274847714,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 80,
+            "buildup": 260,
+            "peak": 640,
+            "gesture": 680,
+            "release": 780,
+            "impact": 960,
+            "shockwave": 1035,
+            "defeat": 1140,
+            "residual": 1170,
+            "recovered": 1800
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 80,
+          "level": 18,
+          "visual": "Sword and crown begin lifting",
+          "sound": "Dry articulated stone/steel seat",
+          "pitch": "Sustained low mids",
+          "pan": "A, dry",
+          "envelope": "Gentle attack, tuck quickly",
+          "purpose": "Authority"
+        },
+        {
+          "startMs": 80,
+          "endMs": 780,
+          "level": 64,
+          "visual": "Orb, rune and conductors accumulate, peak charge at 640",
+          "sound": "Royal crown tone",
+          "pitch": "Rising harmonics over steady bass",
+          "pan": "A, H",
+          "envelope": "Slow swell, rolls down as cleave begins",
+          "purpose": "Deliberate command"
+        },
+        {
+          "startMs": 680,
+          "endMs": 960,
+          "level": 83,
+          "visual": "Swing 680, crescent launch 780, travel to contact",
+          "sound": "Steel air into charged crescendo",
+          "pitch": "Rising then falling, mids to low mids",
+          "pan": "A → V, short H",
+          "envelope": "Gather then sharpen at 780 and stop at hit",
+          "purpose": "Weight and inevitability"
+        },
+        {
+          "startMs": 960,
+          "endMs": 1100,
+          "level": 100,
+          "visual": "Cleft contacts, target recoils and nova ornaments form",
+          "sound": "Single sword-stone strike",
+          "pitch": "Upper-mid edge plus bass body",
+          "pan": "V, H",
+          "envelope": "Instant onset, 25–90 ms body",
+          "purpose": "Judgment"
+        },
+        {
+          "startMs": 1035,
+          "endMs": 1415,
+          "level": 55,
+          "visual": "Radial shockwave",
+          "sound": "Low stone pulse",
+          "pitch": "Falling bass",
+          "pan": "V-floor, wide H return",
+          "envelope": "Soft first 3 ms and fast decay",
+          "purpose": "Scale"
+        },
+        {
+          "startMs": 1140,
+          "endMs": 1420,
+          "level": 49,
+          "visual": "Victim removal / hard fragments",
+          "sound": "Stone fragments",
+          "pitch": "Falling mid and treble grains",
+          "pan": "V, short H",
+          "envelope": "Fast scatter then exponential decay",
+          "purpose": "Physical closure"
+        },
+        {
+          "startMs": 1170,
+          "endMs": 1800,
+          "level": 27,
+          "visual": "Residual marker and recovery, crown fades by 1380, nova by 1530",
+          "sound": "Carry bronze/nova tail into reset",
+          "pitch": "Falling low mids",
+          "pan": "V and A, H",
+          "envelope": "Overlap existing tail and ease to zero",
+          "purpose": "Royal composure"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "royal_crown.wav",
+          "startMs": "80",
+          "peakMs": "640",
+          "relativeLevel": 64
+        },
+        {
+          "asset": "royal_crescent.wav",
+          "startMs": "680",
+          "peakMs": "780",
+          "relativeLevel": 83
+        },
+        {
+          "asset": "royal_strike.wav",
+          "startMs": "960",
+          "peakMs": "960",
+          "relativeLevel": 100
+        }
+      ]
+    },
+    "q": {
+      "name": "Queen",
+      "title": "Celestial Cataclysm",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "b2",
+          "to": "f6",
+          "victim": "f6",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 60
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 210
+            },
+            {
+              "phase": "invocation",
+              "timeMs": 460
+            },
+            {
+              "phase": "peak",
+              "timeMs": 720
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 740
+            },
+            {
+              "phase": "release",
+              "timeMs": 900
+            },
+            {
+              "phase": "impact",
+              "timeMs": 1090
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 1185
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1330
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1370
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 2192.787531857969
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "b7",
+          "to": "f3",
+          "victim": "f3",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 60
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 210
+            },
+            {
+              "phase": "invocation",
+              "timeMs": 460
+            },
+            {
+              "phase": "peak",
+              "timeMs": 720
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 740
+            },
+            {
+              "phase": "release",
+              "timeMs": 900
+            },
+            {
+              "phase": "impact",
+              "timeMs": 1090
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 1185
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1330
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1370
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 2192.787531857969
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Short straight",
+          "from": "b3",
+          "to": "c3",
+          "victim": "c3",
+          "distanceWorld": 1.2,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 60,
+            "buildup": 210,
+            "invocation": 460,
+            "peak": 720,
+            "gesture": 740,
+            "release": 900,
+            "impact": 1090,
+            "shockwave": 1185,
+            "defeat": 1330,
+            "residual": 1370,
+            "recovered": 1890
+          }
+        },
+        {
+          "label": "Medium diagonal (Showcase distance)",
+          "from": "b3",
+          "to": "f7",
+          "victim": "f7",
+          "distanceWorld": 6.788225099390856,
+          "laneWorld": 4.388225099390857,
+          "markers": {
+            "anticipation": 0,
+            "charge": 60,
+            "buildup": 210,
+            "invocation": 460,
+            "peak": 720,
+            "gesture": 740,
+            "release": 900,
+            "impact": 1090,
+            "shockwave": 1185,
+            "defeat": 1330,
+            "residual": 1370,
+            "recovered": 2192.787531857969
+          }
+        },
+        {
+          "label": "Maximum diagonal",
+          "from": "a1",
+          "to": "h8",
+          "victim": "h8",
+          "distanceWorld": 11.879393923933998,
+          "laneWorld": 9.479393923933998,
+          "markers": {
+            "anticipation": 0,
+            "charge": 60,
+            "buildup": 210,
+            "invocation": 460,
+            "peak": 720,
+            "gesture": 740,
+            "release": 900,
+            "impact": 1090,
+            "shockwave": 1185,
+            "defeat": 1330,
+            "residual": 1370,
+            "recovered": 2544.078180751446
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 60,
+          "level": 15,
+          "visual": "Wand and ring motion begin",
+          "sound": "Faint metal movement",
+          "pitch": "Sustained soft mids",
+          "pan": "A, dry",
+          "envelope": "Near-silent onset",
+          "purpose": "Poise"
+        },
+        {
+          "startMs": 60,
+          "endMs": 720,
+          "level": 52,
+          "visual": "Wand focus rises, local glyphs soften from 580",
+          "sound": "Fine glass chatter and wand tone",
+          "pitch": "Rising upper mids",
+          "pan": "A, H",
+          "envelope": "Slow rise to 460, down by 720",
+          "purpose": "Elegance"
+        },
+        {
+          "startMs": 460,
+          "endMs": 900,
+          "level": 60,
+          "visual": "Target circles form, peak 720, gesture at 740",
+          "sound": "Harmonic orbit layers",
+          "pitch": "Sustained rising harmonic color in mids",
+          "pan": "Over V, H",
+          "envelope": "Build and hold below the descent",
+          "purpose": "Wonder"
+        },
+        {
+          "startMs": 900,
+          "endMs": 1090,
+          "level": 86,
+          "visual": "Pillar descends to victim height",
+          "sound": "Three tones spiraling downward",
+          "pitch": "Falling pitch, growing low mids and air",
+          "pan": "Over V → V, H",
+          "envelope": "Acceleration then clear cutoff at target",
+          "purpose": "Inevitable descent"
+        },
+        {
+          "startMs": 1090,
+          "endMs": 1240,
+          "level": 100,
+          "visual": "Detonation, lift/twist, beam reaches board at 1160",
+          "sound": "Dense arcane burst with crystalline edge",
+          "pitch": "Bass body plus short upper-mid/treble transient",
+          "pan": "V, H",
+          "envelope": "Fast spike, bloom, quick reduction",
+          "purpose": "Magnitude"
+        },
+        {
+          "startMs": 1185,
+          "endMs": 1565,
+          "level": 58,
+          "visual": "Ground runes and shockwave",
+          "sound": "Deep circular pulse",
+          "pitch": "Falling bass",
+          "pan": "V-floor, wide H return",
+          "envelope": "Round attack and clean fall",
+          "purpose": "Expanding energy"
+        },
+        {
+          "startMs": 1330,
+          "endMs": 1630,
+          "level": 45,
+          "visual": "Removal sparks, fading orbital seals",
+          "sound": "High crystal chips derived from burst and fragments",
+          "pitch": "Falling treble, low mids recede",
+          "pan": "V, H",
+          "envelope": "Peppered grains with fewer onsets",
+          "purpose": "Dissolution"
+        },
+        {
+          "startMs": 1370,
+          "endMs": "T",
+          "level": 22,
+          "visual": "Residual cue, nova ends 1660, pose and move settle",
+          "sound": "Air and glass decay",
+          "pitch": "Falling pitch and loudness",
+          "pan": "V-stereo return, H",
+          "envelope": "Smooth fade to silence. Long lanes can stay quiet",
+          "purpose": "Grace"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "celestial_wand.wav",
+          "startMs": "60",
+          "peakMs": "460",
+          "relativeLevel": 52
+        },
+        {
+          "asset": "celestial_seal.wav",
+          "startMs": "460",
+          "peakMs": "720",
+          "relativeLevel": 60
+        },
+        {
+          "asset": "celestial_descent.wav",
+          "startMs": "900",
+          "peakMs": "1070",
+          "relativeLevel": 86
+        },
+        {
+          "asset": "celestial_burst.wav",
+          "startMs": "1090",
+          "peakMs": "1090",
+          "relativeLevel": 100
+        }
+      ]
+    },
+    "b": {
+      "name": "Bishop",
+      "title": "Arcane Stormbolt",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "b2",
+          "to": "f6",
+          "victim": "f6",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 80
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 230
+            },
+            {
+              "phase": "peak",
+              "timeMs": 550
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 560
+            },
+            {
+              "phase": "release",
+              "timeMs": 740
+            },
+            {
+              "phase": "travel",
+              "timeMs": 740
+            },
+            {
+              "phase": "impact",
+              "timeMs": 901.4587011926902
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 976.4587011926902
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1141.4587011926901
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1181.4587011926903
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1964.2462330506594
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "b7",
+          "to": "f3",
+          "victim": "f3",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 80
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 230
+            },
+            {
+              "phase": "peak",
+              "timeMs": 550
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 560
+            },
+            {
+              "phase": "release",
+              "timeMs": 740
+            },
+            {
+              "phase": "travel",
+              "timeMs": 740
+            },
+            {
+              "phase": "impact",
+              "timeMs": 901.4587011926902
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 976.4587011926902
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1141.4587011926901
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1181.4587011926903
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1964.2462330506594
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Short, one diagonal",
+          "from": "b3",
+          "to": "c4",
+          "victim": "c4",
+          "distanceWorld": 1.697056274847714,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 80,
+            "buildup": 230,
+            "peak": 550,
+            "gesture": 560,
+            "release": 740,
+            "travel": 740,
+            "impact": 840.3646752981725,
+            "shockwave": 915.3646752981725,
+            "defeat": 1080.3646752981726,
+            "residual": 1120.3646752981726,
+            "recovered": 1600.3646752981726
+          }
+        },
+        {
+          "label": "Medium, four diagonals (Showcase distance)",
+          "from": "b3",
+          "to": "f7",
+          "victim": "f7",
+          "distanceWorld": 6.788225099390856,
+          "laneWorld": 4.388225099390857,
+          "markers": {
+            "anticipation": 0,
+            "charge": 80,
+            "buildup": 230,
+            "peak": 550,
+            "gesture": 560,
+            "release": 740,
+            "travel": 740,
+            "impact": 901.4587011926902,
+            "shockwave": 976.4587011926902,
+            "defeat": 1141.4587011926901,
+            "residual": 1181.4587011926901,
+            "recovered": 1964.2462330506592
+          }
+        },
+        {
+          "label": "Maximum, seven diagonals",
+          "from": "a1",
+          "to": "h8",
+          "victim": "h8",
+          "distanceWorld": 11.879393923933998,
+          "laneWorld": 9.479393923933998,
+          "markers": {
+            "anticipation": 0,
+            "charge": 80,
+            "buildup": 230,
+            "peak": 550,
+            "gesture": 560,
+            "release": 740,
+            "travel": 740,
+            "impact": 962.552727087208,
+            "shockwave": 1037.552727087208,
+            "defeat": 1202.552727087208,
+            "residual": 1242.552727087208,
+            "recovered": 2376.630907838654
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 80,
+          "level": 16,
+          "visual": "Torso and crook begin aim",
+          "sound": "Close small stone shift",
+          "pitch": "Sustained low mids",
+          "pan": "A, dry",
+          "envelope": "Soft and short",
+          "purpose": "Precision"
+        },
+        {
+          "startMs": 80,
+          "endMs": 740,
+          "level": 61,
+          "visual": "Orb charges, crackle rises, peak 550, wand thrust at 560",
+          "sound": "Tight sparse-to-dense electricity",
+          "pitch": "Rising upper-mid density, steady mid body",
+          "pan": "Orb, short H",
+          "envelope": "Exponential swell then clear cut at 740",
+          "purpose": "Concentration"
+        },
+        {
+          "startMs": 740,
+          "endMs": "I",
+          "level": 86,
+          "visual": "Directional release and propagation",
+          "sound": "Short snap and separate current grain",
+          "pitch": "Transient treble, sustained upper mids",
+          "pan": "Orb → V, dry core",
+          "envelope": "Snap instant, grain ends at I",
+          "purpose": "Speed"
+        },
+        {
+          "startMs": "I",
+          "endMs": "I+220",
+          "level": 97,
+          "visual": "Target crack, connected bolt through recoil",
+          "sound": "Hard arc with compact bass body",
+          "pitch": "Upper-mid transient then falling static",
+          "pan": "V, short H",
+          "envelope": "Immediate attack, fast body loss, fork tails",
+          "purpose": "One-target precision"
+        },
+        {
+          "startMs": "I+75",
+          "endMs": "I+455",
+          "level": 48,
+          "visual": "Small ground ripple, arc cluster",
+          "sound": "Short floor pulse",
+          "pitch": "Falling bass",
+          "pan": "V-floor, short H",
+          "envelope": "Rounded attack and attenuated tail",
+          "purpose": "Localized force"
+        },
+        {
+          "startMs": "I+240",
+          "endMs": "I+430",
+          "level": 46,
+          "visual": "Victim disappears in sparks and side arcs dissolve",
+          "sound": "Tiny electric fragments",
+          "pitch": "Falling randomized treble",
+          "pan": "V, dry with a small return",
+          "envelope": "Quick spatter, close tail",
+          "purpose": "Neutralization"
+        },
+        {
+          "startMs": "I+280",
+          "endMs": "T",
+          "level": 24,
+          "visual": "Residual beat, new arcs gone by I+430, shoulder rests by I+500",
+          "sound": "Static decay and quiet settle",
+          "pitch": "Falling pitch and density",
+          "pan": "V → A, short H",
+          "envelope": "Finish static near I+430, leave travel/steps audible",
+          "purpose": "Release of tension"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "stormbolt_charge.wav",
+          "startMs": "80",
+          "peakMs": "550",
+          "relativeLevel": 61
+        },
+        {
+          "asset": "stormbolt_release.wav",
+          "startMs": "740",
+          "peakMs": "740",
+          "relativeLevel": 86
+        },
+        {
+          "asset": "stormbolt_travel.wav",
+          "startMs": "740",
+          "peakMs": "I−10",
+          "relativeLevel": 68
+        },
+        {
+          "asset": "stormbolt_hit.wav",
+          "startMs": "I",
+          "peakMs": "I",
+          "relativeLevel": 97
+        }
+      ]
+    },
+    "n": {
+      "name": "Knight",
+      "title": "Skyfall",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "c3",
+          "to": "d5",
+          "victim": "d5",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 40
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 240
+            },
+            {
+              "phase": "peak",
+              "timeMs": 300
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 470
+            },
+            {
+              "phase": "release",
+              "timeMs": 510
+            },
+            {
+              "phase": "impact",
+              "timeMs": 740
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 740
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 919.9999999999999
+            },
+            {
+              "phase": "residual",
+              "timeMs": 950
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1280
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "c6",
+          "to": "d4",
+          "victim": "d4",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 40
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 240
+            },
+            {
+              "phase": "peak",
+              "timeMs": 300
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 470
+            },
+            {
+              "phase": "release",
+              "timeMs": 510
+            },
+            {
+              "phase": "impact",
+              "timeMs": 740
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 740
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 919.9999999999999
+            },
+            {
+              "phase": "residual",
+              "timeMs": 950
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1280
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Only legal range",
+          "from": "c3",
+          "to": "d5",
+          "victim": "d5",
+          "distanceWorld": 2.6832815729997477,
+          "laneWorld": 0.28328157299974777,
+          "markers": {
+            "anticipation": 0,
+            "charge": 40,
+            "buildup": 240,
+            "peak": 300,
+            "gesture": 470,
+            "release": 510,
+            "impact": 740,
+            "shockwave": 740,
+            "defeat": 920,
+            "residual": 950,
+            "recovered": 1280
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 250,
+          "level": 36,
+          "visual": "Turn, rear begins at 40, drive starts 240",
+          "sound": "Carved mount articulation",
+          "pitch": "Rising low mids",
+          "pan": "A, short H",
+          "envelope": "Slow then tighten",
+          "purpose": "Readiness"
+        },
+        {
+          "startMs": 250,
+          "endMs": 505,
+          "level": 59,
+          "visual": "Lift, dust 270, apex 505",
+          "sound": "Light dust scuff and rising pressure",
+          "pitch": "Rising midrange air",
+          "pan": "A → moving mount, dry",
+          "envelope": "Puff fast, air sustains briefly",
+          "purpose": "Agility"
+        },
+        {
+          "startMs": 470,
+          "endMs": 740,
+          "level": 78,
+          "visual": "Weapon drive and fall, reach from 645",
+          "sound": "Arc-edged fast air cut",
+          "pitch": "Falling pitch, rising upper mids",
+          "pan": "Weapon → V, short H",
+          "envelope": "Accelerate and cut on collision",
+          "purpose": "Accuracy"
+        },
+        {
+          "startMs": 740,
+          "endMs": 920,
+          "level": 95,
+          "visual": "Main impact, dust and shockwave together, mount touches ground by 760",
+          "sound": "Combined landing and weapon bite",
+          "pitch": "Bass body with sharp stone transient",
+          "pan": "V, H",
+          "envelope": "Single main onset, quickly damp",
+          "purpose": "Speed turns into weight"
+        },
+        {
+          "startMs": 920,
+          "endMs": 1190,
+          "level": 49,
+          "visual": "Victim removal and stone fragments. Pose recovers by 1140",
+          "sound": "Light ceramic chips",
+          "pitch": "Descending mid and treble",
+          "pan": "V, short H",
+          "envelope": "Fast scatter, leave final movement quiet",
+          "purpose": "Clean finish"
+        },
+        {
+          "startMs": 950,
+          "endMs": 1280,
+          "level": 21,
+          "visual": "Residual marker follows contact flash decay, root settles",
+          "sound": "Landing air/fragment return",
+          "pitch": "Falling low mids",
+          "pan": "V, short H",
+          "envelope": "Fade to silence before next input",
+          "purpose": "Control"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "skyfall_lift.wav",
+          "startMs": "40",
+          "peakMs": "270",
+          "relativeLevel": 58
+        },
+        {
+          "asset": "skyfall_drive.wav",
+          "startMs": "470",
+          "peakMs": "715",
+          "relativeLevel": 78
+        },
+        {
+          "asset": "skyfall_landing.wav",
+          "startMs": "740",
+          "peakMs": "740",
+          "relativeLevel": 95
+        }
+      ]
+    },
+    "r": {
+      "name": "Rook",
+      "title": "Fault Line",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "d3",
+          "to": "d5",
+          "victim": "d5",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 100
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 330
+            },
+            {
+              "phase": "peak",
+              "timeMs": 360
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 600
+            },
+            {
+              "phase": "release",
+              "timeMs": 630
+            },
+            {
+              "phase": "impact",
+              "timeMs": 840
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 840
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1020
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1050
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1650
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "d6",
+          "to": "d4",
+          "victim": "d4",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 100
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 330
+            },
+            {
+              "phase": "peak",
+              "timeMs": 360
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 600
+            },
+            {
+              "phase": "release",
+              "timeMs": 630
+            },
+            {
+              "phase": "impact",
+              "timeMs": 840
+            },
+            {
+              "phase": "shockwave",
+              "timeMs": 840
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 1020
+            },
+            {
+              "phase": "residual",
+              "timeMs": 1050
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1650
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Short straight",
+          "from": "d3",
+          "to": "d4",
+          "victim": "d4",
+          "distanceWorld": 1.2,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 100,
+            "buildup": 330,
+            "peak": 360,
+            "gesture": 600,
+            "release": 630,
+            "impact": 840,
+            "shockwave": 840,
+            "defeat": 1020,
+            "residual": 1050,
+            "recovered": 1650
+          }
+        },
+        {
+          "label": "Medium straight",
+          "from": "d2",
+          "to": "d6",
+          "victim": "d6",
+          "distanceWorld": 4.8,
+          "laneWorld": 2.4,
+          "markers": {
+            "anticipation": 0,
+            "charge": 100,
+            "buildup": 330,
+            "peak": 360,
+            "gesture": 808.8,
+            "release": 838.8,
+            "impact": 1048.8,
+            "shockwave": 1048.8,
+            "defeat": 1228.8,
+            "residual": 1258.8,
+            "recovered": 1858.8
+          }
+        },
+        {
+          "label": "Maximum straight",
+          "from": "a1",
+          "to": "a8",
+          "victim": "a8",
+          "distanceWorld": 8.4,
+          "laneWorld": 6,
+          "markers": {
+            "anticipation": 0,
+            "charge": 100,
+            "buildup": 330,
+            "peak": 360,
+            "gesture": 1122,
+            "release": 1152,
+            "impact": 1362,
+            "shockwave": 1362,
+            "defeat": 1542,
+            "residual": 1572,
+            "recovered": 2172
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 360,
+          "level": 64,
+          "visual": "Heavy brace reaches first maximum",
+          "sound": "Dense stone compression",
+          "pitch": "Sustained low mids with tightening overtones",
+          "pan": "A, small H",
+          "envelope": "Heavy swell with short release",
+          "purpose": "Mass"
+        },
+        {
+          "startMs": 330,
+          "endMs": "I−240",
+          "level": 45,
+          "visual": "Advancing stone. Some steps occur later than this interval",
+          "sound": "Discrete heavy steps when stride crosses",
+          "pitch": "Transient low mids",
+          "pan": "Moving A, small H",
+          "envelope": "Single attack per crossed gate",
+          "purpose": "Inertia"
+        },
+        {
+          "startMs": "I−240",
+          "endMs": "I",
+          "level": 79,
+          "visual": "Brace unloads, cracks grow, drive I−210",
+          "sound": "Wall of dense air and fracture grit",
+          "pitch": "Falling bass and sharpening upper mids",
+          "pan": "Moving A → V, short H",
+          "envelope": "Grow and clear the hit",
+          "purpose": "Force builds"
+        },
+        {
+          "startMs": "I",
+          "endMs": "I+180",
+          "level": 100,
+          "visual": "Primary shield crush, wave and dust together",
+          "sound": "Deep hit with sharp stone break",
+          "pitch": "Sub/bass and upper mids",
+          "pan": "V, H",
+          "envelope": "Fast front plus short compressed low tail",
+          "purpose": "Crushing force"
+        },
+        {
+          "startMs": "I+180",
+          "endMs": "I+460",
+          "level": 56,
+          "visual": "Victim removed with 13 debris particles",
+          "sound": "Damp heavy chips",
+          "pitch": "Falling low mids to upper grit",
+          "pan": "V, short H",
+          "envelope": "One front and sparse scatter",
+          "purpose": "Material weight"
+        },
+        {
+          "startMs": "I+210",
+          "endMs": "T",
+          "level": 23,
+          "visual": "Residual marker, fissures fade by I+360, pose by I+580",
+          "sound": "Ground resonance and settle steps",
+          "pitch": "Falling bass with dry transients",
+          "pan": "Floor and moving A, H",
+          "envelope": "Low tail falls away with steps left clear",
+          "purpose": "Completion"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "fault_load.wav",
+          "startMs": "0",
+          "peakMs": "360",
+          "relativeLevel": 64
+        },
+        {
+          "asset": "fault_drive.wav",
+          "startMs": "I−240",
+          "peakMs": "I−40",
+          "relativeLevel": 79
+        },
+        {
+          "asset": "fault_crush.wav",
+          "startMs": "I",
+          "peakMs": "I",
+          "relativeLevel": 100
+        }
+      ]
+    },
+    "p": {
+      "name": "Pawn",
+      "title": "Crosscut",
+      "factionTiming": "same by distance",
+      "observedShowcase": [
+        {
+          "side": "w",
+          "from": "d4",
+          "to": "e5",
+          "victim": "e5",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 120
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 180
+            },
+            {
+              "phase": "peak",
+              "timeMs": 350
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 350
+            },
+            {
+              "phase": "firstCut",
+              "timeMs": 480
+            },
+            {
+              "phase": "release",
+              "timeMs": 510
+            },
+            {
+              "phase": "impact",
+              "timeMs": 650
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 830.0000000000001
+            },
+            {
+              "phase": "residual",
+              "timeMs": 860
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1310
+            }
+          ]
+        },
+        {
+          "side": "b",
+          "from": "d5",
+          "to": "e4",
+          "victim": "e4",
+          "events": [
+            {
+              "phase": "anticipation",
+              "timeMs": 0
+            },
+            {
+              "phase": "charge",
+              "timeMs": 120
+            },
+            {
+              "phase": "buildup",
+              "timeMs": 180
+            },
+            {
+              "phase": "peak",
+              "timeMs": 350
+            },
+            {
+              "phase": "gesture",
+              "timeMs": 350
+            },
+            {
+              "phase": "firstCut",
+              "timeMs": 480
+            },
+            {
+              "phase": "release",
+              "timeMs": 510
+            },
+            {
+              "phase": "impact",
+              "timeMs": 650
+            },
+            {
+              "phase": "defeat",
+              "timeMs": 830.0000000000001
+            },
+            {
+              "phase": "residual",
+              "timeMs": 860
+            },
+            {
+              "phase": "recovered",
+              "timeMs": 1310
+            }
+          ]
+        }
+      ],
+      "distanceCases": [
+        {
+          "label": "Normal diagonal",
+          "from": "d4",
+          "to": "e5",
+          "victim": "e5",
+          "distanceWorld": 1.697056274847714,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 120,
+            "buildup": 180,
+            "peak": 350,
+            "gesture": 350,
+            "firstCut": 480,
+            "release": 510,
+            "impact": 650,
+            "defeat": 830,
+            "residual": 860,
+            "recovered": 1310
+          }
+        },
+        {
+          "label": "En passant, effect distance = one file",
+          "from": "e5",
+          "to": "d6",
+          "victim": "d5",
+          "distanceWorld": 1.2,
+          "laneWorld": 0,
+          "markers": {
+            "anticipation": 0,
+            "charge": 120,
+            "buildup": 180,
+            "peak": 350,
+            "gesture": 350,
+            "firstCut": 480,
+            "release": 510,
+            "impact": 650,
+            "defeat": 830,
+            "residual": 860,
+            "recovered": 1310
+          }
+        }
+      ],
+      "editorialWindows": [
+        {
+          "startMs": 0,
+          "endMs": 310,
+          "level": 43,
+          "visual": "Dual draw, grip begins at 120",
+          "sound": "Two closely spaced sheath accents inside one draw",
+          "pitch": "Upper-mid transient and short scrape",
+          "pan": "A, dry",
+          "envelope": "Very quick attack, dry out",
+          "purpose": "Readiness"
+        },
+        {
+          "startMs": 350,
+          "endMs": 480,
+          "level": 61,
+          "visual": "Right cut and reaching streak",
+          "sound": "Fast right-biased air",
+          "pitch": "Rising upper mids",
+          "pan": "Right blade → V, dry",
+          "envelope": "Thin and accelerating",
+          "purpose": "Precision"
+        },
+        {
+          "startMs": 480,
+          "endMs": 550,
+          "level": 66,
+          "visual": "First sparks and brief flinch",
+          "sound": "Light metal tick with grit",
+          "pitch": "Sharp treble / upper-mid transient",
+          "pan": "V, short H",
+          "envelope": "Short hit and fast release",
+          "purpose": "First beat"
+        },
+        {
+          "startMs": 510,
+          "endMs": 650,
+          "level": 77,
+          "visual": "Left crossing motion, reach begins 555",
+          "sound": "Lower-feeling steel swish",
+          "pitch": "Falling mids with bright front edge",
+          "pan": "Left blade → V, dry",
+          "envelope": "Accelerate through crossing",
+          "purpose": "Commitment"
+        },
+        {
+          "startMs": 650,
+          "endMs": 830,
+          "level": 97,
+          "visual": "Finishing contact and flash, target crumbles from 735",
+          "sound": "Harder metal-on-stone bite",
+          "pitch": "Upper mids plus low-mid body",
+          "pan": "V, H",
+          "envelope": "Immediate front and a short dense body",
+          "purpose": "Finish"
+        },
+        {
+          "startMs": 830,
+          "endMs": 1060,
+          "level": 49,
+          "visual": "Victim removal and chips, residual marker at 860",
+          "sound": "Small dry stone spatter",
+          "pitch": "Falling mids/treble",
+          "pan": "V, short H",
+          "envelope": "Tight decay without masking sheaths",
+          "purpose": "Closure"
+        },
+        {
+          "startMs": 940,
+          "endMs": 1310,
+          "level": 38,
+          "visual": "Blades reattach from 940, sheath cue 960, arms settle by 1240",
+          "sound": "Quiet sheath seat derived from draw",
+          "pitch": "Short upper-mid click, falling scrape",
+          "pan": "A, dry",
+          "envelope": "Single small seat and decay",
+          "purpose": "Reset"
+        }
+      ],
+      "recommendedLayers": [
+        {
+          "asset": "crosscut_draw.wav",
+          "startMs": "120 / 960",
+          "peakMs": "140 / 980",
+          "relativeLevel": 43
+        },
+        {
+          "asset": "crosscut_swish.wav",
+          "startMs": "350 / 510",
+          "peakMs": "455 / 625",
+          "relativeLevel": 63
+        },
+        {
+          "asset": "crosscut_contact.wav",
+          "startMs": "480 / 650",
+          "peakMs": "480 / 650",
+          "relativeLevel": 97
+        }
+      ]
+    }
+  },
+  "sharedLayers": [
+    {
+      "asset": "stone_fragments.wav",
+      "start": "defeat",
+      "peak": "defeat+20",
+      "relativeLevel": 49
+    },
+    {
+      "asset": "floor_pulse.wav",
+      "start": "shockwave",
+      "peak": "shockwave+25",
+      "relativeLevel": 53
+    },
+    {
+      "asset": "stone_step.wav",
+      "start": "stride crossing",
+      "peak": "stride crossing+8",
+      "relativeLevel": 38
+    }
+  ],
+  "checkmateEnding": {
+    "scaleMinimum": 0.35,
+    "swordContactWithSword": "1281.6 * scale",
+    "collapseWithSword": "2715 * scale",
+    "completionWithSword": "2990 * scale",
+    "noSwordAdjustment": "-780 * scale"
+  },
+  "scheduling": {
+    "I": "impact",
+    "T": "recovered",
+    "sourcePositions": "camera-relative from weapon attachment, victim or floor",
+    "cancellation": "stop capture voices and ignore remaining markers",
+    "lateFrames": "align contact to the actual crossing, suppress stale approach cues"
+  }
+}
