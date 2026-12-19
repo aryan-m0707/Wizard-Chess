@@ -1,0 +1,102 @@
+{
+  "B": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99200106652451,
+    "p95": 16.80000000000109,
+    "max": 16.899999999999636,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 8.402297555555558,
+    "calls": 279,
+    "triangles": 443086,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 199,
+    "textures": 37,
+    "programs": 76,
+    "elevations": [
+      10.6,
+      3.84616382362369,
+      10.590509276260034
+    ]
+  },
+  "A": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 60.002637478570406,
+    "p95": 16.900000000001455,
+    "max": 17.599999999998545,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 8.919272626373628,
+    "calls": 267,
+    "triangles": 396515,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 222,
+    "textures": 39,
+    "programs": 75,
+    "elevations": [
+      12.190800110265444,
+      4.415478371506201,
+      12.179886087587809
+    ]
+  },
+  "C": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99200106652443,
+    "p95": 17,
+    "max": 17.400000000001455,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 9.600990822222222,
+    "calls": 268,
+    "triangles": 396454,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 221,
+    "textures": 39,
+    "programs": 76,
+    "elevations": [
+      12.190860357813152,
+      4.417331171813981,
+      12.179947475654357
+    ]
+  },
+  "legacy": {
+    "particles": 0,
+    "effects": 0,
+    "release": null,
+    "fps": 59.99600026664895,
+    "p95": 16.900000000001455,
+    "max": 17.19999999999709,
+    "peak": "rest",
+    "over50": 0,
+    "gpu": 8.949025611111113,
+    "calls": 294,
+    "triangles": 473909,
+    "width": 1280,
+    "height": 720,
+    "bloom": true,
+    "tier": "high",
+    "geometries": 203,
+    "textures": 66,
+    "programs": 104,
+    "elevations": [
+      10.60027083748617,
+      3.845127980291358,
+      10.592175028192576
+    ]
+  }
+}
