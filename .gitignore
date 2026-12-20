@@ -30,3 +30,6 @@ Thumbs.db
 .vite/
 .taste-skill/
 .impeccable/
+
+.wrangler/
+.dev.vars*

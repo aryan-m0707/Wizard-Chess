@@ -188,3 +188,6 @@ Captured the production menu, match setup and board on the Phase 5B game with au
 ## 2026-12-20 - Phase 7 architecture checkpoint
 
 Starting at 7608968 on feature/phase-7-online. The existing controller owns chess.js, an offline clock that pauses for animation and presentation, and a single move renderer. There is no room transport. Keep offline play local. Route online commands through one SQLite-backed Cloudflare Durable Object per private room with hibernating sockets and deadline alarms. Netlify serves the static build. Supabase anonymous auth is a fit for accounts but would still require authoritative move execution and clock scheduling. A self-managed WebSocket process requires an always-on host and recovery storage. Keep signed guest credentials separate from seat names and keep effects local.
+
+### 7A - Guest and room authority
+Added a local Worker with signed anonymous identities, two private seats per room, presence, lobby expiry and reconnectable seat ownership. Production build, room unit checks and the three-context Edge handshake test passed.
