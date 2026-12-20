@@ -22,6 +22,18 @@ with sync_playwright() as p:
     for name,coords in [('hall',(5,5,17,5)),('apse',(0,6,13,9)),('aisle',(17,4,3,6)),('back',(0,4,-16,5)),('wide',(9,14,21,0))]:
         view(*coords)
         shot(name)
+        if name=='hall' and not before:
+            import base64
+            from pathlib import Path
+            data=page.locator('#chess-canvas').evaluate("""c=>new Promise(resolve=>requestAnimationFrame(()=>{
+                const preview=document.createElement('canvas')
+                preview.width=560; preview.height=315
+                const ctx=preview.getContext('2d')
+                ctx.imageSmoothingQuality='high'
+                ctx.drawImage(c,0,0,560,315)
+                resolve(preview.toDataURL('image/webp',.91).split(',')[1])
+            }))""")
+            Path('node_modules/legacy-preview.webp').write_bytes(base64.b64decode(data))
     for name,w,h,i in [('angle',1440,900,1),('tablet',820,720,2),('phone',390,844,0),('reverse',1280,720,3)]:
         page.set_viewport_size(dict(width=w,height=h))
         ev('i=>g.setCameraPreset(i)',i)

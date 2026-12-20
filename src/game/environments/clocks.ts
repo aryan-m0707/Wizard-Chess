@@ -7,7 +7,12 @@ export function displayTime(ms: number, unlimited: boolean) {
   return unlimited ? '∞' : Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
 }
 
-function createDial(white: boolean, kit: Library) {
+type ClockKit = {
+  library: Library['library'];
+  materials: Pick<Library['materials'], 'bronze' | 'iron' | 'limestone'>;
+};
+
+function createDial(white: boolean, kit: ClockKit) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const c = canvas.getContext('2d')!;
@@ -75,7 +80,7 @@ function createDial(white: boolean, kit: Library) {
 }
 
 // Presentation only. Timing, pauses and increments belong to the match controller.
-export function createClocks(kit: Library) {
+export function createClocks(kit: ClockKit) {
   const root = new T.Group();
   const plinth = new T.CylinderGeometry(0.76, 0.85, 1.51, 8);
   const pair = [false, true].map((white) => {

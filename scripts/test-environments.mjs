@@ -157,6 +157,15 @@ test('enclosed halls retain zoom travel and stay inside the nave at full orbit',
   }
 });
 
+test('Legacy forwards every authoritative clock update to the physical dials', t => {
+  const { clocks, times } = fixture(t);
+  const legacy = Object.assign(Object.create(ForbiddenCathedral.prototype), { clocks });
+  for (const blackMs of [300000, 299000, 304000, 0]) {
+    legacy.setClockState({ whiteMs: 182000, blackMs, activeColor: 'b', running: true, unlimited: false });
+  }
+  assert.deepEqual(times, ['5:00', '3:02', '4:59', '5:04', '0:00']);
+});
+
 test('legacy instanced buffers and embedded maps are disposed once per shared resource', () => {
   const map = new Texture();
   const mesh = new InstancedMesh(new BoxGeometry(), new MeshStandardMaterial({ map, emissiveMap: map }), 2);

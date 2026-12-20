@@ -1,3 +1,6 @@
+import { createClocks } from './environments/clocks';
+import hourglass from '../../prototype/architecture/models/hourglass.glb?url';
+import { dressCourt, shrines, hearths } from './environments/legacyCourt';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -54,15 +57,6 @@ interface FlameRig {
   baseIntensity: number;
   currentBoost: number;
   phase: number;
-}
-
-export interface BrazierClockDisplay {
-  sprite: THREE.Sprite;
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  tex: THREE.CanvasTexture;
-  baseY: number;
-  lastKey: string;
 }
 
 export interface ClockVisualState {
@@ -320,10 +314,10 @@ function createCathedralMaterials(maxAnisotropy: number): CathedralMaterialSet {
     aoMap: slateTex.orm,
     aoMapIntensity: 0.72,
     roughnessMap: slateTex.orm,
-    roughness: 0.76,
+    roughness: 0.66,
     metalness: 0.08,
     vertexColors: true,
-    envMapIntensity: 0.44,
+    envMapIntensity: 0.53,
   });
 
   const marbleDark = new THREE.MeshStandardMaterial({
@@ -371,7 +365,8 @@ function createCathedralMaterials(maxAnisotropy: number): CathedralMaterialSet {
 
   const gold = new THREE.MeshStandardMaterial({
     name: 'Cathedral_Gold',
-    color: 0xb98d3c,
+    color: 0xc59143,
+    emissive: 0x281603,
     roughness: 0.34,
     metalness: 0.88,
     vertexColors: true,
@@ -452,12 +447,11 @@ export class ForbiddenCathedral {
   private readonly softGlowTex: THREE.CanvasTexture;
 
   private readonly flames: FlameRig[] = [];
-  private readonly banners: THREE.Object3D[] = [];
+  private readonly bannerTime = { value: 0 };
   private readonly wisps: WispRig[] = [];
   private readonly beamMats: THREE.ShaderMaterial[] = [];
   private readonly fogMeshes: Array<{ mesh: THREE.Mesh; baseX: number; baseZ: number; speed: number; phase: number }> = [];
-  private blackClockDisplay: BrazierClockDisplay | null = null;
-  private whiteClockDisplay: BrazierClockDisplay | null = null;
+  public clocks!: ReturnType<typeof createClocks>;
   private clockState: ClockVisualState = {
     whiteMs: 300_000,
     blackMs: 300_000,
@@ -497,9 +491,9 @@ export class ForbiddenCathedral {
     if (this.loaded) return;
     this.loaded = true;
 
-    const loadGLB = async (name: string): Promise<THREE.Group | null> => {
+    const loadGLB = async (name: string, url = `/assets/models/environment/${name}.glb`): Promise<THREE.Group | null> => {
       try {
-        const gltf = await this.loader.loadAsync(`/assets/models/environment/${name}.glb`);
+        const gltf = await this.loader.loadAsync(url);
         const root = gltf.scene;
         root.traverse((obj) => {
           const m = obj as THREE.Mesh;
@@ -536,6 +530,7 @@ export class ForbiddenCathedral {
       candelabraGlb,
       chaliceGlb,
       lionGlb,
+      clockGlb,
     ] = await Promise.all([
       loadGLB('cathedral_floor'),
       loadGLB('sanctuary_dais'),
@@ -554,6 +549,7 @@ export class ForbiddenCathedral {
       loadGLB('altar_candelabra'),
       loadGLB('altar_chalice'),
       loadGLB('lion_medallion'),
+      loadGLB('hourglass', hourglass),
     ]);
 
     // Four extra 7.2-unit nave modules. Widen only the arches, web and
@@ -580,6 +576,16 @@ export class ForbiddenCathedral {
     }
     if (daisGlb) {
       daisGlb.traverse((o) => {
+        // Only the two old fire sockets move below the dais. Their fixed
+        // positions conflict with the responsive hourglass bases.
+        if (o instanceof THREE.Mesh) {
+          const pos = o.geometry.attributes.position;
+          for (let i=0; i<pos.count; i++) {
+            if (Math.abs(Math.abs(pos.getX(i))-6.85)<1.1 && Math.abs(pos.getZ(i))<1.1) {
+              pos.setY(i,pos.getY(i)-0.76);
+            }
+          }
+        }
         if ((o as THREE.Mesh).isMesh) {
           o.receiveShadow = true;
           o.castShadow = true;
@@ -608,7 +614,7 @@ export class ForbiddenCathedral {
       this.coreGroup.add(choirGlb);
     }
 
-    // 2. Instanced Compound Piers (20 nave piers + 2 sanctum flank piers)
+    // 2. Instanced compound piers and portal supports
     if (pierGlb) {
       const pierMatrices: THREE.Matrix4[] = [];
       for (const pz of [-32.4, ...bays.map(center=>center+3.6)]) {
@@ -616,9 +622,10 @@ export class ForbiddenCathedral {
           pierMatrices.push(this.composeTransform(px, spring, pz, 0, 1).scale(new THREE.Vector3(1.2,rise,1)));
         }
       }
-      // Flanking apse piers
-      pierMatrices.push(this.composeTransform(-17.1, spring, -32.6, 0, 1.27));
-      pierMatrices.push(this.composeTransform(17.1, spring, -32.6, 0, 1.27));
+      // Ground both pairs of portal piers at the same level as the nave floor.
+      for (const x of [-17.1,17.1]) for (const z of [-32.6,32.6]) {
+        pierMatrices.push(this.composeTransform(x, 0.88 * 0.27, z, 0, 1.27));
+      }
       this.addInstancedModel(this.coreGroup, pierGlb, pierMatrices, false, true);
     }
 
@@ -653,57 +660,63 @@ export class ForbiddenCathedral {
       this.coreGroup.add(gateGlb);
     }
 
-    // 6. Royal Ceremonial Braziers: 2 flanking side clock braziers at (±6.85, -0.20, 0) + 4 sanctum/choir braziers
+    // Reuse the live clock pair without loading any other hall's model kit.
+    const stems: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+    clockGlb?.traverse(node => {
+      if (node instanceof THREE.Mesh) {
+        stems.push(node);
+        this.mats.disposables.push(node.material);
+      }
+    });
+    if (!stems.length) {
+      const post = new THREE.CylinderGeometry(0.28,0.42,1.4,8).translate(0,0.7,0);
+      stems.push(new THREE.Mesh(post,this.mats.masonry));
+    }
+    this.clocks = createClocks({
+      library: new Map([['hourglass',stems]]),
+      materials: {
+        bronze: new THREE.MeshStandardMaterial({ color:0xe5b567, roughness:0.35, metalness:0.74 }),
+        iron: new THREE.MeshStandardMaterial({ color:0x343345, roughness:0.5, metalness:0.6 }),
+        limestone: new THREE.MeshStandardMaterial({ color:0x777582, roughness:0.62, map:this.mats.marbleDark.map }),
+      },
+    });
+    this.clocks.root.traverse(obj => { obj.raycast = NOOP_RAYCAST; });
+    this.coreGroup.add(this.clocks.root);
+    this.clocks.setClockState(this.clockState);
+
+    // Place fire at the shrines, clear of the clock stands in all four layouts.
     if (brazierGlb) {
-      const sideBraziers: THREE.Matrix4[] = [
-        this.composeTransform(-6.85, -0.2, 0.0, 0, 1.06),
-        this.composeTransform(6.85, -0.2, 0.0, 0, 1.06),
-      ];
-      this.addInstancedModel(this.coreGroup, brazierGlb, sideBraziers, true, true);
       this.onCornerBraziersReady?.();
-
-      // Rich volumetric GLSL fire + dynamic lights on the 2 flanking side clock braziers
-      this.addRichBrazierFire(this.coreGroup, -6.85, 1.12, 0.0, 0.9, 3.1, true, 0.4);
-      this.addRichBrazierFire(this.coreGroup, 6.85, 1.12, 0.0, 0.9, 3.1, true, 2.7);
-
-      // Initialize floating diegetic chess clock displays directly above Left (Black) & Right (White) braziers
-      this.blackClockDisplay = this.createClockDisplay(-6.85, 2.95, 0.0);
-      this.whiteClockDisplay = this.createClockDisplay(6.85, 2.95, 0.0);
-      this.refreshClockDisplays();
-
-      const outerBraziers = [
-        this.composeTransform(-10.2, -0.88, -30.6, 0, 1.1),
-        this.composeTransform(10.2, -0.88, -30.6, 0, 1.1),
-        this.composeTransform(-10.2, -0.88, 30.6, 0, 1.1),
-        this.composeTransform(10.2, -0.88, 30.6, 0, 1.1),
-      ];
-      this.addInstancedModel(this.mediumGroup, brazierGlb, outerBraziers, false, true);
-      [
-        [-10.2, 0.48, -30.6],
-        [10.2, 0.48, -30.6],
-        [-10.2, 0.48, 30.6],
-        [10.2, 0.48, 30.6],
-      ].forEach(([fx, fy, fz], idx) => {
-        this.addRichBrazierFire(this.mediumGroup, fx, fy, fz, 0.85, 0, false, idx * 1.9 + 1.1);
+      const bases = hearths.map(([x,z])=>this.composeTransform(x,-0.88,z,0,1.48));
+      this.addInstancedModel(this.coreGroup, brazierGlb, bases, false, true);
+      hearths.forEach(([x,z],i) => {
+        this.addRichBrazierFire(this.coreGroup, x, 1.0, z, 1.55, 15, i < 2, i*1.9+0.4);
       });
     }
 
-    // 7. Royal Guardian Statues (2 Sanctum Guardians in Core; 4 Nave/Choir Guardians in Medium)
+    // Six sentinels share one statue and plinth batch across all tiers.
+    const courts = shrines.map(([x,z,yaw])=>this.composeTransform(x,-0.88,z,yaw,1));
     if (guardianGlb) {
-      const coreGuardians = [
-        this.composeTransform(-14.1, 0.69, -33.6, 0.52, 1.48),
-        this.composeTransform(14.1, 0.69, -33.6, -0.52, 1.48),
-      ];
-      this.addInstancedModel(this.coreGroup, guardianGlb, coreGuardians, false, true);
-
-      const extraGuardians = [
-        this.composeTransform(-21.6, -0.88, -3.6, Math.PI * 0.45, 1.38),
-        this.composeTransform(21.6, -0.88, -3.6, -Math.PI * 0.45, 1.38),
-        this.composeTransform(-14.1, -0.88, 33.2, Math.PI - 0.52, 1.4),
-        this.composeTransform(14.1, -0.88, 33.2, -Math.PI + 0.52, 1.4),
-      ];
-      this.addInstancedModel(this.mediumGroup, guardianGlb, extraGuardians, false, true);
+      guardianGlb.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return;
+        if (node.material === this.mats.masonry) {
+          // The original pedestal export has no UV channel.
+          const pos = node.geometry.attributes.position;
+          const uv = new THREE.BufferAttribute(new Float32Array(pos.count*2),2);
+          for (let i=0;i<pos.count;i++) {
+            uv.setXY(i,(pos.getX(i)+pos.getZ(i))*0.76,pos.getY(i));
+          }
+          node.geometry.setAttribute('uv',uv);
+        } else {
+          node.material.color.set(0xffe2bb).multiplyScalar(1.65);
+          node.material.envMapIntensity = 1.06;
+          node.material.roughness = 0.72;
+        }
+      });
+      this.addInstancedModel(this.coreGroup,guardianGlb,
+        courts.map(m=>m.clone().scale(new THREE.Vector3(2.45,2.45,2.45))),false,true);
     }
+    dressCourt(this.coreGroup,courts,this.mats,!!guardianGlb);
 
     // 8. Forbidden Altar Props (Candelabras & Chalice)
     if (candelabraGlb) {
@@ -751,35 +764,35 @@ export class ForbiddenCathedral {
     if (lionGlb) {
       const lionMatrices = [
         this.composeTransform(0, 9.4, -38.9, 0, 1.25),
-        this.composeTransform(0, -0.66, -6.32, Math.PI, 0.65),
-        this.composeTransform(0, -0.66, 6.32, 0, 0.65),
+        this.composeTransform(0, 0.88, -33.91, 0, 1.32),
       ];
       this.addInstancedModel(this.mediumGroup, lionGlb, lionMatrices, false, false);
     }
 
-    // 11. Weathered Swaying Banners hung on Nave Piers (Medium+)
-    if (bannerGlb) {
-      const bannerPositions: Array<[number, number, number, number]> = [
-        [-23.55, 11.42, -10.8, 0],
-        [23.55, 11.42, -10.8, Math.PI],
-        [-23.55, 11.42, -3.6, 0],
-        [23.55, 11.42, -3.6, Math.PI],
-        [-23.55, 11.42, 3.6, 0],
-        [23.55, 11.42, 3.6, Math.PI],
-        [-23.55, 11.42, 10.8, 0],
-        [23.55, 11.42, 10.8, Math.PI],
-      ];
-      bannerPositions.forEach(([bx, by, bz, ry], idx) => {
-        const clone = bannerGlb.clone(true);
-        clone.position.set(bx, by, bz);
-        clone.rotation.y = ry;
-        clone.userData.phase = idx * 1.13;
-        clone.traverse((o) => {
-          if ((o as THREE.Mesh).isMesh) o.raycast = NOOP_RAYCAST;
-        });
-        this.mediumGroup.add(clone);
-        this.banners.push(clone);
-      });
+    // Reuse the original crossbars, finials and swallowtails in three draw calls.
+    if (bannerGlb && pierGlb) {
+      const banners = [];
+      for (const side of [-1,1]) {
+        for (const z of [-18,-10.8,-3.6,3.6,10.8,18]) {
+          banners.push(this.composeTransform(side*23.75,15.4,z,side<0 ? 0 : Math.PI,2.05));
+        }
+        for (const x of [-17.1,17.1]) {
+          banners.push(this.composeTransform(x,17.4,side*30.88,side*Math.PI/2,2.48));
+        }
+      }
+      // Anchor each cloth at its rod. Phase comes from the fixed instance origin.
+      this.mats.banner.onBeforeCompile = shader => {
+        shader.uniforms.bannerTime = this.bannerTime;
+        shader.vertexShader = 'uniform float bannerTime;\n' + shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float phase = dot(instanceMatrix[3].xz,vec2(.31,.16));
+           float sway = sin(bannerTime*.85+phase)*.032 + sin(bannerTime*1.9+phase)*.012;
+           transformed.x -= position.y*sway;
+           transformed.z += position.y*cos(bannerTime*.65+phase)*.018;`
+        );
+      };
+      this.addInstancedModel(this.mediumGroup,bannerGlb,banners,false,false);
     }
 
     this.applyQualityTier(this.currentQuality);
@@ -946,161 +959,13 @@ export class ForbiddenCathedral {
     });
   }
 
-  private createClockDisplay(x: number, y: number, z: number): BrazierClockDisplay {
-    const canvas = document.createElement('canvas');
-    canvas.width = 384;
-    canvas.height = 176;
-    const ctx = canvas.getContext('2d')!;
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-
-    const mat = new THREE.SpriteMaterial({
-      map: tex,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-    });
-    this.mats.disposables.push(tex, mat);
-
-    const sprite = new THREE.Sprite(mat);
-    sprite.position.set(x, y, z);
-    sprite.scale.set(2.28, 1.04, 1);
-    sprite.renderOrder = 18;
-    sprite.raycast = NOOP_RAYCAST;
-    this.coreGroup.add(sprite);
-
-    return { sprite, canvas, ctx, tex, baseY: y, lastKey: '' };
-  }
-
-  private formatClockText(ms: number, unlimited: boolean): string {
-    if (unlimited) return '∞';
-    const totalSec = Math.max(0, Math.ceil(ms / 1000));
-    const mins = Math.floor(totalSec / 60);
-    const secs = totalSec % 60;
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  }
-
-  private drawClockCanvas(
-    disp: BrazierClockDisplay,
-    side: 'w' | 'b',
-    timeText: string,
-    isActive: boolean,
-    isLowTime: boolean
-  ): void {
-    const key = `${side}|${timeText}|${isActive}|${isLowTime}`;
-    if (disp.lastKey === key) return;
-    disp.lastKey = key;
-
-    const { ctx, canvas } = disp;
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
-
-    // Subtle enchanted aura backdrop when active
-    if (isActive) {
-      const aura = ctx.createRadialGradient(w / 2, h / 2, 18, w / 2, h / 2, w * 0.5);
-      aura.addColorStop(0, isLowTime ? 'rgba(225, 65, 65, 0.34)' : side === 'w' ? 'rgba(94, 194, 230, 0.25)' : 'rgba(228, 175, 86, 0.28)');
-      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = aura;
-      ctx.fillRect(0, 0, w, h);
-    }
-
-    // Chamfered dark-iron/obsidian plaque
-    const padX = 24;
-    const padY = 18;
-    const bw = w - padX * 2;
-    const bh = h - padY * 2;
-    const ch = 12;
-
-    ctx.beginPath();
-    ctx.moveTo(padX + ch, padY);
-    ctx.lineTo(padX + bw - ch, padY);
-    ctx.lineTo(padX + bw, padY + ch);
-    ctx.lineTo(padX + bw, padY + bh - ch);
-    ctx.lineTo(padX + bw - ch, padY + bh);
-    ctx.lineTo(padX + ch, padY + bh);
-    ctx.lineTo(padX, padY + bh - ch);
-    ctx.lineTo(padX, padY + ch);
-    ctx.closePath();
-
-    ctx.fillStyle = isActive ? 'rgba(11, 14, 21, 0.98)' : 'rgba(10, 12, 18, 0.94)';
-    ctx.fill();
-
-    // Border & inner hairline
-    ctx.lineWidth = isActive ? 3.2 : 1.8;
-    ctx.strokeStyle = isLowTime
-      ? '#ef6a6a'
-      : isActive
-        ? '#e4c37b'
-        : 'rgba(197, 155, 73, 0.42)';
-    ctx.stroke();
-
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = isActive ? 'rgba(228, 195, 123, 0.35)' : 'rgba(255, 255, 255, 0.08)';
-    ctx.strokeRect(padX + 8, padY + 8, bw - 16, bh - 16);
-
-    // Top label row: Faction diamond + name
-    const labelY = padY + 34;
-    const crestX = w / 2 - 58;
-    ctx.save();
-    ctx.translate(crestX, labelY);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = side === 'w' ? '#efe7d6' : '#1b1f2a';
-    ctx.fillRect(-6, -6, 12, 12);
-    ctx.lineWidth = 1.8;
-    ctx.strokeStyle = side === 'w' ? '#5ec2e6' : '#e4c37b';
-    ctx.strokeRect(-6, -6, 12, 12);
-    ctx.restore();
-
-    ctx.font = '600 20px Cinzel, Georgia, serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = isActive ? '#e4c37b' : '#9c9485';
-    ctx.fillText(side === 'w' ? 'WHITE' : 'BLACK', crestX + 18, labelY + 1);
-
-    // Large crisp time readout
-    ctx.font = '700 58px Inter, system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
-    ctx.shadowBlur = 8;
-    ctx.fillStyle = isLowTime
-      ? '#ff6b6b'
-      : isActive
-        ? '#f5efe2'
-        : 'rgba(216, 208, 194, 0.72)';
-    ctx.fillText(timeText, w / 2, padY + 94);
-    ctx.shadowBlur = 0;
-
-    disp.tex.needsUpdate = true;
-  }
-
   public setClockState(next: ClockVisualState): void {
     this.clockState = next;
-    this.refreshClockDisplays();
+    this.clocks.setClockState(next);
   }
 
   public setBrazierExtinguished(side: 'w' | 'b' | null): void {
     this.extinguishedSide = side;
-    this.refreshClockDisplays();
-  }
-
-  private refreshClockDisplays(): void {
-    const { whiteMs, blackMs, activeColor, running, unlimited } = this.clockState;
-    if (this.blackClockDisplay) {
-      const bText = this.formatClockText(blackMs, unlimited);
-      const bExpired = !unlimited && (blackMs <= 0 || this.extinguishedSide === 'b');
-      const bLow = bExpired || (!unlimited && blackMs > 0 && blackMs <= 30_000);
-      this.drawClockCanvas(this.blackClockDisplay, 'b', bText, (activeColor === 'b' && running) || bExpired, bLow);
-    }
-    if (this.whiteClockDisplay) {
-      const wText = this.formatClockText(whiteMs, unlimited);
-      const wExpired = !unlimited && (whiteMs <= 0 || this.extinguishedSide === 'w');
-      const wLow = wExpired || (!unlimited && whiteMs > 0 && whiteMs <= 30_000);
-      this.drawClockCanvas(this.whiteClockDisplay, 'w', wText, (activeColor === 'w' && running) || wExpired, wLow);
-    }
   }
 
   private setupAtmosphereAndLighting(): void {
@@ -1110,8 +975,8 @@ export class ForbiddenCathedral {
     this.apseLight.castShadow = false;
     this.coreGroup.add(this.apseLight);
 
-    this.gateSealLight = new THREE.PointLight(0x4ea8ff, 3.8, 19, 1.8);
-    this.gateSealLight.position.set(0, 4.4, -39);
+    this.gateSealLight = new THREE.PointLight(0x80aeff, 12, 19, 1.8);
+    this.gateSealLight.position.set(0, 7.4, -36.8);
     this.gateSealLight.castShadow = false;
     this.mediumGroup.add(this.gateSealLight);
 
@@ -1264,11 +1129,7 @@ export class ForbiddenCathedral {
     this.mediumGroup.add(this.dustInstanced);
 
     // 6. Floating Brazier Embers (1 InstancedMesh)
-    const emberOrigins: Array<[number, number, number]> = [
-      [-6.85, 1.24, 0.0], [6.85, 1.24, 0.0],
-      [-10.2, 0.58, -30.6], [10.2, 0.58, -30.6],
-      [-10.2, 0.58, 30.6], [10.2, 0.58, 30.6],
-    ];
+    const emberOrigins = hearths.map(([x,z])=>[x,1.16,z]);
     const emberCount = 48;
     const emberGeo = new THREE.OctahedronGeometry(0.028, 0);
     const emberMat = new THREE.MeshBasicMaterial({
@@ -1316,7 +1177,7 @@ export class ForbiddenCathedral {
 
     // Lightmap works best on Low (when dynamic shadows are off) and stays grounded across all tiers
     this.mats.floor.lightMapIntensity = tier === 'low' ? 1.25 : tier === 'medium' ? 1.0 : 0.88;
-    this.mats.stainedGlass.emissiveIntensity = tier === 'low' ? 0.95 : 1.18;
+    this.mats.stainedGlass.emissiveIntensity = tier === 'low' ? 1.4 : 1.75;
   }
 
   public update(elapsed: number, dt: number, cameraPos?: THREE.Vector3): void {
@@ -1325,13 +1186,13 @@ export class ForbiddenCathedral {
     this.mats.runeGold.emissiveIntensity = 0.80 + Math.sin(elapsed * 1.12 + 1.3) * 0.24;
 
     if (this.apseLight) {
-      this.apseLight.intensity = 5.1 + Math.sin(elapsed * 6.4) * 0.25 + Math.sin(elapsed * 11.2) * 0.14;
+      this.apseLight.intensity = 17.1 + Math.sin(elapsed * 6.4) * 0.25 + Math.sin(elapsed * 11.2) * 0.14;
     }
 
-    // 2. Volumetric GLSL fire flicker & active-clock surge (runs on all quality tiers for side braziers)
+    // 2. The west and east hearths still follow the active clock.
     for (let i = 0; i < this.flames.length; i++) {
       const f = this.flames[i];
-      if (this.currentQuality === 'low' && i >= 2) continue;
+
 
       const isExtinguished =
         (i === 0 && this.extinguishedSide === 'b') || (i === 1 && this.extinguishedSide === 'w');
@@ -1359,31 +1220,9 @@ export class ForbiddenCathedral {
       }
     }
 
-    // Gentle floating pulse on the active player's brazier timer crest
-    if (this.blackClockDisplay) {
-      const active = this.clockState.running && this.clockState.activeColor === 'b';
-      const bob = active ? Math.sin(elapsed * 2.4) * 0.04 : 0;
-      const sc = active ? 1.04 + Math.sin(elapsed * 3.0) * 0.02 : 0.96;
-      this.blackClockDisplay.sprite.position.y = this.blackClockDisplay.baseY + bob;
-      this.blackClockDisplay.sprite.scale.set(2.2 * sc, 1.01 * sc, 1);
-    }
-    if (this.whiteClockDisplay) {
-      const active = this.clockState.running && this.clockState.activeColor === 'w';
-      const bob = active ? Math.sin(elapsed * 2.4) * 0.04 : 0;
-      const sc = active ? 1.04 + Math.sin(elapsed * 3.0) * 0.02 : 0.96;
-      this.whiteClockDisplay.sprite.position.y = this.whiteClockDisplay.baseY + bob;
-      this.whiteClockDisplay.sprite.scale.set(2.2 * sc, 1.01 * sc, 1);
-    }
-
     if (this.currentQuality === 'low') return;
 
-    // 3. Gentle banner wind sway
-    for (let i = 0; i < this.banners.length; i++) {
-      const b = this.banners[i];
-      const ph = (b.userData.phase as number) || 0;
-      b.rotation.z = Math.sin(elapsed * 0.85 + ph) * 0.032 + Math.sin(elapsed * 1.9 + ph) * 0.012;
-      b.rotation.x = Math.cos(elapsed * 0.65 + ph) * 0.018;
-    }
+    this.bannerTime.value = elapsed;
 
     // 4. Slow-moving arcane wisps (billboard halo faces camera cleanly)
     for (let i = 0; i < this.wisps.length; i++) {

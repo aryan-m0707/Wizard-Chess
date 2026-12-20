@@ -1,6 +1,7 @@
 """Two independent Edge profiles, local production preview + npm run rooms."""
 from phase5 import open_game, sync_playwright
 from phase5b import BENCH
+import sys
 
 def run(browser):
     a,ea=open_game(browser)
@@ -8,6 +9,8 @@ def run(browser):
     a.click('#friends-open')
     a.fill('#guest-name','Ivory')
     a.select_option('#room-clock','300+5')
+    if 'legacy' in sys.argv:
+        a.select_option('#room-hall','legacy')
     a.click('#room-create')
     a.wait_for_function("g.online.state?.phase==='lobby' && g.online.me.name==='Ivory'")
     code=a.inner_text('#room-key')
@@ -46,6 +49,18 @@ def run(browser):
           document.querySelector('#turn-banner').getBoundingClientRect().left""")
     b.screenshot(path='node_modules/landscape7.jpg')
     b.set_viewport_size(dict(width=390,height=844))
+    if 'legacy' in sys.argv:
+        for page in [a,b]:
+            assert page.evaluate("g.cathedral.id==='legacy' && g.cathedral.clocks.root.children.length===2")
+            page.evaluate("""()=>{
+              const text=CanvasRenderingContext2D.prototype.fillText
+              window.faceValues={}
+              CanvasRenderingContext2D.prototype.fillText=function(str,...args){
+                if (str==='WHITE'||str==='BLACK') this.side=str
+                if (this.side && str.includes(':')) faceValues[this.side]=str
+                return text.call(this,str,...args)
+              }
+            }""")
     print('Both ready',flush=True)
     print('Idle FPS',a.evaluate(BENCH,['idle',1200])['fps'],flush=True)
 
@@ -71,6 +86,11 @@ def run(browser):
     assert a.evaluate("g.online.state.ms.w") == b.evaluate("g.online.state.ms.w")
     move(b,'d7d5',2)
     move(a,'e4d5',3)
+    if 'legacy' in sys.argv:
+        for page in [a,b]:
+            page.wait_for_function("""['white','black'].every(side=>
+              faceValues[side.toUpperCase()]===document.querySelector('#time-'+side).textContent)""")
+        print('Both Legacy dials match the online HUD in both sessions')
     assert all(page.evaluate('g.pieceRigs.size===31') for page in [a,b])
     b.evaluate('g.online.socket.close()')
     b.wait_for_function('!g.online.connected')

@@ -67,13 +67,14 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     legacy.applyQualityTier(tier);
     visibility.install(legacy.group);
     return {
-      id, tier, group: legacy.group, hasBraziers,
+      id, tier, group: legacy.group, clocks: legacy.clocks, hasBraziers,
       applyTier(next: Quality) { legacy.applyQualityTier(next); },
       setClockState(state: ClockVisualState) { legacy.setClockState(state); },
       setBrazierExtinguished(side: 'w' | 'b' | null) { legacy.setBrazierExtinguished(side); },
       update(time: number, dt: number, camera: T.Camera) {
         visibility.update(camera, dt);
         legacy.update(time, dt, camera.position);
+        legacy.clocks.update(camera, true);
       },
       dispose() { legacy.dispose(); },
     };
