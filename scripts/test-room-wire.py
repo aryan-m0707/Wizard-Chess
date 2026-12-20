@@ -5,7 +5,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(channel="msedge", headless=True)
     def guest():
         page = b.new_page()
-        page.on("console", lambda m: print(m.text) if m.type=="error" else None)
+        page.route("**/favicon.ico",lambda r:r.fulfill(status=204))
         page.set_default_timeout(7000)
         page.goto("http://127.0.0.1:4185/assets/halls/B.webp")
         page.evaluate("""async ()=>{
@@ -34,5 +34,20 @@ with sync_playwright() as p:
     a.wait_for_function('!state.players.b.connected')
     c.evaluate("code=>connect(code)",code)
     c.wait_for_function("state?.side==='b'")
+    c.evaluate("send({type:'name',name:'Black'})")
+    for page in (a,c):
+        page.evaluate("send({type:'ready',ready:true})")
+    for page in (a,c):
+        page.wait_for_function("state.phase==='loading'")
+        page.evaluate("send({type:'loaded',round:1})")
+    a.wait_for_function("state.phase==='play'")
+    a.evaluate("send({type:'move',round:1,ply:0,uci:'e2e4'})")
+    for page in (a,c):
+        page.wait_for_function("state.moves?.length===1")
+    assert a.evaluate("[state.ms,state.since,state.fen]")==c.evaluate("[state.ms,state.since,state.fen]")
+    a.evaluate("send({type:'move',round:1,ply:0,uci:'e2e4'})")
+    a.wait_for_function("state.error==='Stale move.'")
+    c.evaluate("send({type:'resign',round:1})")
+    a.wait_for_function("state.result?.winner==='w'")
     b.close()
     print("Room creation, signed seats, full room, invalid session, disconnect and rejoin passed.")

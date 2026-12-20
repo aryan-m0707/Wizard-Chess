@@ -1,3 +1,4 @@
+import { play, prepare } from './game.mjs';
 export const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const controls = ['180+0','180+2','300+0','300+5','600+0','600+5','900+10','0+0'];
 export const other = side => side === 'w' ? 'b' : 'w';
@@ -44,13 +45,13 @@ export function command(room, side, msg, now, online) {
   }
   if (msg.type === 'ready' && room.phase === 'lobby' && player.name) {
     player.ready = msg.ready === true;
-    return;
+    return prepare(room,now,online);
   }
-  throw Error('Unavailable in this room.');
+  return play(room,side,msg,now,online);
 }
 
 export function snapshot(room, side, connected, now) {
-  const {seats, ...state} = room;
+  const {seats, positions, ...state} = room;
   const players = {};
   for (const [color,{name,ready}] of Object.entries(seats))
     players[color] = {name, ready, connected:connected.includes(color)};

@@ -191,3 +191,6 @@ Starting at 7608968 on feature/phase-7-online. The existing controller owns ches
 
 ### 7A - Guest and room authority
 Added a local Worker with signed anonymous identities, two private seats per room, presence, lobby expiry and reconnectable seat ownership. Production build, room unit checks and the three-context Edge handshake test passed.
+
+### 7B - Server match state
+Added authoritative chess.js moves, presentation allowances, server clock deadlines, ending adjudication, round and ply guards, and two-party rematches. All 31 tests and the production build passed. Verified matching FEN and clock anchors across two local Edge sessions.

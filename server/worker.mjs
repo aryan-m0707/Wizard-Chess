@@ -1,3 +1,4 @@
+import { deadline, expireClock } from './game.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { alphabet, createRoom, join, seat, command, snapshot } from './room.mjs';
 
@@ -63,6 +64,7 @@ export class Room extends DurableObject {
         this.room = createRoom(request.headers.get('Room'),id,Object.fromEntries(url.searchParams),now);
       }
       join(this.room,id,now);
+      expireClock(this.room,now);
     } catch (e) { return reject(e.message); }
     for (const old of this.sockets()) {
       if (old.deserializeAttachment().id === id) {
@@ -79,7 +81,7 @@ export class Room extends DurableObject {
 
   save() {
     this.ctx.storage.put('room',this.room);
-    this.ctx.storage.setAlarm(this.room.expires);
+    this.ctx.storage.setAlarm(deadline(this.room));
     this.broadcast();
   }
 
@@ -93,6 +95,7 @@ export class Room extends DurableObject {
     if (!side || typeof data !== 'string' || data.length > 512) return ws.close(4003,'Rejected');
     const now = Date.now();
     if (this.room.expires <= now) return this.alarm();
+    if (expireClock(this.room,now)) return this.save();
     let msg;
     try { msg = JSON.parse(data); } catch { return ws.close(4003,'Invalid message'); }
     try {
@@ -113,7 +116,8 @@ export class Room extends DurableObject {
   webSocketError(ws) { this.webSocketClose(ws); }
 
   async alarm() {
-    if (this.room && this.room.expires > Date.now()) return this.ctx.storage.setAlarm(this.room.expires);
+    if (this.room && expireClock(this.room,Date.now())) return this.save();
+    if (this.room && this.room.expires > Date.now()) return this.ctx.storage.setAlarm(deadline(this.room));
     for (const ws of this.sockets()) ws.close(4004,'Room expired');
     this.room = null;
     await this.ctx.storage.deleteAll();
