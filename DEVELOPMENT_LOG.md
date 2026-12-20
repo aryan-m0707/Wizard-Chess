@@ -200,3 +200,6 @@ Added authoritative chess.js moves, presentation allowances, server clock deadli
 - Added Play with Friends, invitations, lobby readiness, automatic guest and position recovery, two-party draw and rematch controls, and server clock projection. Kept the local move presentation path and disabled offline-only actions in rooms. Limited upgrades and message bursts. No signing key is tracked.
 - All 31 Node tests, production build, Worker dry run, local two-profile Edge play and offline regression checks passed. Verified a capture, full reload, disconnect, swapped rematch, and live special moves. Checked desktop and emulated phone layouts in both orientations. Short idle samples with two concurrent game renderers on one Iris Xe varied from 32.5 to 51.8 FPS. These are local measurements only.
 - [Hosting guide](docs/ONLINE.md). Cloudflare and Netlify publication and real-device testing remain outstanding. No services were deployed.
+
+### Phase 7D - Legacy baseline
+Recorded 60 FPS, 16.9 ms p95, 295 draws and 475,506 triangles at 1280 x 720 High. The enlarged nave moved guardians beyond the original focal range. Added a repeatable production view and timing check for this hall.
