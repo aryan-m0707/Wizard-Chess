@@ -184,3 +184,7 @@ Captured the production menu, match setup and board on the Phase 5B game with au
 - Updated the live menu and introduced a single New Match form with four WebP previews captured from the approved halls. Cancelling a draft now preserves AI strength.
 - Refined the HUD, settings, keyboard focus, battle review, result actions and showcase replay. Added persistent optional vertical inversion while retaining the measured default direction.
 - Verified the production build, 25 Node checks, gameplay and touch regressions and 12 attack variants. High quality idle samples averaged 60 FPS in all four halls on Iris Xe at 1280 × 720. Physical mobile hardware remains untested. Held for manual approval on the feature branch.
+
+## 2026-12-20 - Phase 7 architecture checkpoint
+
+Starting at 7608968 on feature/phase-7-online. The existing controller owns chess.js, an offline clock that pauses for animation and presentation, and a single move renderer. There is no room transport. Keep offline play local. Route online commands through one SQLite-backed Cloudflare Durable Object per private room with hibernating sockets and deadline alarms. Netlify serves the static build. Supabase anonymous auth is a fit for accounts but would still require authoritative move execution and clock scheduling. A self-managed WebSocket process requires an always-on host and recovery storage. Keep signed guest credentials separate from seat names and keep effects local.
