@@ -68,7 +68,7 @@ with sync_playwright() as p:
         return ev('g.camera.position.y')
     y = ev('g.camera.position.y')
     inverted = drag(240,280)
-    assert inverted > y
+    assert inverted < y
     click('#btn-settings')
     click('[data-tab=camera]')
     click('#toggle-invert')
@@ -92,10 +92,10 @@ with sync_playwright() as p:
         wait('g.isClockRunning()')
     page.wait_for_timeout(900)
     y = ev('g.camera.position.y')
-    low = drag(225,290)
-    high = drag(290,225)
-    print('Touch',y,low,high,'inverted down',inverted,flush=True)
-    assert low < y and high > low
+    raised = drag(225,290)
+    lowered = drag(290,225)
+    print('Touch',y,raised,lowered,'inverted down',inverted,flush=True)
+    assert raised > y and lowered < raised
     click('#btn-toggle-chronicle-drawer')
     assert page.is_visible('#panel-history .moves-list')
     click('#btn-toggle-chronicle-drawer')

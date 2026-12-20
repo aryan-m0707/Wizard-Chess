@@ -93,7 +93,7 @@ def views(page, folder, touch=False):
           })
         }""")
         y=ev('g.camera.position.y')
-        drag(200,390 if touch else 360)
+        drag(390 if touch else 360,200)
         assert ev('g.controls.getPolarAngle()>1.85 && g.controls.target.y>g.camera.position.y && !g.isDraggingPiece && !g.chess.history().length')
         assert ev('g.camera.position.y')<y
         page.screenshot(path=str(folder/(hall+('-touch' if touch else '-roof')+'.jpg')),quality=92)
@@ -104,7 +104,7 @@ def views(page, folder, touch=False):
                     touchPoints=[dict(x=110-i*4,y=345,id=0),dict(x=280+i*4,y=345,id=1)]))
             session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
             assert ev('g.controls.getDistance()')<radius
-        drag(355,190 if touch else 210)
+        drag(190 if touch else 210,355)
         assert ev('g.camera.position.y>4 && g.controls.getPolarAngle()<1.4 && checkFixed()')
         if not touch:
             for label,yaw,r,phi in [('aisle',1.57,20,2.25),('vault',.18,16,2.39),('wide',.93,ev('g.controls.maxDistance'),1.21)]:
@@ -203,7 +203,7 @@ def boundaries(page, dest):
     session.send('Emulation.setTouchEmulationEnabled',{'enabled':True})
     for i in range(17):
         session.send('Input.dispatchTouchEvent',dict(type='touchMove' if i else 'touchStart',
-            touchPoints=[dict(x=70,y=200+12*i)]))
+            touchPoints=[dict(x=70,y=392-12*i)]))
     session.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
     page.wait_for_timeout(1600)
     assert ev('g.controls.getPolarAngle()>1.85 && !g.chess.history().length')

@@ -35,14 +35,45 @@ import { WizardVFX } from './vfx';
 import { FantasySliderInstance, mountFantasySlider } from '../ui/fantasySlider';
 
 // Three r174 funnels both touch and mouse rotation through this hook.
-// Drag down to lower the eye in every hall. Keep horizontal orbit intact.
+// Vertical inversion is shared by pointer and touch rotation.
 class HallControls extends OrbitControls {
   invertVertical = false;
 
   _rotateUp(angle: number) {
     // @ts-expect-error The examples typings omit OrbitControls' input hooks.
-    super._rotateUp(this.invertVertical ? angle : -angle);
+    super._rotateUp(this.invertVertical ? -angle : angle);
   }
+  private wheelRadius = 0;
+  private wheelDirection = 0;
+
+  cancelWheelZoom(): void {
+    this.wheelRadius = 0;
+  }
+
+  _handleMouseWheel(event: { deltaY: number }): void {
+    const direction = Math.sign(event.deltaY);
+    if (!direction) return;
+    const radius = this.getDistance();
+    const base = this.wheelRadius && this.wheelDirection === direction ? this.wheelRadius : radius;
+    // OrbitControls already normalized pixel, line, and page deltas.
+    const delta = THREE.MathUtils.clamp(event.deltaY, -600, 600);
+    const factor = Math.pow(0.95, -delta * 0.01 * this.zoomSpeed);
+    // Bound pending travel to keep a burst responsive to a direction change.
+    const desired = THREE.MathUtils.clamp(base * factor, radius / 1.45, radius * 1.45);
+    this.wheelRadius = THREE.MathUtils.clamp(desired, this.minDistance, this.maxDistance);
+    this.wheelDirection = direction;
+  }
+
+  advanceWheelZoom(seconds: number): void {
+    if (!this.wheelRadius) return;
+    const radius = this.getDistance();
+    const goal = THREE.MathUtils.clamp(this.wheelRadius, this.minDistance, this.maxDistance);
+    const next = THREE.MathUtils.damp(radius, goal, 16, seconds);
+    const settled = Math.abs(goal - next) < 0.0005;
+    this.object.position.sub(this.target).multiplyScalar((settled ? goal : next) / radius).add(this.target);
+    if (settled) this.cancelWheelZoom();
+  }
+
 }
 
 interface CameraPreset {
@@ -377,6 +408,7 @@ export class WizardChessGame {
 
     this.controls = new HallControls(this.camera, this.canvas);
     this.controls.invertVertical = this.prefs.invertVertical === true;
+    this.canvas.addEventListener('pointerdown', () => this.controls.cancelWheelZoom(), true);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.46;
@@ -1206,6 +1238,7 @@ export class WizardChessGame {
     );
 
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.controls.cancelWheelZoom();
       this.updateMatchClock();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;
@@ -3261,6 +3294,11 @@ export class WizardChessGame {
       }
     }
 
+    if (this.controls.enabled && !this.camTween?.active && !this.isAnimating && !this.isEndingCinematic && !this.mainMenuOpen) {
+      this.controls.advanceWheelZoom(interval);
+    } else {
+      this.controls.cancelWheelZoom();
+    }
     const distance = this.controls.getDistance();
     if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
       if (this.mainMenuOpen || this.cameraPresetIndex === 2 || this.camTween?.active && this.camTween.orbit) {
@@ -3311,6 +3349,7 @@ export class WizardChessGame {
       aim.y += dy;
       const ceiling = vaultLimit(this.cathedral.id,eye.x);
       if (eye.y > ceiling) {
+        this.controls.cancelWheelZoom();
         eye.y = ceiling;
         this.camera.lookAt(aim);
       }
