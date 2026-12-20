@@ -20,18 +20,20 @@ export type CombatCueKey =
   | 'queen_full'
   | 'king_cleave';
 
-const COMBAT_CUE_URLS: Record<CombatCueKey, string> = {
-  pawn_draw: '/assets/audio/pawn_draw.ogg',
-  pawn_slash: '/assets/audio/pawn_slash.ogg',
-  knight_leap: '/assets/audio/knight_leap.ogg',
-  rook_slam: '/assets/audio/rook_slam.ogg',
-  bishop_charge: '/assets/audio/queen_cast.ogg',
-  bishop_strike: '/assets/audio/queen_beam.ogg',
-  queen_cast: '/assets/audio/bishop_charge.ogg',
-  queen_beam: '/assets/audio/bishop_strike.ogg',
-  queen_full: '/assets/audio/queen_full.ogg',
-  king_cleave: '/assets/audio/king_cleave.ogg',
+const COMBAT_CUE_BASES: Record<CombatCueKey, string> = {
+  pawn_draw: '/assets/audio/pawn_draw',
+  pawn_slash: '/assets/audio/pawn_slash',
+  knight_leap: '/assets/audio/knight_leap',
+  rook_slam: '/assets/audio/rook_slam',
+  bishop_charge: '/assets/audio/queen_cast',
+  bishop_strike: '/assets/audio/queen_beam',
+  queen_cast: '/assets/audio/bishop_charge',
+  queen_beam: '/assets/audio/bishop_strike',
+  queen_full: '/assets/audio/queen_full',
+  king_cleave: '/assets/audio/king_cleave',
 };
+
+type AudioExt = '.ogg' | '.m4a';
 
 export class WizardAudio {
   private ctx: AudioContext | null = null;
@@ -45,6 +47,8 @@ export class WizardAudio {
   private combatBuffersLoading = false;
   private activeCombatCues = new Map<string, { src: AudioBufferSourceNode; gain: GainNode; startedAt: number }>();
   private combatDuckDepth = 0;
+  private preferredExtPromise: Promise<AudioExt> | null = null;
+  private probedPawnDrawBuffer: AudioBuffer | null = null;
 
   public enabled = true;
   public masterVolume = 0.85;
@@ -72,7 +76,69 @@ export class WizardAudio {
   }
 
   public unlock(): void {
-    this.ensureCtx(true);
+    const ctx = this.ensureCtx(true);
+    if (!ctx) return;
+    const state = ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      void ctx.resume().catch(() => {});
+      // Trigger a 1-sample silent buffer inside the user gesture for iOS Safari WebKit.
+      try {
+        const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      } catch {
+        // Ignore if destination is not yet ready
+      }
+    }
+  }
+
+  public resumeIfNeeded(): void {
+    if (!this.ctx) return;
+    const state = this.ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      void this.ctx.resume().catch(() => {});
+    }
+  }
+
+  private async tryDecodeUrl(ctx: AudioContext, url: string): Promise<AudioBuffer | null> {
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const arr = await resp.arrayBuffer();
+      return await ctx.decodeAudioData(arr);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Detect actual Web Audio decodeAudioData() support rather than HTMLAudioElement.canPlayType().
+   * Per WebKit documentation, canPlayType() queries the media element parser and can disagree
+   * with decodeAudioData(), especially on iOS/macOS Safari for Ogg Vorbis / Opus.
+   * Probes the smallest existing clip (pawn_draw.ogg, 12.6 KB) and caches it if decoded so
+   * supported browsers incur zero duplicate downloads and Safari fetches only .m4a (AAC).
+   */
+  private detectPreferredExt(ctx: AudioContext): Promise<AudioExt> {
+    if (this.preferredExtPromise) return this.preferredExtPromise;
+    this.preferredExtPromise = (async () => {
+      const oggBuf = await this.tryDecodeUrl(ctx, `${COMBAT_CUE_BASES.pawn_draw}.ogg`);
+      if (oggBuf) {
+        this.probedPawnDrawBuffer = oggBuf;
+        return '.ogg';
+      }
+      return '.m4a';
+    })();
+    return this.preferredExtPromise;
+  }
+
+  private async loadAudioBuffer(ctx: AudioContext, baseUrl: string): Promise<AudioBuffer | null> {
+    const primaryExt = await this.detectPreferredExt(ctx);
+    const primary = await this.tryDecodeUrl(ctx, `${baseUrl}${primaryExt}`);
+    if (primary) return primary;
+    const fallbackExt: AudioExt = primaryExt === '.ogg' ? '.m4a' : '.ogg';
+    return await this.tryDecodeUrl(ctx, `${baseUrl}${fallbackExt}`);
   }
 
   private syncGains(): void {
@@ -106,8 +172,8 @@ export class WizardAudio {
         this.syncGains();
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx && ((this.ctx.state as string) === 'suspended' || (this.ctx.state as string) === 'interrupted')) {
+      void this.ctx.resume().catch(() => {});
     }
     if (this.ctx && !this.loopsStarted) {
       this.startAtmosphericLoops(this.ctx);
@@ -167,21 +233,22 @@ export class WizardAudio {
 
   private async startEnvironmentalBuffers(ctx: AudioContext): Promise<void> {
     if (!this.ambientGain || !this.musicGain) return;
-    const tracks: Array<{ url: string; bus: 'ambient' | 'music'; gain: number }> = [
-      { url: '/assets/audio/cathedral_ambience.ogg', bus: 'ambient', gain: 0.44 },
-      { url: '/assets/audio/cathedral_wind.ogg', bus: 'ambient', gain: 0.28 },
-      { url: '/assets/audio/hearth_crackle.ogg', bus: 'ambient', gain: 0.22 },
-      { url: '/assets/audio/arcane_hum.ogg', bus: 'music', gain: 0.26 },
-      { url: '/assets/audio/cathedral_theme.ogg', bus: 'music', gain: 0.85 },
+    const tracks: Array<{ base: string; bus: 'ambient' | 'music'; gain: number }> = [
+      { base: '/assets/audio/cathedral_ambience', bus: 'ambient', gain: 0.44 },
+      { base: '/assets/audio/cathedral_wind', bus: 'ambient', gain: 0.28 },
+      { base: '/assets/audio/hearth_crackle', bus: 'ambient', gain: 0.22 },
+      { base: '/assets/audio/arcane_hum', bus: 'music', gain: 0.26 },
+      { base: '/assets/audio/cathedral_theme', bus: 'music', gain: 0.85 },
     ];
 
+    // Resolve codec capability once before downloading the larger music/ambience loops.
+    await this.detectPreferredExt(ctx);
+
     await Promise.all(
-      tracks.map(async ({ url, bus, gain }) => {
+      tracks.map(async ({ base, bus, gain }) => {
         try {
-          const resp = await fetch(url);
-          if (!resp.ok) return;
-          const arr = await resp.arrayBuffer();
-          const buf = await ctx.decodeAudioData(arr);
+          const buf = await this.loadAudioBuffer(ctx, base);
+          if (!buf) return;
           const src = ctx.createBufferSource();
           src.buffer = buf;
           src.loop = true;
@@ -199,15 +266,18 @@ export class WizardAudio {
 
   private async preloadCombatBuffers(ctx: AudioContext): Promise<void> {
     this.combatBuffersLoading = true;
-    const entries = Object.entries(COMBAT_CUE_URLS) as Array<[CombatCueKey, string]>;
+    await this.detectPreferredExt(ctx);
+    const entries = Object.entries(COMBAT_CUE_BASES) as Array<[CombatCueKey, string]>;
     await Promise.all(
-      entries.map(async ([key, url]) => {
+      entries.map(async ([key, base]) => {
         try {
-          const resp = await fetch(url);
-          if (!resp.ok) return;
-          const arr = await resp.arrayBuffer();
-          const buf = await ctx.decodeAudioData(arr);
-          this.combatBuffers.set(key, buf);
+          if (key === 'pawn_draw' && this.probedPawnDrawBuffer) {
+            this.combatBuffers.set(key, this.probedPawnDrawBuffer);
+            this.probedPawnDrawBuffer = null;
+            return;
+          }
+          const buf = await this.loadAudioBuffer(ctx, base);
+          if (buf) this.combatBuffers.set(key, buf);
         } catch {
           // Procedural fallback remains available
         }

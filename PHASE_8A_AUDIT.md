@@ -70,9 +70,9 @@
 
 ## 5. Actionable Plan for Phase 8B–8E
 
-- **Phase 8B — Cross-Browser Audio & Viewport Hardening:** Add `.m4a` (AAC) or `.mp3` audio fallbacks with capability detection (`canPlayType`) so Safari/iOS skips `.ogg` downloads; add `viewport-fit=cover`, `env(safe-area-inset-*)` padding, and replace `100vh` with `100dvh` (+ `100vh` fallback) in `src/style.css`.
+- **Phase 8B — Cross-Browser Audio & Viewport Hardening:** Per official WebKit docs, `HTMLAudioElement.canPlayType()` tests the media element parser and can disagree with Web Audio `decodeAudioData()`; Ogg Vorbis has no `decodeAudioData()` support in Safari/iOS WebKit, whereas AAC (`.m4a`) is fully supported. Probes `pawn_draw.ogg` (12.6 KB) via `decodeAudioData()` once to select `.ogg` vs `.m4a` with zero duplicate bulk downloads, per-track fallback, iOS gesture unlock (`resume()` + 1-sample silent buffer + `interrupted` recovery), `viewport-fit=cover`, `env(safe-area-inset-*)`, and `100dvh` (+ `100vh` fallback).
 - **Phase 8C — Pixel Caps, Preset Calibration & Auto-Quality Safety:** Enforce total pixel-area caps per tier in `resizeRenderer()`, raise `Low` mobile floor for crisp retina readability, default `Medium` at ≥1080p to `0.85` scale, and stop `updateAutoQuality()` from triggering full `installArena()` rebuilds mid-match (scale resolution / toggle particles & shadows first; defer geometry swaps to lobby/reset).
-- **Phase 8D — Payload & Memory Efficiency:** Audit hall/audio retention across `A → B → C → legacy` switches (investigate 62–125 MiB heap), remove unused duplicate `_high` or `_opt` GLBs where only one is needed, and evaluate Meshopt/Draco compression (free, static-compatible).
+- **Phase 8D — Compression & Lazy Loading Benchmarks:** Benchmark before adopting: **KTX2/Basis** GPU texture compression, **Meshopt vs Draco** decoding speed & size, **lazy-loading Stockfish** (6.94 MB `.wasm`) and hall-specific assets, and heap retention across hall switches. Retain WebGL2 and free-tier Cloudflare hosting.
 - **Phase 8E — Validation & Private Beta Redeploy:** Verify cross-browser matrix + sustained mobile-emulated run, run `npm run build` + unit/wire tests, update `docs/ONLINE.md`, and redeploy only after approval.
 
 ---

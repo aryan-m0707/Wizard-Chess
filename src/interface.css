@@ -5,6 +5,19 @@
   --slate: #171b24;
   --ink-secondary: #c1c6d0;
 }
+#app { min-height: 100vh; min-height: 100dvh; }
+.hud-bar {
+  padding-top: max(0px, env(safe-area-inset-top, 0px));
+  padding-left: max(0px, env(safe-area-inset-left, 0px));
+  padding-right: max(0px, env(safe-area-inset-right, 0px));
+}
+.hud-hint { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.main-menu {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
 #app :focus-visible { outline: 2px solid #aadeff; outline-offset: 2px; }
 .menu-scrim { background: linear-gradient(90deg,#070911fa, #090b14e8 28%, #080a1340 68%, #080a1311); }
 .menu-column { width: clamp(310px,30vw,460px); gap: clamp(20px,5vh,54px); }

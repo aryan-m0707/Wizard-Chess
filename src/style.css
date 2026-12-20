@@ -525,18 +525,20 @@ input:focus-visible,
 }
 
 .hud-left {
-  left: 16px;
+  left: max(16px, env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 
 .hud-right {
-  right: 16px;
+  right: max(16px, env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 
 .wing-section {

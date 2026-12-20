@@ -1219,11 +1219,12 @@ export class WizardChessGame {
   }
 
   private bindEvents(): void {
-    const unlockAudioOnce = () => {
+    const unlockAudio = () => {
       this.audio.unlock();
     };
-    window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
-    window.addEventListener('keydown', unlockAudioOnce, { once: true });
+    window.addEventListener('pointerdown', unlockAudio);
+    window.addEventListener('touchend', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio);
 
     // Subtle UI hover/click audio polish
     document.addEventListener(
@@ -1239,6 +1240,7 @@ export class WizardChessGame {
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.controls.cancelWheelZoom();
+      else this.audio.resumeIfNeeded();
       this.updateMatchClock();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;

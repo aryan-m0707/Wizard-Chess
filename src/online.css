@@ -32,7 +32,7 @@
 #room-code { text-transform:uppercase; }
 #app[data-online] :is(#btn-undo,#btn-new-game,#btn-open-menu,#btn-play-again,.hud-brand,.hud-hint,[data-tab=match],[data-tab=showcase]) { display:none; }
 #room-status {
-  position:fixed; z-index:14; left:16px; top:16px;
+  position:fixed; z-index:14; left:max(16px, env(safe-area-inset-left, 0px)); top:max(16px, env(safe-area-inset-top, 0px));
   width:auto; max-width:29vw; padding-inline:10px;
   background:#121520f7; color:#ffe3ab; overflow:hidden;
   display:block; text-overflow:ellipsis;
@@ -45,7 +45,7 @@
   #room-status { max-width:43vw; }
 }
 @media(max-width:640px) {
-  #room-status { top:8px; left:8px; height:40px; font-size:12px; max-width:calc(100vw - 196px); }
+  #room-status { top:max(8px, env(safe-area-inset-top, 0px)); left:max(8px, env(safe-area-inset-left, 0px)); height:40px; font-size:12px; max-width:calc(100vw - 196px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); }
   #app[data-online] .hud-actions { justify-self:end; }
 }
 @media(max-height:690px) and (min-height:581px) {
