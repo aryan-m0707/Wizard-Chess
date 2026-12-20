@@ -5,6 +5,8 @@ import {createRoom,join,command,snapshot,seat} from '../server/room.mjs';
 const options = {color:'b',clock:'300+5',hall:'B'};
 test('only two private seats, names never confer access',()=>{
   const r=createRoom('code','host',options,0);
+  assert.equal(seat(r,undefined),undefined);
+  assert.throws(()=>join(r,undefined,1));
   assert.equal(join(r,'guest',1),'w');
   assert.equal(join(r,'host',1),'b');
   assert.throws(()=>join(r,'third',1));

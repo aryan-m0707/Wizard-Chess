@@ -14,11 +14,12 @@ export function createRoom(code, id, options, now) {
 }
 
 export function seat(room, id) {
+  if (!id) return undefined;
   return ['w','b'].find(side => room.seats[side]?.id === id);
 }
 
 export function join(room, id, now) {
-  if (!room || now >= room.expires) throw Error('Room missing or expired.');
+  if (!id || !room || now >= room.expires) throw Error('Room missing or expired.');
   const existing = seat(room,id);
   if (existing) return existing;
   const side = room.seats.w ? 'b' : 'w';

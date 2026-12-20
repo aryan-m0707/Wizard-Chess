@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export type PieceColor = 'w' | 'b';
 export type PieceType = 'p' | 'r' | 'n' | 'b' | 'q' | 'k';
-export type GameMode = 'ai' | 'local';
+export type GameMode = 'ai' | 'local' | 'online';
 
 export const SQUARE_SIZE = 1.2;
 export const BOARD_SIZE = SQUARE_SIZE * 8;

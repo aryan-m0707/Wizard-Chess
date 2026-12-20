@@ -18,6 +18,8 @@ export default {
     const origin = request.headers.get('Origin');
     if (!origin || !env.ORIGINS.split(',').includes(origin)) return new Response(null,{status:403});
     if (!env.GUEST_SECRET || env.GUEST_SECRET.length < 32) return new Response(null,{status:503});
+    const ip = request.headers.get('CF-Connecting-IP') || 'dev';
+    if (!(await env.CONNECTIONS.limit({key:ip})).success) return new Response(null,{status:429});
     const url = new URL(request.url);
     const key = await crypto.subtle.importKey('raw',bytes.encode(env.GUEST_SECRET),
       {name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -96,8 +98,18 @@ export class Room extends DurableObject {
     const now = Date.now();
     if (this.room.expires <= now) return this.alarm();
     if (expireClock(this.room,now)) return this.save();
+    const client = ws.deserializeAttachment();
+    if (!client.window || now-client.window > 10000) {
+      client.window = now;
+      client.count = 0;
+    }
+    if (++client.count > 40) return ws.close(4003,'Too many requests');
+    ws.serializeAttachment(client);
+    if (data === 'ping') return ws.send(JSON.stringify({pong:now}));
     let msg;
     try { msg = JSON.parse(data); } catch { return ws.close(4003,'Invalid message'); }
+    if (!msg || typeof msg !== 'object') return ws.close(4003,'Invalid message');
+    if (msg.type === 'loaded' && this.room.phase !== 'loading') return;
     try {
       command(this.room,side,msg,now,this.sockets().map(s=>this.side(s)));
     } catch (e) {

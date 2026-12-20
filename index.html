@@ -43,6 +43,7 @@
               <span>Resume Match</span>
               <small class="menu-item-meta" id="menu-continue-meta"></small>
             </button>
+            <button class="menu-item" id="friends-open">Play with Friends</button>
             <button class="menu-item" id="btn-menu-settings">
               <span>Settings</span>
             </button>
@@ -763,6 +764,53 @@
       </div>
 
       <!-- Prepare New Match Modal -->
+      <button class="hud-btn" id="room-status" aria-label="Open online match controls" hidden></button>
+      <dialog id="friends" aria-labelledby="friends-heading">
+        <header><h2 id="friends-heading">Play with Friends</h2>
+          <button id="friends-close" aria-label="Close room panel">×</button>
+        </header>
+        <div class="guest-row">
+          <label>Guest name<input id="guest-name" maxlength="20" autocomplete="nickname" placeholder="Your name"></label>
+          <button class="rpg-btn-slate" id="guest-save" hidden>Rename</button>
+        </div>
+        <section id="room-entry">
+          <h3>Host a private match</h3>
+          <label>Hall<select id="room-hall">
+            <option value="B">Celestial Sanctum</option><option value="A">Royal Forbidden Cathedral</option>
+            <option value="C">Forgotten Wizard’s Chamber</option><option value="legacy">Legacy Cathedral</option>
+          </select></label>
+          <div class="guest-row">
+            <label>Your side<select id="room-color"><option value="w">Marble · White</option><option value="b">Obsidian · Black</option></select></label>
+            <label>Clock<select id="room-clock">
+              <option value="180+0">3 + 0</option><option value="180+2">3 + 2</option>
+              <option value="300+0" selected>5 + 0</option><option value="300+5">5 + 5</option>
+              <option value="600+0">10 + 0</option><option value="600+5">10 + 5</option>
+              <option value="900+10">15 + 10</option><option value="0+0">Unlimited</option>
+            </select></label>
+          </div>
+          <button id="room-create" class="rpg-btn-brass">Create room</button>
+          <h3>Have an invitation?</h3>
+          <div class="guest-row">
+            <input id="room-code" aria-label="Room code" placeholder="Room code" autocomplete="off" maxlength="16">
+            <button id="room-join" class="rpg-btn-slate">Join room</button>
+          </div>
+        </section>
+        <section id="room-seats" hidden>
+          <div id="room-invite" class="guest-row"><strong id="room-key"></strong><button class="rpg-btn-slate" id="room-copy">Copy link</button></div>
+          <h3 id="room-summary"></h3>
+          <p>White <span id="seat-w"></span></p>
+          <p>Black <span id="seat-b"></span></p>
+          <small>Both players must be ready. Starting replaces your current match. Online clocks continue during menus and disconnections.</small>
+          <button id="room-ready" class="rpg-btn-brass">Ready</button>
+          <div id="room-actions" class="guest-row">
+            <button id="room-draw" class="rpg-btn-slate">Offer draw</button>
+            <button id="room-resign" class="rpg-btn-slate">Resign</button>
+          </div>
+          <button id="room-leave" class="rpg-btn-slate">Leave room</button>
+        </section>
+        <p id="room-note" role="status"></p>
+      </dialog>
+
       <div class="modal-backdrop hidden" id="new-match-modal" role="dialog" aria-modal="true" aria-labelledby="new-match-title">
         <div class="modal-card modal-new-match rpg-modal">
           <div class="rpg-topbar">

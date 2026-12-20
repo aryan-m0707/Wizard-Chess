@@ -1,3 +1,4 @@
+import { Online, type RoomState } from '../online';
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -89,7 +90,7 @@ interface MatchEndingDetails {
   outcome: 'victory' | 'defeat' | 'draw';
   winner: PieceColor | null;
   loser: PieceColor | null;
-  kind: 'checkmate' | 'timeout' | 'draw';
+  kind: 'checkmate' | 'timeout' | 'draw' | 'resign';
   title: string;
   kicker: string;
   reason: string;
@@ -444,7 +445,7 @@ export class WizardChessGame {
     this.syncSettingsUIFromState();
     this.updateHUD();
     this.openMainMenu(false);
-    void this.initAssetsAndStart();
+    void this.initAssetsAndStart().then(()=>this.online.init());
     this.animateLoop();
   }
 
@@ -1169,6 +1170,7 @@ export class WizardChessGame {
 
   private openSettingsTab(tabName: 'match' | 'graphics' | 'audio' | 'camera' | 'showcase'): void {
     if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion || this.isDraggingPiece) return;
+    if (this.gameMode === 'online') tabName = 'graphics';
     this.syncSettingsUIFromState();
     const tabs = this.settingsModalEl.querySelectorAll('.tab-btn');
     const panels = this.settingsModalEl.querySelectorAll('.tab-panel');
@@ -1378,6 +1380,10 @@ export class WizardChessGame {
       this.openMainMenu(true);
     });
     document.getElementById('btn-rematch')!.addEventListener('click', () => {
+      if (this.gameMode === 'online') {
+        this.online.send({type:'rematch',ready:!this.online.me?.ready});
+        return;
+      }
       this.audio.playMatchStart();
       this.setClockModalVisible(this.gameOverModalEl, false);
       void this.startConfiguredMatch(this.gameMode, this.humanColor, this.prefs.timeControlSec, this.prefs.timeIncrementSec);
@@ -1392,6 +1398,7 @@ export class WizardChessGame {
       this.enterBattleReview();
     });
     document.getElementById('btn-result-menu')!.addEventListener('click', () => {
+      if (this.gameMode === 'online') return this.online.leave();
       this.setClockModalVisible(this.gameOverModalEl, false);
       this.openMainMenu(true);
     });
@@ -1735,7 +1742,7 @@ export class WizardChessGame {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (this.appEl.inert) return;
+      if (this.appEl.inert || document.querySelector('#friends[open]')) return;
       const dialog = document.querySelector<HTMLElement>('.modal-backdrop:not(.hidden)');
       if (dialog && e.key === 'Tab') {
         const items = Array.from(dialog.querySelectorAll<HTMLElement>(
@@ -1751,7 +1758,8 @@ export class WizardChessGame {
       if (e.target instanceof HTMLElement && e.target.matches('.tab-btn') && e.key.startsWith('Arrow')) {
         e.preventDefault();
         const step = ['ArrowLeft', 'ArrowUp'].includes(e.key) ? -1 : 1;
-        const next = tabs[(Array.from(tabs).indexOf(e.target) + step + tabs.length) % tabs.length] as HTMLElement;
+        const visible = Array.from(tabs).filter(tab=>tab.getClientRects().length);
+        const next = visible[(visible.indexOf(e.target) + step + visible.length) % visible.length] as HTMLElement;
         next.focus();
         next.click();
         return;
@@ -1809,6 +1817,75 @@ export class WizardChessGame {
     });
   }
 
+  private online = new Online(state => this.applyRoom(state), () => this.exitRoom());
+  private roomRound = 0;
+
+  private exitRoom(): void {
+    this.roomRound = 0;
+    this.matchStarted = false;
+    this.gameMode = 'local';
+    this.pendingPromotion = null;
+    this.setClockModalVisible(this.promoModalEl, false);
+    this.setClockModalVisible(this.settingsModalEl, false);
+    this.openMainMenu(false);
+    this.resetMatch();
+    this.controls.enabled = false;
+    document.getElementById('btn-rematch')!.textContent = 'Rematch';
+  }
+
+  private async applyRoom(r: RoomState): Promise<void> {
+    const fresh = this.roomRound !== r.round;
+    if (fresh) {
+      this.roomRound = r.round;
+      this.setClockModalVisible(this.settingsModalEl, false);
+      await this.startConfiguredMatch('online',r.side,r.base,r.inc,r.hall);
+      if (this.online.state?.code !== r.code) return this.exitRoom();
+    }
+    const ply = this.chess.history().length;
+    // A live event runs the existing animation once. Restore missed history without replaying a backlog.
+    if (!fresh && r.moves.length === ply + 1) {
+      const u = r.moves[ply];
+      await this.performMove(u.slice(0,2),u.slice(2,4),u[4] as 'q'|'r'|'b'|'n'|undefined,true);
+    }
+    if (this.online.state?.code !== r.code) return;
+    if (this.chess.fen() !== r.fen || this.chess.history().length !== r.moves.length) {
+      this.chess.reset();
+      for (const u of r.moves) {
+        this.chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
+        this.lastMoveSquares = [u.slice(0,2),u.slice(2,4)];
+      }
+      this.clearDragState();
+      this.clearSelection();
+      this.syncBoardFromChess();
+      this.recomputeCapturedFromBoard();
+      this.refreshHighlights();
+      this.updateHUD();
+    }
+    this.updateMatchClock();
+    this.syncClockVisuals();
+    if (!r.result || this.matchEnded) return;
+    this.pendingPromotion = null;
+    this.setClockModalVisible(this.promoModalEl,false);
+    this.setClockModalVisible(this.settingsModalEl,false);
+    this.clearDragState();
+    this.clearSelection();
+    this.matchStartTimeMs = performance.now() - (r.result.at-r.start);
+    if (this.chess.isGameOver()) return this.triggerChessGameOver();
+    const {winner,reason} = r.result;
+    const won = winner === this.humanColor;
+    const timeout = reason === 'timeout';
+    if (timeout) this.cathedral?.setBrazierExtinguished(r.turn);
+    await this.runUnifiedMatchEnding({
+      kind:!winner?'draw':timeout?'timeout':'resign',
+      outcome:!winner?'draw':won?'victory':'defeat',
+      winner, loser:!winner?null:winner==='w'?'b':'w',
+      kicker:!winner?'Draw':won?'Victory':'Defeat',
+      title:!winner?'A Kingdom Undivided.':won?'Your Kingdom Prevails.':'The Crown Has Fallen.',
+      reason:timeout ? (winner?'Time expired.':'Time expired with insufficient material.') :
+        winner ? (won?'Your opponent resigned.':'You resigned.') : 'Draw by agreement.'
+    });
+  }
+
   private async startConfiguredMatch(
     mode: GameMode,
     side: PieceColor,
@@ -1820,11 +1897,13 @@ export class WizardChessGame {
     this.showLoading(environment);
     this.engine.cancelSearch();
     this.gameMode = mode;
-    this.prefs.environment = environment;
     this.humanColor = side;
-    this.prefs.timeControlSec = timeSec;
-    this.prefs.timeIncrementSec = timeSec > 0 ? incSec : 0;
-    this.savePreferences();
+    if (mode !== 'online') {
+      this.prefs.environment = environment;
+      this.prefs.timeControlSec = timeSec;
+      this.prefs.timeIncrementSec = timeSec > 0 ? incSec : 0;
+      this.savePreferences();
+    }
 
     const startingGeneration = ++this.aiGeneration;
     this.clockOwner = null;
@@ -1871,7 +1950,7 @@ export class WizardChessGame {
   }
 
   private getCameraPresets(): CameraPreset[] {
-    const isBlackHome = this.gameMode === 'ai' && this.humanColor === 'b';
+    const isBlackHome = this.gameMode !== 'local' && this.humanColor === 'b';
     const zSign = isBlackHome ? -1 : 1;
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const distScale = distanceScale(aspect, this.cathedral?.id ?? this.prefs.environment);
@@ -1934,6 +2013,11 @@ export class WizardChessGame {
       this.chess.isGameOver()
     ) {
       return false;
+    }
+    if (this.gameMode === 'online') {
+      const r = this.online.state;
+      if (!r || !this.online.connected || this.online.pending || r.phase !== 'play' ||
+          r.turn !== this.humanColor || r.fen !== this.chess.fen()) return false;
     }
     if (this.gameMode === 'local') return true;
     return this.chess.turn() === this.humanColor;
@@ -2206,8 +2290,12 @@ export class WizardChessGame {
     return { pos, target };
   }
 
-  private async performMove(fromSq: string, toSq: string, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
+  private async performMove(fromSq: string, toSq: string, promotion?: 'q' | 'r' | 'b' | 'n', approved = false): Promise<void> {
     if (this.isAnimating) return;
+    if (this.gameMode === 'online' && !approved) {
+      if (this.isHumanTurn()) this.online.send({type:'move',uci:fromSq+toSq+(promotion || '')});
+      return;
+    }
     this.updateMatchClock();
     if (this.matchEnded || this.clockExpired) return;
     if (this.aiTimerId !== null) {
@@ -2223,7 +2311,7 @@ export class WizardChessGame {
     this.isAnimating = true;
     this.clearSelection();
     this.clockSnapshots.push(prevClocks);
-    if (this.prefs.timeControlSec > 0 && this.prefs.timeIncrementSec > 0) {
+    if (!approved && this.prefs.timeControlSec > 0 && this.prefs.timeIncrementSec > 0) {
       const incMs = this.prefs.timeIncrementSec * 1000;
       if (move.color === 'w') this.whiteTimeMs += incMs;
       else this.blackTimeMs += incMs;
@@ -2319,6 +2407,7 @@ export class WizardChessGame {
       this.audio.playCheck();
     }
 
+    if (approved) return;
     if (this.chess.isGameOver()) {
       void this.triggerChessGameOver();
       return;
@@ -2379,6 +2468,7 @@ export class WizardChessGame {
   }
 
   private undoMove(): void {
+    if (this.gameMode === 'online') return;
     if (this.isAnimating || this.isEndingCinematic || this.reviewActive || this.mainMenuOpen) return;
 
     this.aiGeneration++;
@@ -2503,6 +2593,12 @@ export class WizardChessGame {
   }
 
   private updateMatchClock(): void {
+    if (this.gameMode === 'online' && this.online.state) {
+      this.clockOwner = this.isClockRunning() ? this.online.state.turn : null;
+      this.whiteTimeMs = this.online.time('w');
+      this.blackTimeMs = this.online.time('b');
+      return;
+    }
     const now = performance.now();
     const elapsed = now - this.clockSampleMs;
     const owner = this.clockOwner;
@@ -2520,6 +2616,7 @@ export class WizardChessGame {
   }
 
   private isClockRunning(): boolean {
+    if (this.gameMode === 'online') return this.online.state?.phase === 'play' && !!this.online.state.base;
     if (!this.matchStarted || this.mainMenuOpen || this.reviewActive || this.matchEnded || this.isEndingCinematic) return false;
     if (this.prefs.timeControlSec <= 0) return false;
     if (this.clockExpired || this.chess.isGameOver()) return false;
@@ -2539,9 +2636,9 @@ export class WizardChessGame {
     const state: ClockVisualState = {
       whiteMs: this.whiteTimeMs,
       blackMs: this.blackTimeMs,
-      activeColor: this.chess.turn(),
+      activeColor: this.gameMode === 'online' ? this.online.state!.turn : this.chess.turn(),
       running: this.isClockRunning(),
-      unlimited: this.prefs.timeControlSec <= 0,
+      unlimited: this.gameMode === 'online' ? !this.online.state?.base : this.prefs.timeControlSec <= 0,
     };
     this.cathedral?.setClockState(state);
     this.clockLabels?.forEach((label, index) => {
@@ -2875,6 +2972,7 @@ export class WizardChessGame {
 
     const info = getEloRankInfo(this.prefs.aiElo);
     document.getElementById('stat-opponent')!.textContent =
+      this.gameMode === 'online' ? this.online.opponent?.name || 'Guest' :
       this.gameMode === 'ai' ? `${info.name} · ${this.prefs.aiElo} Elo` : 'Two Players (Local)';
 
     const plies = this.chess.history().length;
@@ -2884,7 +2982,7 @@ export class WizardChessGame {
 
     const clockCell = document.getElementById('stat-clock-cell')!;
     const clockVal = document.getElementById('stat-clock')!;
-    if (this.prefs.timeControlSec <= 0) {
+    if (this.gameMode === 'online' ? !this.online.state?.base : this.prefs.timeControlSec <= 0) {
       clockCell.classList.remove('hidden');
       clockVal.textContent = 'Unlimited';
     } else {

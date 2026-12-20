@@ -1,0 +1,63 @@
+#friends, #friends input, #friends select {
+  background:#10131c;
+  color:#fff0ce;
+  border:1px solid #967b4a;
+  color-scheme:dark;
+}
+#friends {
+  width:min(94vw,480px);
+  max-height:92dvh;
+  overflow:auto;
+  padding:clamp(16px,4vw,28px);
+  margin:auto;
+  box-shadow:inset 0 0 0 4px #11151f,inset 0 0 0 5px #493a26,0 18px 50px #000a;
+}
+#friends::backdrop { background:#050810bd; }
+#friends header,.guest-row,#friends p { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+#friends [hidden], #room-status[hidden] { display:none; }
+#friends h2,#friends h3,#room-key { font:600 21px var(--font-display); color:var(--brass); }
+#friends h3 { margin:20px 0 10px; font-size:15px; }
+#friends label { font-size:13px; color:#ddd4c2; flex:1; min-width:0; display:block; }
+#friends input,#friends select { display:block; width:100%; min-width:0; margin-top:5px; padding:8px; font:14px var(--font-sans); }
+#friends select,#friends button,#friends input { min-height:42px; }
+#friends-close { width:42px; font-size:26px; color:#e9cf9d; }
+.guest-row { align-items:end; margin:12px 0; }
+.guest-row button { flex-shrink:0; }
+#room-key { font:600 clamp(14px,4vw,20px) monospace; letter-spacing:.06em; align-self:center; user-select:all; }
+#friends section > button { width:100%; margin-top:10px; }
+#friends small,#friends span { color:#c9d1df; line-height:1.5; overflow-wrap:anywhere; text-align:right; }
+#friends p { margin:12px 0; font-size:14px; }
+#friends #room-note { color:#ffda97; margin:10px 0 0; }
+#room-note:empty { display:none; }
+#room-code { text-transform:uppercase; }
+#app[data-online] :is(#btn-undo,#btn-new-game,#btn-open-menu,#btn-play-again,.hud-brand,.hud-hint,[data-tab=match],[data-tab=showcase]) { display:none; }
+#room-status {
+  position:fixed; z-index:14; left:16px; top:16px;
+  width:auto; max-width:29vw; padding-inline:10px;
+  background:#121520f7; color:#ffe3ab; overflow:hidden;
+  display:block; text-overflow:ellipsis;
+}
+#app[data-online] .hud-turn-wrap { grid-column:2; }
+#app[data-online] .hud-actions { grid-column:3; }
+@media(max-width:1040px) {
+  #app[data-online] .hud-turn-wrap { grid-column:1 / -1; }
+  #app[data-online] .hud-actions { grid-column:2; }
+  #room-status { max-width:43vw; }
+}
+@media(max-width:640px) {
+  #room-status { top:8px; left:8px; height:40px; font-size:12px; max-width:calc(100vw - 196px); }
+  #app[data-online] .hud-actions { justify-self:end; }
+}
+@media(max-height:690px) and (min-height:581px) {
+  .menu-column { gap:12px; }
+  .menu-item { min-height:40px; padding:6px; }
+  .menu-title { font-size:42px; }
+}
+
+@media (max-height:500px) and (orientation:landscape) {
+  #app[data-online] .hud-bar { justify-content:flex-end; }
+  #app[data-online] .hud-turn-wrap { position:absolute; left:50%; transform:translateX(-50%); }
+  #room-status { max-width:calc(50vw - 112px); top:10px; }
+}
+#friends button:disabled { opacity:.65; cursor:default; }
+#friends #room-note { line-height:1.4; }

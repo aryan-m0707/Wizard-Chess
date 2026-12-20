@@ -194,3 +194,9 @@ Added a local Worker with signed anonymous identities, two private seats per roo
 
 ### 7B - Server match state
 Added authoritative chess.js moves, presentation allowances, server clock deadlines, ending adjudication, round and ply guards, and two-party rematches. All 31 tests and the production build passed. Verified matching FEN and clock anchors across two local Edge sessions.
+
+### 7C - Online integration and release checks
+
+- Added Play with Friends, invitations, lobby readiness, automatic guest and position recovery, two-party draw and rematch controls, and server clock projection. Kept the local move presentation path and disabled offline-only actions in rooms. Limited upgrades and message bursts. No signing key is tracked.
+- All 31 Node tests, production build, Worker dry run, local two-profile Edge play and offline regression checks passed. Verified a capture, full reload, disconnect, swapped rematch, and live special moves. Checked desktop and emulated phone layouts in both orientations. Short idle samples with two concurrent game renderers on one Iris Xe varied from 32.5 to 51.8 FPS. These are local measurements only.
+- [Hosting guide](docs/ONLINE.md). Cloudflare and Netlify publication and real-device testing remain outstanding. No services were deployed.
