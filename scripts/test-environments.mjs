@@ -181,8 +181,9 @@ test('Auto requires sustained pressure, respects cooldowns and never upscales on
   const noop = () => {};
   const game = Object.assign(Object.create(WizardChessGame.prototype), {
     appEl: { inert: false }, prefs: { quality: 'auto', autoOverrides: [] },
+    isDiscreteGpu: true, matchStarted: false, matchEnded: false, cathedral: { id: 'B' },
     autoLowFpsStreak: 0, autoHighFpsStreak: 0, autoLastSwitchTime: 0,
-    resizeRenderer: noop, applyGraphicsSettings: noop, updateQualityStatusUI: noop, syncSettingsUIFromState: noop,
+    resizeRenderer: noop, resizeShadowMap: noop, applyGraphicsSettings: noop, updateQualityStatusUI: noop, syncSettingsUIFromState: noop,
   });
   const sample = (end, count = 6, good = false) => {
     for (let i = count - 1; i >= 0; i--) game.updateAutoQuality(good ? 60 : 16, good ? 17 : 65, end - i*.5);
@@ -195,30 +196,48 @@ test('Auto requires sustained pressure, respects cooldowns and never upscales on
   sample(14);
   assert.equal(game.prefs.renderScale,.9);
   sample(19);
+  assert.equal(game.prefs.renderScale,.85);
   sample(28);
-  assert.equal(game.prefs.renderScale,.72);
-  game.isDraggingPiece = true;
+  assert.equal(game.prefs.renderScale,.78);
   sample(37);
+  assert.equal(game.prefs.renderScale,.7);
+  sample(46);
+  assert.equal(game.prefs.renderScale,.62);
+  // Effect step-downs before tier downgrade
+  sample(55);
+  assert.equal(game.prefs.bloomIntensity,0);
+  sample(64);
+  assert.equal(game.prefs.particleQuality,'medium');
+  sample(73);
+  assert.equal(game.prefs.particleQuality,'low');
+  sample(82);
+  assert.equal(game.prefs.shadowQuality,'medium');
+  sample(91);
+  assert.equal(game.prefs.shadowQuality,'low');
+  sample(100);
+  assert.equal(game.prefs.shadowQuality,'off');
+  game.isDraggingPiece = true;
+  sample(109);
   assert.equal(game.effectiveQuality,'high');
   game.isDraggingPiece = false;
-  sample(41);
+  sample(113);
   assert.equal(game.effectiveQuality,'medium');
-  assert.equal(game.prefs.renderScale,.72);
-  sample(50,14,true);
-  assert.equal(game.prefs.renderScale,.72);
-  sample(60,14,true);
-  assert.equal(game.prefs.renderScale,.8);
+  assert.equal(game.prefs.renderScale,.62);
+  sample(122,14,true);
+  assert.equal(game.prefs.renderScale,.62);
+  sample(132,14,true);
+  assert.equal(game.prefs.renderScale,.7);
   Object.assign(game.prefs, {
     autoOverrides: ['renderScale','particleQuality','bloomIntensity','shadowQuality'],
     renderScale: .85, particleQuality: 'medium', bloomIntensity: .21, shadowQuality: 'low',
   });
   const saved = { ...game.prefs };
-  sample(71);
+  sample(145);
   assert.equal(game.effectiveQuality,'low');
   assert.deepEqual(game.prefs,saved);
   game.prefs.quality = 'high';
   game.applyTierPresetDefaults('high');
-  sample(101,40);
+  sample(175,40);
   assert.equal(game.effectiveQuality,'high');
   assert.equal(game.prefs.renderScale,1);
 });
