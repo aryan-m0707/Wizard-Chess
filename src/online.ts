@@ -12,7 +12,7 @@ export interface RoomState {
 const el = (id:string) => document.getElementById(id)!;
 const field = (id:string) => el(id) as HTMLInputElement;
 const setting = (import.meta as ImportMeta & {env:{VITE_ROOM_SERVER?:string}}).env.VITE_ROOM_SERVER;
-const endpoint = setting || (['localhost','127.0.0.1'].includes(globalThis.location?.hostname) ? 'http://127.0.0.1:8787' : '');
+const endpoint = setting || (['localhost','127.0.0.1'].includes(globalThis.location?.hostname) ? 'http://127.0.0.1:8787' : (globalThis.location?.origin || ''));
 // Storage restrictions must not prevent local chess from starting.
 function guestStorage() {
   try {
@@ -137,7 +137,11 @@ export class Online {
     try {
       let token = storage?.getItem(guestKey);
       if (!token) {
-        const res = await fetch(endpoint+'/guest',{method:'POST',signal:AbortSignal.timeout(9000)});
+        const res = await fetch(endpoint+'/guest',{method:'POST',credentials:'same-origin',signal:AbortSignal.timeout(9000)});
+        if (res.status === 401 || res.status === 403) {
+          this.failed('Private beta access expired. Reload to sign in again.');
+          return;
+        }
         if (!res.ok) throw Error();
         token = await res.text();
         if (gen !== this.generation) return;

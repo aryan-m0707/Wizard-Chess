@@ -9,7 +9,20 @@ With Node 22.12+ and npm, run `npm ci` in the project root. Keep two terminals o
 
 Use two browser profiles or one normal and one private window. In **Play with Friends**, enter a guest name, select a hall, color and clock, then create a room. Share the link or code privately. Both players select **Ready**. Starting replaces the local match. The opponent button opens rename, draw and resignation controls. Rematching requires both players and swaps colors.
 
-## First hosted release
+## Private Beta (Cloudflare Workers + Static Assets)
+
+The current private beta hosts both the static `dist/` frontend and the SQLite Durable Object room backend on a single free-tier Cloudflare Worker:
+
+- **URL:** `https://wizard-chess-rooms.aryan-wizard-chess.workers.dev`
+- **Access restriction:** Gated by the `BETA_CODE` Worker secret via a signed `HttpOnly; Secure; SameSite=Lax` cookie (`wc_beta`, 30-day TTL). Unauthenticated HTML/API/asset/WebSocket requests are blocked (`401`/`403`), and `robots.txt` + `X-Robots-Tag: noindex, nofollow` prevent indexing.
+- **Inviting friends:** Share the `#room=<code>` invite link and the private `BETA_CODE` separately. The invite fragment is preserved across the beta gate login and automatically opens **Play with Friends** with the code filled in.
+- **Secrets (never commit):**
+  - `npx wrangler secret put GUEST_SECRET` — signs anonymous guest seat tokens (rotating invalidates existing seats).
+  - `npx wrangler secret put BETA_CODE` — controls private beta access (rotating invalidates existing beta cookies).
+- **Local launcher:** `run.bat` prepares `.dev.vars` (`GUEST_SECRET` + local `ORIGINS`), starts `npm run rooms` on `127.0.0.1:8787`, waits until ready, and launches Vite dev (`--force`) on `127.0.0.1:5173` from live source so outdated builds are never loaded.
+- **Redeploy after updates:** `npm run build && npx wrangler deploy`
+
+## First hosted release (alternate split Netlify + Worker setup)
 
 These steps publish services. Only run them when ready to release.
 
