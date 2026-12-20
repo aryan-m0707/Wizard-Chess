@@ -274,9 +274,16 @@ export class WizardChessGame {
   private shadowIdleCounter = 0;
   private modalThrottleCounter = 0;
   private contextLost = false;
+  private isDiscreteGpu = false;
+  private pendingAutoTier?: CathedralQualityTier;
+  private readonly isCoarseTouch =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 1);
   private readonly isMobileOrLowCore =
     typeof navigator !== 'undefined' &&
-    (/mobi|android|iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.hardwareConcurrency || 4) <= 4);
+    (/mobi|android|iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches)) ||
+      (navigator.hardwareConcurrency || 0) > 0 && navigator.hardwareConcurrency <= 4);
 
   private pendingPromotion: { from: string; to: string } | null = null;
   private pointerDownPos = new THREE.Vector2();
@@ -425,19 +432,18 @@ export class WizardChessGame {
       }
     });
 
-    let isDiscreteGpu = false;
     try {
       const gl = this.renderer.getContext();
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '').toLowerCase() : '';
-      isDiscreteGpu = /nvidia|radeon|rx |rtx|gtx|geforce/.test(rendererStr);
+      this.isDiscreteGpu = /nvidia|radeon|rx |rtx|gtx|geforce/.test(rendererStr);
     } catch {
-      isDiscreteGpu = false;
+      this.isDiscreteGpu = false;
     }
 
     const renderTarget = new THREE.WebGLRenderTarget(1, 1, {
       type: THREE.HalfFloatType,
-      samples: isDiscreteGpu ? 2 : 0,
+      samples: this.isDiscreteGpu ? 2 : 0,
     });
     this.composer = new EffectComposer(this.renderer, renderTarget);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -808,19 +814,34 @@ export class WizardChessGame {
       const dbg = gl.getExtension('WEBGL_debug_renderer_info');
       const rendererStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
       const lower = rendererStr.toLowerCase();
-      const cores = navigator.hardwareConcurrency || 4;
-      const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory || 4;
+      const maxTex = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096);
+      const hasFloat =
+        this.renderer.extensions.has('EXT_color_buffer_float') ||
+        this.renderer.extensions.has('EXT_color_buffer_half_float');
+      // Treat missing hardwareConcurrency/deviceMemory (Safari, Firefox) as unknown, not low-end.
+      const cores = navigator.hardwareConcurrency || 0;
+      const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+      const isApple = /apple gpu|iphone|ipad|ipod|macintosh/i.test(`${lower} ${navigator.userAgent}`);
 
-      if (/swiftshader|llvmpipe|software|basic render/.test(lower) || cores <= 2 || devMem <= 2) {
+      if (/swiftshader|llvmpipe|software|basic render/.test(lower) || maxTex < 4096 || !hasFloat) {
         return 'low';
       }
-      if (/nvidia|radeon|rx |rtx|gtx|geforce/.test(lower) && cores >= 6) {
+      if ((cores > 0 && cores <= 2) || (devMem !== undefined && devMem <= 2)) {
+        return 'low';
+      }
+      if (this.isDiscreteGpu && (cores === 0 || cores >= 4)) {
         return 'high';
       }
-      if (/intel|uhd|iris|mali|adreno/.test(lower)) {
-        return cores >= 8 && devMem >= 8 ? 'medium' : 'low';
+      if (this.isCoarseTouch) {
+        if (isApple && (cores === 0 || cores >= 6)) return 'medium';
+        return devMem !== undefined && devMem >= 8 && cores >= 8 ? 'medium' : 'low';
       }
-      return cores >= 6 ? 'medium' : 'low';
+      if (/intel|uhd|iris/.test(lower)) {
+        return (cores >= 8 && (devMem === undefined || devMem >= 8)) ? 'medium' : 'low';
+      }
+      // Masked desktop GPU (e.g., Firefox/Safari macOS): rely on texture limit + core count.
+      if (maxTex >= 16384 && (cores === 0 || cores >= 6)) return 'medium';
+      return cores >= 6 || (devMem !== undefined && devMem >= 8) ? 'medium' : 'low';
     } catch {
       return 'medium';
     }
@@ -838,17 +859,17 @@ export class WizardChessGame {
     if (tier === 'low') {
       this.prefs.shadowQuality = 'off';
       this.prefs.particleQuality = 'low';
-      this.prefs.renderScale = 0.85;
+      this.prefs.renderScale = this.isCoarseTouch ? 1.0 : 0.85;
       this.prefs.bloomIntensity = 0;
     } else if (tier === 'medium') {
       this.prefs.shadowQuality = 'medium';
       this.prefs.particleQuality = 'medium';
-      this.prefs.renderScale = 1;
+      this.prefs.renderScale = 1.0;
       this.prefs.bloomIntensity = 0;
     } else {
       this.prefs.shadowQuality = 'high';
       this.prefs.particleQuality = 'high';
-      this.prefs.renderScale = 1;
+      this.prefs.renderScale = this.isDiscreteGpu ? 1.0 : 0.85;
       this.prefs.bloomIntensity = 0.36;
     }
     // Explicit edits survive automatic tier changes and reloads until a preset is selected.
@@ -888,12 +909,24 @@ export class WizardChessGame {
     }
   }
 
-  private resizeRenderer(tier: CathedralQualityTier): void {
+  private resizeRenderer(tier: CathedralQualityTier, forceComposer = false): void {
     const width = Math.max(1, window.innerWidth);
     const height = Math.max(1, window.innerHeight);
     const rawDpr = Math.max(1, window.devicePixelRatio || 1);
-    const dpr = tier === 'low' ? 1 : Math.min(rawDpr, tier === 'medium' ? 1.5 : 2);
-    const ratio = Math.max(0.6, dpr * this.prefs.renderScale);
+    const tierMaxDpr = tier === 'low' ? 1.5 : tier === 'medium' ? 1.5 : 2;
+    const dpr = Math.min(rawDpr, tierMaxDpr);
+    // Device-aware total-pixel budgets prevent HiDPI tablets/4K screens from oversampling while preserving aspect ratio.
+    const maxPixels =
+      tier === 'low'
+        ? 921_600
+        : tier === 'medium'
+          ? 1_500_000
+          : this.isDiscreteGpu
+            ? 3_686_400
+            : 2_073_600;
+    const budgetRatio = Math.sqrt(maxPixels / (width * height));
+    const requestedRatio = dpr * this.prefs.renderScale;
+    const ratio = Math.max(0.55, Math.min(requestedRatio, budgetRatio));
     if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
     if (this.canvas.width !== Math.floor(width * ratio) || this.canvas.height !== Math.floor(height * ratio) ||
         this.canvas.style.width !== width + 'px' || this.canvas.style.height !== height + 'px') {
@@ -903,7 +936,7 @@ export class WizardChessGame {
     // Release full-sized HDR targets when switching to direct rendering.
     const w = this.useBloom ? this.canvas.width : 1;
     const h = this.useBloom ? this.canvas.height : 1;
-    if (this.composer.readBuffer.width !== w || this.composer.readBuffer.height !== h) {
+    if (forceComposer || this.composer.readBuffer.width !== w || this.composer.readBuffer.height !== h) {
       this.composer.setSize(w, h);
     }
     this.resizeShadowMap();
@@ -925,7 +958,7 @@ export class WizardChessGame {
     this.shadowDirty = true;
   }
 
-  private applyGraphicsSettings(): void {
+  private applyGraphicsSettings(forceComposer = false): void {
     const tier: CathedralQualityTier =
       this.prefs.quality === 'auto' ? this.effectiveQuality : this.prefs.quality;
     this.effectiveQuality = tier;
@@ -933,7 +966,7 @@ export class WizardChessGame {
     this.useBloom = this.prefs.bloomIntensity > 0.01 &&
       (this.renderer.extensions.has('EXT_color_buffer_float') ||
        this.renderer.extensions.has('EXT_color_buffer_half_float'));
-    this.resizeRenderer(tier);
+    this.resizeRenderer(tier, forceComposer);
 
     const pScale =
       this.prefs.particleQuality === 'low' ? 0.38 : this.prefs.particleQuality === 'medium' ? 0.72 : 1.0;
@@ -961,25 +994,28 @@ export class WizardChessGame {
   }
 
   private updateAutoQuality(fps: number, p95Ms: number, elapsed: number): void {
-    if (this.appEl.inert || this.pendingTier || this.prefs.quality !== 'auto' || document.hidden || elapsed < 4.0) return;
-    // Never change resolution or quality tier mid-combat, mid-move, or while dragging.
+    if (this.appEl.inert || this.pendingTier || this.prefs.quality !== 'auto' || document.hidden || this.contextLost || elapsed < 4.0) return;
+    // Never change resolution or quality settings mid-combat, mid-move, or while dragging.
     if (this.isAnimating || this.isEndingCinematic || this.isDraggingPiece || this.mainMenuOpen) return;
 
     const overrides = this.prefs.autoOverrides ?? [];
     const canScaleRes = !overrides.includes('renderScale');
+    const canEditBloom = !overrides.includes('bloomIntensity');
+    const canEditParticles = !overrides.includes('particleQuality');
+    const canEditShadows = !overrides.includes('shadowQuality');
     const minFps = this.isMobileOrLowCore ? 26 : 36;
     const maxP95 = this.isMobileOrLowCore ? 40 : 29;
     const restoreFps = this.isMobileOrLowCore ? 52 : 54;
     const restoreP95 = this.isMobileOrLowCore ? 22 : 21;
-    const scaleSteps = [1.0, 0.9, 0.8, 0.72];
+    const scaleSteps = [1.0, 0.9, 0.85, 0.78, 0.7, 0.62];
 
     if (fps < minFps || p95Ms > maxP95) {
       this.autoLowFpsStreak++;
       this.autoHighFpsStreak = 0;
       if (this.autoLowFpsStreak >= 6 && elapsed - this.autoLastSwitchTime >= 8.0) {
         this.autoLowFpsStreak = 0;
-        // Prioritize bounded resolution reduction before dropping visual effects tier.
-        if (canScaleRes && this.prefs.renderScale > 0.74) {
+        // 1. Prioritize bounded resolution scaling before touching visual effects.
+        if (canScaleRes && this.prefs.renderScale > 0.64) {
           const nextScale = scaleSteps.find((s) => s < this.prefs.renderScale - 0.03);
           if (nextScale !== undefined) {
             this.autoLastSwitchTime = elapsed;
@@ -990,16 +1026,46 @@ export class WizardChessGame {
             return;
           }
         }
+        // 2. Soften expensive effects in-place WITHOUT rebuilding the hall arena mid-match.
+        if (canEditBloom && this.prefs.bloomIntensity > 0) {
+          this.autoLastSwitchTime = elapsed;
+          this.prefs.bloomIntensity = 0;
+          this.applyGraphicsSettings();
+          this.syncSettingsUIFromState();
+          return;
+        }
+        if (canEditParticles && this.prefs.particleQuality !== 'low') {
+          this.autoLastSwitchTime = elapsed;
+          this.prefs.particleQuality = this.prefs.particleQuality === 'high' ? 'medium' : 'low';
+          this.applyGraphicsSettings();
+          this.syncSettingsUIFromState();
+          return;
+        }
+        if (canEditShadows && this.prefs.shadowQuality !== 'off') {
+          this.autoLastSwitchTime = elapsed;
+          const nextShadow: ShadowQuality =
+            this.prefs.shadowQuality === 'high' ? 'medium' : this.prefs.shadowQuality === 'medium' ? 'low' : 'off';
+          this.prefs.shadowQuality = nextShadow;
+          this.resizeShadowMap();
+          this.updateQualityStatusUI();
+          this.syncSettingsUIFromState();
+          return;
+        }
+        // 3. Defer full arena geometry tier downgrade until match ends / main menu.
         const next: CathedralQualityTier | null =
           this.effectiveQuality === 'high' ? 'medium' : this.effectiveQuality === 'medium' ? 'low' : null;
         if (next) {
           this.autoLastSwitchTime = elapsed;
-          // A tier downgrade must not undo the measured resolution savings.
-          const previousScale = this.prefs.renderScale;
-          this.applyTierPresetDefaults(next);
-          this.prefs.renderScale = Math.min(previousScale, this.prefs.renderScale);
-          this.applyGraphicsSettings();
-          this.syncSettingsUIFromState();
+          const activeMatch = (this.matchStarted && !this.matchEnded) || Boolean(this.online?.state);
+          if (activeMatch && this.cathedral?.id !== 'legacy') {
+            this.pendingAutoTier = next;
+          } else {
+            const previousScale = this.prefs.renderScale;
+            this.applyTierPresetDefaults(next);
+            this.prefs.renderScale = Math.min(previousScale, this.prefs.renderScale);
+            this.applyGraphicsSettings();
+            this.syncSettingsUIFromState();
+          }
         }
       }
     } else if (fps >= restoreFps && p95Ms <= restoreP95) {
@@ -1007,7 +1073,7 @@ export class WizardChessGame {
       this.autoLowFpsStreak = 0;
       if (this.autoHighFpsStreak >= 14 && elapsed - this.autoLastSwitchTime >= 18.0) {
         this.autoHighFpsStreak = 0;
-        // Gradually restore resolution before stepping up visual effects tier.
+        // Gradually restore resolution one notch at a time; never abruptly reset to 1.0 or rebuild mid-match.
         if (canScaleRes && this.prefs.renderScale < 0.98) {
           const nextScale = [...scaleSteps].reverse().find((s) => s > this.prefs.renderScale + 0.03);
           if (nextScale !== undefined) {
@@ -1019,14 +1085,7 @@ export class WizardChessGame {
             return;
           }
         }
-        const next: CathedralQualityTier | null =
-          this.effectiveQuality === 'low' ? 'medium' : this.effectiveQuality === 'medium' ? 'high' : null;
-        if (next) {
-          this.autoLastSwitchTime = elapsed;
-          this.applyTierPresetDefaults(next);
-          this.applyGraphicsSettings();
-          this.syncSettingsUIFromState();
-        }
+        this.pendingAutoTier = undefined;
       }
     } else {
       this.autoLowFpsStreak = 0;
@@ -1171,6 +1230,15 @@ export class WizardChessGame {
 
     this.mainMenuOpen = true;
     this.updateMatchClock();
+    if (this.pendingAutoTier && this.prefs.quality === 'auto' && (!this.matchStarted || this.matchEnded) && !this.online?.state) {
+      const next = this.pendingAutoTier;
+      this.pendingAutoTier = undefined;
+      const previousScale = this.prefs.renderScale;
+      this.applyTierPresetDefaults(next);
+      this.prefs.renderScale = Math.min(previousScale, this.prefs.renderScale);
+      this.applyGraphicsSettings();
+      this.syncSettingsUIFromState();
+    }
     this.appEl.setAttribute('data-menu-open', 'true');
     this.mainMenuEl.classList.remove('hidden');
     this.controls.enabled = false;
@@ -1273,7 +1341,9 @@ export class WizardChessGame {
       this.warmedVariant = '';
       this.shadowDirty = true;
       this.skipFrameSample = true;
-      this.applyGraphicsSettings();
+      this.applyGraphicsSettings(true);
+      this.controls.update();
+      this.syncClockVisuals();
     });
 
     this.canvas.addEventListener(
