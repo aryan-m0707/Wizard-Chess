@@ -115,18 +115,27 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
         }
       }
       group.remove(hall.root);
+      const images = new Set<ImageBitmap>();
       group.traverse(node => {
+        if (node instanceof T.InstancedMesh) node.dispose();
         if (node instanceof T.Mesh || node instanceof T.Points) {
           assets.add(node.geometry);
-          assets.add(node.material);
+          for (const mat of [node.material].flat()) assets.add(mat);
         }
       });
       for (const asset of assets) {
         if (asset instanceof T.Material) {
           for (const value of Object.values(asset)) if (value instanceof T.Texture) assets.add(value);
+          if (asset instanceof T.ShaderMaterial && asset.uniforms) {
+            for (const u of Object.values(asset.uniforms)) {
+              if (u?.value instanceof T.Texture) assets.add(u.value);
+            }
+          }
         }
+        if (asset instanceof T.Texture && asset.image?.close) images.add(asset.image);
         asset.dispose();
       }
+      images.forEach(image => image.close());
     },
   };
 }

@@ -272,6 +272,19 @@ class PieceAssetRegistry {
     if (!mat.name) return mat;
     const existing = this.sharedMaterialsByName.get(mat.name);
     if (existing) {
+      // Release redundant per-GLB texture wrappers and decoded bitmaps not shared with the canonical material.
+      const keepSources = new Set<unknown>();
+      for (const value of Object.values(existing)) {
+        if (value instanceof THREE.Texture) keepSources.add(value.source);
+      }
+      for (const value of Object.values(mat)) {
+        if (value instanceof THREE.Texture) {
+          if (value.image?.close && !keepSources.has(value.source)) {
+            try { value.image.close(); } catch {}
+          }
+          value.dispose();
+        }
+      }
       mat.dispose();
       return existing;
     }
