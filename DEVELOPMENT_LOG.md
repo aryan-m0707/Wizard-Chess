@@ -207,3 +207,6 @@ Recorded 60 FPS, 16.9 ms p95, 295 draws and 475,506 triangles at 1280 x 720 High
 ### Phase 7D - Legacy court restored
 
 Restaged the six guardian GLBs across all quality tiers, mapped the plinths, and added brass inlays, portal tracery, firelight and batched heraldry. Reused the responsive 3D clock pair and checked both rendered dials against online HUD values in two Edge profiles. Desktop, tablet and phone viewport checks, capture, undo, reconnect, rematch, 32 Node tests and the production build passed. Final High idle sample at 1280 x 720 measured 59.5 FPS, 17.0 ms p95 and 300 draws on Iris Xe.
+
+### Camera controls checkpoint
+At 024ab97 mouse and touch down lower the eye, and OrbitControls applies the full wheel delta inside the input event. The four halls share one controller.
