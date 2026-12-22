@@ -244,3 +244,4 @@ Updated the Windows launcher to open the browser through Vite after startup. Tes
 ### Voice recovery checkpoint
 
 At 9ff5779 the reported Brave capture reaches Listening and then a network error. A clean Brave profile reported all three English packs unavailable. Chrome reported them downloadable.
+Added explicit device-pack installation, hold feedback and a Chrome voice launcher. Verified build, 43 Node tests, simulated voice and pack installation, six viewport renders and 60 FPS idle on Medium. No live audio or actual pack installation.

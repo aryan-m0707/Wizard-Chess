@@ -46,6 +46,8 @@
   font-weight: 700;
 }
 #voice-talk { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+#voice-panel[data-listening] #voice-talk:enabled { background: #96e6f9; border-color: #d6f7ff; }
+#voice-panel #voice-install { width: 100%; margin-top: 8px; color: #ffdc94; }
 .voice-controls button, #voice-actions button { flex: 1 0 40%; }
 #voice-actions { flex-wrap: wrap; }
 #voice-actions:not(:empty) { margin-bottom: 10px; }

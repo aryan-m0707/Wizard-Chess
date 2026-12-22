@@ -15,7 +15,7 @@ const errors: Record<string, string> = {
   'audio-capture': 'No microphone available. Check the input device.',
   'language-not-supported': 'Language unavailable. Try another English setting or install the browser language pack.',
   'phrases-not-supported': 'Speech hints unavailable. Retry without hints.',
-  network: 'Speech service unreachable. Check your connection and retry.',
+  network: 'Browser speech service unavailable. Try Device only or open this game in Chrome with run-voice.bat.',
   'no-speech': 'No speech detected. Try again.',
   multiple: 'Say one move at a time.',
 };
@@ -31,6 +31,7 @@ export class VoicePanel {
   private hands = element('auto');
   private lang = element<HTMLSelectElement>('lang');
   private local = element<HTMLInputElement>('local');
+  private install = element('install');
   private status = element<HTMLElement>('status');
   private actions = element<HTMLElement>('actions');
   private game: GameInput;
@@ -56,6 +57,20 @@ export class VoicePanel {
     element('close').onclick = () => this.close();
     element('size').onclick = () => this.compact(!this.panel.hasAttribute('data-compact'));
     this.lang.onchange = this.local.onchange = () => { this.reset(); void this.checkPack(); };
+    this.install.onclick = async () => {
+      if (!this.local.checked || !this.provider.install || this.install.hidden) return;
+      const lang = this.lang.value;
+      this.install.hidden = true;
+      this.packNotice = 'Downloading the browser language pack…';
+      this.render();
+      let installed = false;
+      try { installed = await this.provider.install(lang); } catch { /* cancelled or blocked */ }
+      if (this.panel.hidden || !this.local.checked || lang !== this.lang.value) return;
+      if (installed) return this.checkPack();
+      this.packNotice = 'Download cancelled or unavailable. Retry or turn off Device only.';
+      this.install.hidden = false;
+      this.render();
+    };
     this.hands.onclick = () => {
       if (this.automatic) { this.reset(); this.render(); return; }
       this.automatic = true;
@@ -95,6 +110,7 @@ export class VoicePanel {
 
   private async checkPack() {
     const lang = this.lang.value;
+    this.install.hidden = true;
     this.packNotice = '';
     if (this.local.checked && this.provider.localStatus) {
       this.packNotice = 'Checking the installed language pack…';
@@ -103,9 +119,11 @@ export class VoicePanel {
       try { state = await this.provider.localStatus(lang); }
       catch { state = 'unavailable'; }
       if (lang !== this.lang.value || !this.local.checked || this.panel.hidden) return;
-      this.packNotice = state === 'available' ? '' : state === 'downloadable' || state === 'downloading'
+      this.install.hidden = state !== 'downloadable' || !this.provider.install;
+      this.packNotice = !this.install.hidden ? 'Download the selected English pack for device-only speech.'
+        : state === 'available' ? '' : state === 'downloadable' || state === 'downloading'
         ? 'Install the language pack in your browser or turn off Device only.'
-        : 'Device-only speech unavailable. Try another language or turn off Device only.';
+        : 'Device-only speech unavailable. Try Chrome with run-voice.bat or turn off Device only.';
     }
     this.render();
   }
@@ -176,6 +194,7 @@ export class VoicePanel {
   private disconnected(restarting: boolean) {
     clearTimeout(this.watchdog);
     this.capture = undefined;
+    this.talk.textContent = 'Hold to talk';
     this.panel.removeAttribute('data-listening');
     this.trigger.removeAttribute('data-listening');
     // Avoid bursts of music between successive hands-free utterances.
@@ -192,6 +211,7 @@ export class VoicePanel {
   private release() {
     if (!this.capture || this.automatic || this.released) return;
     this.released = true;
+    this.talk.textContent = 'Processing…';
     this.capture.stop();
     clearTimeout(this.watchdog);
     this.watchdog = window.setTimeout(() => this.fail('Speech timed out. Please retry.'), 4000);
@@ -208,6 +228,7 @@ export class VoicePanel {
     const key = positionKey(current);
     const id = ++this.generation;
     this.released = false;
+    if (!this.automatic) this.talk.textContent = 'Release to finish';
     const started = performance.now();
     this.game.silence(true);
     try {

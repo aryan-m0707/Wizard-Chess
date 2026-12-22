@@ -7,6 +7,7 @@ export interface SpeechProvider {
   supported: boolean;
   local: boolean;
   localStatus?(lang: string): Promise<string>;
+  install?(lang: string): Promise<boolean>;
   listen(options: { lang: string; local: boolean }, ready: () => void,
          finish: (result: SpeechOutcome) => void): Capture;
 }
@@ -29,6 +30,7 @@ interface Recognition {
 }
 
 interface RecognizerType {
+  install?(options: { langs: string[]; processLocally: boolean }): Promise<boolean>;
   new (): Recognition;
   available?(options: { langs: string[]; processLocally: boolean }): Promise<string>;
 }
@@ -47,6 +49,8 @@ export function browserSpeech(host: SpeechHost = window): SpeechProvider {
   return {
     supported: host.isSecureContext && !!Recognizer,
     local: !!Recognizer && 'processLocally' in Recognizer.prototype,
+    install: Recognizer?.install
+      ? lang => Recognizer.install!({ langs: [lang], processLocally: true }) : undefined,
     localStatus: Recognizer?.available
       ? lang => Recognizer.available!({ langs: [lang], processLocally: true }) : undefined,
     listen({ lang, local }, ready, finish) {

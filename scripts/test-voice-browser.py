@@ -7,9 +7,10 @@ from phase5b import BENCH
 FAKE = """() => {
   window.sessions = [];
   window.SpeechRecognition = class {
+    static async install({langs}) { this.installed = langs[0]; return true }
     static async available({langs,processLocally}) {
       if (!processLocally) throw Error('must check local only')
-      return langs[0] === 'en-IN' ? 'downloadable' : 'available'
+      return langs[0] === 'en-IN' && !this.installed ? 'downloadable' : 'available'
     }
     get processLocally() { return !!this.local }
     set processLocally(value) { this.local = value }
@@ -108,7 +109,9 @@ def check(browser):
     ev("mic.onerror({error:'not-allowed'});mic.end()")
     assert 'Allow microphone' in page.inner_text('#voice-status')
     page.check('#voice-local')
-    assert page.is_disabled('#voice-talk') and 'Install' in page.inner_text('#voice-status')
+    assert page.is_disabled('#voice-talk') and page.is_visible('#voice-install')
+    click('#voice-install')
+    assert page.is_enabled('#voice-talk') and ev("SpeechRecognition.installed==='en-IN'")
     page.select_option('#voice-lang','en-GB')
     speak('e5')
     assert ev('mic.local && mic.lang==="en-GB"')
