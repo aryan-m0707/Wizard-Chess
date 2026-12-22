@@ -1,0 +1,162 @@
+import type { PieceSymbol } from 'chess.js';
+import { lookup, normalize, pieceName, type Lexicon } from './lexicon.ts';
+
+export interface Intent {
+  piece?: PieceSymbol;
+  source?: string;
+  destination?: string;
+  capture?: boolean;
+  victim?: PieceSymbol;
+  promotion?: PieceSymbol;
+  castle?: 'short' | 'long' | 'either';
+  check?: '+' | '#';
+  ep?: boolean;
+  notation?: string;
+  cost: number;
+}
+
+type Parse = Intent | 'unsupported' | 'insufficient' | 'invalid';
+
+function rank(word: string, dict: Lexicon) {
+  return /^[1-8]$/.test(word) ? word : lookup(dict.ranks, word);
+}
+
+export function square(words: string[], dict: Lexicon) {
+  if (words.length === 1 && /^[a-h][1-8]$/.test(words[0])) return words[0];
+  if (words.length !== 2) return;
+  const file = lookup(dict.files, words[0]);
+  const number = rank(words[1], dict);
+  if (file && number) return file + number;
+}
+
+function notation(text: string): Intent | undefined {
+  const castle = /^(?:O-O(-O)?|0-0(-0)?|o-o(-o)?)([+#])?$/.exec(text);
+  if (castle) return {
+    castle: castle[1] || castle[2] || castle[3] ? 'long' : 'short',
+    check: castle[4] as Intent['check'], notation: text.replace(/[0o]/g, 'O'), cost: 0,
+  };
+
+  // Coordinate notation always supplies both squares. Keep SAN case significant
+  // so bxc3 (pawn) and Bxc3 (bishop) cannot silently replace one another.
+  const coord = /^([a-h][1-8])([-x]?)([a-h][1-8])(?:=?([qrbn]))?([+#])?$/i.exec(text);
+  if (coord) return {
+    source: coord[1].toLowerCase(), destination: coord[3].toLowerCase(),
+    capture: coord[2].toLowerCase() === 'x' ? true : undefined,
+    promotion: coord[4]?.toLowerCase() as PieceSymbol, check: coord[5] as Intent['check'],
+    notation: text.toLowerCase(), cost: 0,
+  };
+
+  const san = /^([KQRBNP])?([a-h][1-8]?|[1-8])?(x?)([a-h][1-8])(?:=([QRBN]))?([+#])?$/.exec(text);
+  if (!san || (!san[1] && san[2] && (!san[3] || !/^[a-h]$/.test(san[2])))) return;
+  if (!san[1] && san[3] && !san[2]) return;
+  return {
+    piece: (san[1]?.toLowerCase() || 'p') as PieceSymbol, source: san[2],
+    capture: !!san[3], destination: san[4], promotion: san[5]?.toLowerCase() as PieceSymbol,
+    check: san[6] as Intent['check'], notation: text, cost: 0,
+  };
+}
+
+function removeSuffix(words: string[], phrases: string[]) {
+  for (const n of [2, 1]) {
+    if (words.length < n) continue;
+    const suffix = words.slice(-n).join(' ');
+    if (phrases.includes(suffix)) {
+      words.splice(-n);
+      return suffix;
+    }
+  }
+}
+
+export function parseCommand(input: string, dict: Lexicon): Parse {
+  const text = normalize(input);
+  if (!text) return 'insufficient';
+  const tokens = text.split(' ');
+  if (tokens.length > 18) return 'unsupported';
+  if (tokens.at(-1)?.toLowerCase() === 'please') tokens.pop();
+  while (tokens.length && dict.prefixes.includes(tokens[0].toLowerCase())) tokens.shift();
+  if (!tokens.length) return 'insufficient';
+  const command = tokens.join(' ');
+  const direct = notation(command);
+  if (direct) return direct;
+  const words = command.toLowerCase().replace(/([+#=])/g, ' $1 ').trim().split(/\s+/);
+  const intent: Intent = { cost: 0 };
+  const ending = removeSuffix(words, [...Object.keys(dict.endings), '+', '#']);
+  if (ending) {
+    const flag = lookup(dict.endings, ending) ?? ending;
+    if (flag === 'ep') intent.ep = true;
+    else intent.check = flag as Intent['check'];
+    const annotated = notation(tokens[0]);
+    if (annotated && words.length === 1 && words[0] === tokens[0].toLowerCase() && !annotated.check) {
+      return { ...annotated, ...intent };
+    }
+  }
+  const side = lookup(dict.castles, words.join(' '));
+  if (side) return { ...intent, castle: side };
+
+  const last = lookup(dict.pieces, words.at(-1) ?? '');
+  if (last && words.length > 1) {
+    const prefix = words.slice(0, -1);
+    if (removeSuffix(prefix, dict.promotions)) {
+      if (!'qrbn'.includes(last)) return 'invalid';
+      if (!prefix.length) return 'insufficient';
+      intent.promotion = last;
+      words.splice(prefix.length);
+    }
+  }
+  const width = square(words.slice(-1), dict) ? 1 : 2;
+  const target = square(words.slice(-width), dict);
+  if (!target) {
+    return words.every(w => lookup(dict.files, w) || rank(w, dict) || lookup(dict.pieces, w)
+      || dict.captures.includes(w) || dict.joins.includes(w) || w === 'from' || w === 'promote')
+      ? 'insufficient' : 'unsupported';
+  }
+  intent.destination = target;
+  if (width === 2 && (words.at(-2)!.length > 1 || ['for', 'to', 'too', 'ate'].includes(words.at(-1)!))) {
+    intent.cost += 2;
+  }
+  words.splice(-width);
+  const captureIndex = words.findIndex(word => dict.captures.includes(word));
+  if (captureIndex !== -1) {
+    intent.capture = true;
+    const victim = words.splice(captureIndex).slice(1);
+    if (victim.length) {
+      if (victim[0] === 'the') victim.shift();
+      if (victim.at(-1) === 'on' || victim.at(-1) === 'at') victim.pop();
+      if (victim.length !== 1) return 'unsupported';
+      intent.victim = lookup(dict.pieces, victim[0]);
+      if (!intent.victim) return 'unsupported';
+    }
+  } else if (words.at(-1) !== 'two' || !square(words.slice(-2), dict)) {
+    const join = removeSuffix(words, dict.joins);
+    if (join && !words.length) return 'insufficient';
+  }
+
+  // A full origin is stronger than a piece abbreviation ("b two to b four").
+  const origin = square(words, dict);
+  if (origin) return { ...intent, source: origin };
+
+  if (words.length === 1 && intent.capture && lookup(dict.files, words[0])) {
+    if (tokens[0] === 'B') return { ...intent, piece: 'b' };
+    return { ...intent, piece: 'p', source: dict.files[words[0]] };
+  }
+  const name = pieceName(words[0] ?? '', dict);
+  if (name) {
+    intent.piece = name.piece;
+    intent.cost += name.cost;
+    words.shift();
+  }
+  if (words.length) {
+    if (words[0] === 'from' || words[0] === 'on') words.shift();
+    intent.source = square(words, dict);
+    if (!intent.source && words.length === 1 && intent.piece) {
+      intent.source = lookup(dict.files, words[0]) ?? rank(words[0], dict);
+    }
+    if (!intent.source) return 'unsupported';
+  }
+  if (!intent.source && !intent.piece) {
+    intent.piece = 'p';
+    // Spoken bare squares have the same quiet-pawn meaning as SAN.
+    intent.capture ??= !!intent.ep;
+  }
+  return intent;
+}

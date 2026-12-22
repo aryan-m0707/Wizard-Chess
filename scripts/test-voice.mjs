@@ -1,0 +1,191 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Chess, validateFen } from 'chess.js';
+import { interpret } from '../src/voice/interpret.ts';
+import { english } from '../src/voice/lexicon.ts';
+import { CommandSession, positionKey } from '../src/voice/session.ts';
+import { positions, rows } from './voice-corpus.mjs';
+
+function board(id) {
+  const setup = positions[id];
+  if (!setup.includes('/')) {
+    const chess = new Chess();
+    if (setup) for (const san of setup.split(' ')) chess.move(san, { strict: true });
+    return chess;
+  }
+  assert.ok(validateFen(setup).ok, id);
+  const chess = new Chess(setup);
+  const opposite = chess.turn() === 'w' ? 'b' : 'w';
+  const king = chess.board().flat().find(piece => piece?.type === 'k' && piece.color === opposite);
+  assert.ok(!chess.isAttacked(king.square, chess.turn()), id + ' leaves the previous king in check');
+  return chess;
+}
+
+const uci = m => m.from + m.to + (m.promotion ?? '');
+const label = r => 'move' in r ? uci(r.move) : r.kind === 'ambiguous'
+  ? r.candidates.map(uci).sort().join(' ') : '-';
+
+test('labelled transcript corpus — safety, recognition and timing', () => {
+  const errors = [], samples = [], seen = new Set();
+  let wrongMove = 0, clarification = 0, rejection = 0;
+  for (const [id, cases] of Object.entries(rows)) {
+    const chess = board(id);
+    const fen = chess.fen();
+    const legal = chess.moves({ verbose: true }).map(m => m.lan);
+    for (const [expected, ...phrases] of cases) {
+      if (expected !== '-') {
+        for (const route of expected.split(' ')) assert.ok(legal.includes(route), id + ' ' + route + ' ' + legal);
+      }
+      for (const phrase of phrases) {
+        const key = id + ': ' + phrase;
+        assert.ok(!seen.has(key), key);
+        seen.add(key);
+        const start = performance.now();
+        const result = interpret(chess, phrase);
+        samples.push(performance.now() - start);
+        const actual = label(result);
+        if (actual !== expected.split(' ').sort().join(' ')) {
+          errors.push({ key, expected, actual, kind: result.kind });
+          if ('move' in result) wrongMove++;
+        }
+        if (actual === '-') rejection++;
+        if (result.kind === 'ambiguous') clarification++;
+        assert.equal(chess.fen(), fen);
+      }
+    }
+  }
+  const n = samples.length;
+  samples.sort((a,b) => a - b);
+  const pct = k => (100 * k / n).toFixed(2) + '%';
+  const latency = q => samples[Math.ceil(n * q) - 1].toFixed(3);
+  console.log('Text only, including chess.js legal generation', {
+    n, correct: pct(n - errors.length), wrongMove, incorrectAcceptance: pct(wrongMove),
+    clarification, clarificationRate: pct(clarification), rejection, rejectionRate: pct(rejection),
+    medianMs: latency(.5), p95Ms: latency(.95), maxMs: latency(1),
+  });
+  assert.ok(n >= 200);
+  assert.deepEqual(errors, []);
+  assert.equal(wrongMove, 0);
+});
+
+test('all chess.js SAN and coordinate routes round-trip across the fixtures', () => {
+  let routes = 0;
+  for (const id of Object.keys(positions)) {
+    const chess = board(id);
+    const fen = chess.fen();
+    const history = chess.history();
+    for (const move of chess.moves({ verbose: true })) {
+      for (const text of [move.san, move.lan]) {
+        const result = interpret(chess, text);
+        assert.equal(label(result), move.lan, id + ' ' + text);
+        assert.equal(result.kind, 'exact', id + ' ' + text);
+        routes++;
+      }
+    }
+    assert.equal(chess.fen(), fen);
+    assert.deepEqual(chess.history(), history);
+  }
+  console.log('SAN and coordinate round trips', routes);
+});
+
+test('exact notation, insufficient detail, unsupported speech and illegal routes are distinct', () => {
+  const chess = board('start');
+  for (const [text, kind] of [
+    ['Nf3', 'exact'], ['g1f3', 'exact'], ['night f three', 'high-confidence'],
+    ['knight', 'insufficient'], ['resign', 'unsupported'], ['Nf5', 'invalid'],
+  ]) assert.equal(interpret(chess, text).kind, kind);
+  const dict = { ...english, pieces: { ...english.pieces, ghoda: 'n' } };
+  assert.equal(label(interpret(chess, 'ghoda f3', [], dict)), 'g1f3');
+  assert.equal(label(interpret(chess, 'ghoda f3')), '-');
+});
+
+test('recognition alternatives never override an invalid primary or select between legal routes', () => {
+  const chess = board('start');
+  assert.equal(label(interpret(chess, 'knight e3', ['knight f3'])), '-');
+  assert.equal(label(interpret(chess, 'resign', ['d4'])), '-');
+  assert.equal(label(interpret(chess, 'e4', ['E four', 'echo four'])), 'e2e4');
+  const conflict = interpret(chess, 'night f three', ['Nc3']);
+  assert.equal(conflict.ask, 'choice');
+  assert.equal(label(conflict), 'b1c3 g1f3');
+  assert.ok(conflict.candidates[0].score > conflict.candidates[1].score);
+  assert.equal(label(interpret(board('knights'), 'Nd2', ['Nbd2'])), 'b1d2 f3d2');
+});
+
+function setup(id = 'knights') {
+  const current = { chess: board(id), matchId: 'one', revision: 0, canMove: true };
+  const session = new CommandSession();
+  let seq = 0;
+  const send = (text, overrides = {}, now = 0) => session.receive(current, {
+    text, sequence: ++seq, position: positionKey(current), ...overrides,
+  }, now);
+  return { send, current };
+}
+
+test('clarification narrows only the returned list and cannot be replayed', () => {
+  for (const [answer, expected] of [['B1', 'b1d2'], ['F three', 'f3d2'], ['first one', 'b1d2'], ['Second one', 'f3d2']]) {
+    const { send } = setup();
+    const first = send('knight to d2');
+    assert.equal(first.ask, 'source');
+    first.candidates[0].to = 'h8';
+    assert.equal(label(send('a1')), '-');
+    assert.equal(label(send('e4')), '-');
+    assert.equal(label(send(answer)), expected);
+    assert.equal(send(answer, { sequence: 4 }).kind, 'duplicate');
+    assert.equal(send(answer, { sequence: 1 }).kind, 'duplicate');
+  }
+  const { send } = setup();
+  send('Nd2');
+  assert.equal(send('b1', { alternatives: ['F3'] }).kind, 'insufficient');
+  assert.equal(send('cancel').kind, 'cancelled');
+  assert.equal(label(send('second one')), '-');
+});
+
+test('promotion requires a choice and handles all four pieces', () => {
+  const forced = setup('knightCheck');
+  assert.equal(forced.send('e8+').ask, 'promotion');
+  assert.equal(forced.send('e7').ask, 'promotion');
+  assert.equal(label(forced.send('promote to knight')), 'e7e8n');
+  for (const [piece, suffix] of [['queen','q'], ['rook','r'], ['bishop','b'], ['knight','n']]) {
+    const { send } = setup('promote');
+    assert.equal(send('e8').ask, 'promotion');
+    assert.equal(label(send('promote to king')), '-');
+    assert.equal(label(send('promote to ' + piece)), 'e7e8' + suffix);
+  }
+});
+
+test('position changes, rematches, turn changes, timeouts, duplicate events and expiry fail closed', () => {
+  for (const change of [
+    c => c.chess.move('e3'),
+    c => { c.matchId = 'two'; },
+    c => { c.chess.move('e3'); c.chess.undo(); c.revision++; },
+    c => { c.canMove = false; },
+    c => { c.chess = board('blackKnights'); },
+  ]) {
+    const { current, send } = setup();
+    const position = positionKey(current);
+    send('Nd2');
+    change(current);
+    assert.equal(label(send('F3')), '-');
+    assert.equal(label(send('d4', { position })), '-');
+    assert.equal(label(send('first one')), '-');
+  }
+  const { send } = setup();
+  send('Nd2');
+  assert.equal(send('F3', {}, 15000).kind, 'expired');
+  assert.equal(send('first one', {}, 15001).kind, 'unsupported');
+  const fresh = setup('start');
+  assert.equal(label(fresh.send('e4')), 'e2e4');
+  assert.equal(fresh.send('e4', { sequence: 1 }).kind, 'duplicate');
+  assert.equal(fresh.send('d4', { alternatives: ['cancel'] }).kind, 'cancelled');
+  const oldPosition = positionKey(fresh.current);
+  fresh.current.revision++;
+  assert.equal(fresh.send('d4', { position: oldPosition }).kind, 'stale');
+
+  // F3 is also a legal pawn move on a fresh board. A delayed source reply
+  // must not be interpreted as that pawn move on a newly started match.
+  const rematch = setup();
+  rematch.send('Nd2');
+  rematch.current.chess.reset();
+  rematch.current.matchId = 'next';
+  assert.equal(rematch.send('F3').kind, 'stale');
+});
