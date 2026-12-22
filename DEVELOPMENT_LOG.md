@@ -246,3 +246,9 @@ Updated the Windows launcher to open the browser through Vite after startup. Tes
 At 9ff5779 the reported Brave capture reaches Listening and then a network error. A clean Brave profile reported all three English packs unavailable. Chrome reported them downloadable.
 Added explicit device-pack installation, hold feedback and a Chrome voice launcher. Verified build, 43 Node tests, simulated voice and pack installation, six viewport renders and 60 FPS idle on Medium. No live audio or actual pack installation.
 Voice fallback checkpoint at bcbb57b. Brave has no usable native recognition in the tested configuration. Keep the new model opt-in and self-hosted.
+
+### Indian English offline fallback
+
+The opt-in Vosk worker runs on the player device. The model archive uses two static parts (20,000,000 and 17,561,705 bytes) joined after beta authorization. The decoder is a separate lazy chunk. No player-side launcher, cloud speech account or external model host is required.
+
+Verified a synthetic WAV through Brave fake microphone input, real WASM decoding, preview and confirmed e4. Cached model reload with the model request blocked and explicit stop also produced a final transcript. Production build, Node regressions, Edge voice controls across six viewports, room wire tests, local Worker archive extraction and Wrangler dry run passed. Medium idle at 1280 × 720 measured 60 FPS. Live speaker accuracy remains unmeasured.

@@ -1,0 +1,5 @@
+Vosk Indian English 0.4, Alpha Cephei, Apache License 2.0
+https://alphacephei.com/vosk/models/vosk-model-small-en-in-0.4.zip
+Repacked as a gzip tar archive under model/ and split at byte 20000000.
+Vosk Browser 0.0.8, https://github.com/ccoreilly/vosk-browser (Apache License 2.0)
+See LICENSE.txt.

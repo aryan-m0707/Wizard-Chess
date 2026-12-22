@@ -17,7 +17,7 @@ def open_game(browser, bundle=None):
         # Retain the controller in this isolated test page only.
         response = route.fetch()
         source = bundle.read_text(encoding='utf-8') if bundle else response.text()
-        js, count = re.subn(r'new (\w+\(\w+\));\s*$', r'window.g=new \1;', source)
+        js, count = re.subn(r'new (\w+\(\w+\));(?=\s*(?:export\{[^}]*\};)?\s*$)', r'window.g=new \1;', source)
         assert count == 1
         route.fulfill(response=response, body=js)
 

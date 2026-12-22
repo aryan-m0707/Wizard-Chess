@@ -12,12 +12,18 @@
   "dependencies": {
     "chess.js": "^1.1.0",
     "stockfish": "^17.1.0",
-    "three": "^0.174.0"
+    "three": "^0.174.0",
+    "vosk-browser": "0.0.8"
   },
   "devDependencies": {
     "@types/three": "^0.174.0",
     "typescript": "^5.7.3",
     "vite": "^6.2.0",
     "wrangler": "^4.176.0"
+  },
+  "overrides": {
+    "vosk-browser": {
+      "uuid": "11.1.1"
+    }
   }
 }

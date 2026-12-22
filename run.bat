@@ -10,7 +10,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist "node_modules" (
+if not exist "node_modules\vosk-browser\dist\vosk.js" (
   echo Installing dependencies for Wizard's Chess 3D...
   call npm ci
   if errorlevel 1 (

@@ -132,7 +132,7 @@ document.getElementById('f').addEventListener('submit', async (e) => {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const ip = request.headers.get('CF-Connecting-IP') || 'dev';
 
@@ -255,6 +255,21 @@ export default {
       });
     }
 
+    // The optional model exceeds the single static asset limit. Keep both
+    // reads behind the same beta gate and stream without buffering in JS.
+    if (url.pathname === '/voice/india04.tar.gz' && request.method === 'GET') {
+      const parts = await Promise.all([0, 1].map(i =>
+        env.ASSETS.fetch(new URL('/voice/india04-' + i + '.bin', url).href)));
+      if (parts.some(p => !p.ok || !p.body || p.headers.get('content-type')?.includes('text/html'))) {
+        return new Response(null, {status: 503});
+      }
+      const { readable, writable } = new TransformStream();
+      ctx.waitUntil(parts[0].body.pipeTo(writable, {preventClose: true})
+        .then(() => parts[1].body.pipeTo(writable)).catch(e => writable.abort(e)));
+      return new Response(readable, {headers: securityHeaders({
+        'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, max-age=31536000, immutable',
+      })});
+    }
     const assetRes = await env.ASSETS.fetch(request);
     const headers = new Headers(assetRes.headers);
     for (const [k, v] of Object.entries(securityHeaders())) headers.set(k, v);

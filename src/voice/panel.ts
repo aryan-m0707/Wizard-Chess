@@ -15,7 +15,8 @@ const errors: Record<string, string> = {
   'audio-capture': 'No microphone available. Check the input device.',
   'language-not-supported': 'Language unavailable. Try another English setting or install the browser language pack.',
   'phrases-not-supported': 'Speech hints unavailable. Retry without hints.',
-  network: 'Browser speech service unavailable. Try Device only or open this game in Chrome with run-voice.bat.',
+  network: 'Browser speech unavailable. Choose offline voice to play here.',
+  decoder: 'Offline recognition interrupted. Try again.',
   'no-speech': 'No speech detected. Try again.',
   multiple: 'Say one move at a time.',
 };
@@ -36,6 +37,11 @@ export class VoicePanel {
   private actions = element<HTMLElement>('actions');
   private game: GameInput;
   private provider: SpeechProvider;
+  private native: SpeechProvider;
+  private offline?: SpeechProvider;
+  private engine = element('engine');
+  private loading = false;
+  private unload = 0;
   private session = new CommandSession();
   private capture?: Capture;
   private released = false;
@@ -51,7 +57,8 @@ export class VoicePanel {
 
   constructor(game: GameInput, provider = browserSpeech()) {
     this.game = game;
-    this.provider = provider;
+    this.native = this.provider = provider;
+    this.engine.onclick = () => void this.switchEngine();
     element('options').hidden = !provider.supported;
     element('local-label').hidden = !provider.local;
     element('close').onclick = () => this.close();
@@ -99,6 +106,44 @@ export class VoicePanel {
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.close(); });
   }
 
+  private async switchEngine() {
+    if (this.loading) return;
+    this.reset();
+    this.packNotice = '';
+    this.install.hidden = true;
+    if (this.provider === this.offline) {
+      this.provider = this.native;
+    } else {
+      this.loading = true;
+      this.render();
+      try {
+        this.offline ??= await (await import('./vosk')).loadVosk();
+        this.provider = this.offline;
+        this.local.checked = false;
+        this.panel.removeAttribute('data-recovery');
+      } catch {
+        this.loading = false;
+        this.render('Offline voice could not load. Check your connection and storage, then retry.');
+        return;
+      }
+      this.loading = false;
+    }
+    if (this.panel.hidden || this.provider === this.native) this.releaseLater();
+    this.render();
+  }
+
+  private releaseLater() {
+    clearTimeout(this.unload);
+    if (!this.offline) return;
+    this.unload = window.setTimeout(() => {
+      if (!this.panel.hidden && this.provider === this.offline) return;
+      this.offline?.dispose?.();
+      this.offline = undefined;
+      this.provider = this.native;
+      this.render();
+    }, 60000);
+  }
+
   toggle() {
     if (!this.panel.hidden) return this.close();
     this.compact(matchMedia('(max-width: 1100px), (max-height: 560px)').matches);
@@ -139,6 +184,7 @@ export class VoicePanel {
     const returnFocus = this.panel.contains(document.activeElement);
     this.reset();
     this.panel.hidden = true;
+    this.releaseLater();
     this.trigger.setAttribute('aria-expanded', 'false');
     if (returnFocus) this.trigger.focus({ preventScroll: true });
   }
@@ -159,20 +205,30 @@ export class VoicePanel {
   }
 
   private render(message?: string) {
-    const available = this.game.position().canMove && !this.packNotice;
+    const offline = this.provider === this.offline;
+    const available = this.game.position().canMove && !this.packNotice && !this.loading;
+    const capable = isSecureContext && !!navigator.mediaDevices?.getUserMedia &&
+      !!window.AudioWorkletNode && !!window.WebAssembly;
+    this.engine.hidden = !capable || (offline && !this.native.supported);
+    this.engine.disabled = this.loading || !!this.capture || this.automatic;
+    this.engine.textContent = this.loading ? 'Preparing offline voice…' : offline
+      ? 'Switch to browser speech' : this.offline ? 'Use offline voice' : 'Use offline voice · up to 44 MB';
+    element('options').hidden = !this.provider.supported;
+    this.lang.parentElement!.hidden = offline;
+    if (!this.provider.supported || this.packNotice) this.panel.setAttribute('data-recovery', '');
     this.talk.disabled = !available || this.automatic;
     this.hands.disabled = !this.automatic && (!available || !!this.capture);
-    this.lang.disabled = this.local.disabled = this.automatic || !!this.capture;
+    this.lang.disabled = this.local.disabled = this.loading || this.automatic || !!this.capture;
     this.hands.setAttribute('aria-pressed', String(this.automatic));
     this.hands.textContent = this.automatic ? 'Stop listening' : 'Hands-free';
-    this.status.textContent = !this.provider.supported
-      ? 'Speech unavailable. Use a supported browser on localhost or HTTPS, or play by touch or mouse.'
+    this.status.textContent = this.loading ? 'Loading Indian English…' : !this.provider.supported
+      ? message ?? (capable ? 'Choose offline voice for Indian English.' : 'Speech unavailable. Use HTTPS or play by touch or mouse.')
       : this.packNotice || (message ?? (this.pending ? this.prompt() : this.capture ? 'Listening…' :
         available ? 'Ready for a move' : 'Waiting for your turn…'));
     element('hint').textContent = this.automatic
       ? 'Start each phrase with “Wizard”. Say “Wizard confirm” or “Wizard cancel” after the preview.'
       : 'Hold and say “Knight to F three”, then release. Check the move before confirming.';
-    const notice = this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
+    const notice = offline ? 'Indian English · Audio stays on this device.' : this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
     element('privacy').textContent = this.panel.hasAttribute('data-compact')
       ? notice : notice + ' Game audio mutes while listening.';
   }
@@ -265,6 +321,7 @@ export class VoicePanel {
   private handle(key: string, result: SpeechOutcome) {
     if (!this.valid(key)) return this.fail('Position changed or move expired.');
     if ('error' in result) {
+      if (result.error === 'network' || result.error === 'service-not-allowed') this.panel.setAttribute('data-recovery', '');
       if (result.error === 'no-speech' && this.automatic && ++this.silenceCount < 4) {
         this.render('No speech heard. Listening again…');
         return this.schedule();

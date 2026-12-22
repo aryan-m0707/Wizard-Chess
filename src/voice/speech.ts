@@ -4,6 +4,7 @@ export interface Capture {
   abort(): void;
 }
 export interface SpeechProvider {
+  dispose?(): void;
   supported: boolean;
   local: boolean;
   localStatus?(lang: string): Promise<string>;
