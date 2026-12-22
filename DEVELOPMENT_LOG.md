@@ -252,3 +252,4 @@ Voice fallback checkpoint at bcbb57b. Brave has no usable native recognition in 
 The opt-in Vosk worker runs on the player device. The model archive uses two static parts (20,000,000 and 17,561,705 bytes) joined after beta authorization. The decoder is a separate lazy chunk. No player-side launcher, cloud speech account or external model host is required.
 
 Verified a synthetic WAV through Brave fake microphone input, real WASM decoding, preview and confirmed e4. Cached model reload with the model request blocked and explicit stop also produced a final transcript. Production build, Node regressions, Edge voice controls across six viewports, room wire tests, local Worker archive extraction and Wrangler dry run passed. Medium idle at 1280 × 720 measured 60 FPS. Live speaker accuracy remains unmeasured.
+Voice input checkpoint at b80eded. Vosk already caches extracted files in IndexedDB. Keep the model URL stable for returning players.
