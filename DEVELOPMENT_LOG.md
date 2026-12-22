@@ -222,3 +222,7 @@ Verified the Phase 8 release candidate at 73b6fc9 on origin and locally. The gam
 Added an isolated English lexicon, grammar, chess.js legal-move matcher and clarification session. Capture positionKey at input start and pass a monotonically increasing event sequence, live position, revision and canMove at delivery. Clarifications expire after 15 seconds. The module returns candidates only and has no gameplay import, microphone or submission path.
 
 On Node 25.8.1, node --test scripts/test-voice.mjs matched all 315 labelled text cases (170 direct, 10 clarifications, 135 rejections, zero wrong acceptances). Standalone median was 0.675 ms and p95 was 3.005 ms including legal generation. All 1,472 SAN and coordinate checks passed across 32 positions. These measurements cover text only. All 39 Node tests, TypeScript, production build, offline Edge, local Worker and two-player browser regressions passed. Phase 9B awaits manual approval.
+
+### 2026-12-23 — Phase 9B checkpoint
+
+Verified 7313b25 locally and on the feature branch. Voice input will feed the existing text session and offline performMove boundary. Online voice remains scheduled for 9E. No deployment or live speaker study.
