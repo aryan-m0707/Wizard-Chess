@@ -212,3 +212,7 @@ Restaged the six guardian GLBs across all quality tiers, mapped the plinths, and
 At 024ab97 mouse and touch down lower the eye, and OrbitControls applies the full wheel delta inside the input event. The four halls share one controller.
 
 Shared mouse and touch vertical rotation now raises the eye on downward drag. Wheel input damps to a bounded target and reverses immediately. Tested all four halls with Edge mouse and emulated touch, horizontal yaw, pinch, repeated scrolling and reversal. Equal elapsed time at 30, 60 and 120 FPS produced equal radii. Production build, 32 Node tests, piece dragging, offline rules, captures, AI and picking passed.
+
+### 2026-12-22 — Phase 9A checkpoint
+
+Verified the Phase 8 release candidate at 73b6fc9 on origin and locally. The game reads verbose legal moves from chess.js and routes coordinates and optional promotion through performMove. Keep the transcript interpreter read-only and separate from rendering, submission and clock ownership.
