@@ -240,3 +240,7 @@ Provider selection is based on capability probes and resource constraints. No sp
 Passed type checking, production build, 43 Node tests and local browser regressions for voice input, AI, special moves, multiplayer and mouse/touch camera controls. The two-browser multiplayer test passed on rerun after a timeout. Synthetic recognition events covered duplicate finals, cancellation, clarification, permission errors, language-pack availability and clock expiry. Inspected six viewport sizes. With the voice panel open and microphone idle, the 1280 × 720 Medium sample measured 60 FPS and 16.8 ms p95 on Iris Xe. The lazy voice chunk was 6.97 kB gzip.
 
 Updated the Windows launcher to open the browser through Vite after startup. Tested run.bat --no-open with both ports free. The game and local room server responded on 5173 and 8787, and the game page reported a secure context. No speech server or additional dependency is needed.
+
+### Voice recovery checkpoint
+
+At 9ff5779 the reported Brave capture reaches Listening and then a network error. A clean Brave profile reported all three English packs unavailable. Chrome reported them downloadable.
