@@ -1912,6 +1912,19 @@ export class WizardChessGame {
         return;
       }
 
+      if (e.code === 'Space' && !dialog && this.matchStarted && this.gameMode !== 'online' &&
+          !this.isAnimating && !this.isDraggingPiece && this.isHumanTurn() &&
+          !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+          !(e.target instanceof HTMLElement && (e.target.isContentEditable ||
+            (e.target.closest('button, a') && !e.target.closest('#voice-panel, #btn-voice'))))) {
+        e.preventDefault();
+        if (!e.repeat) {
+          if (this.voice) this.voice.holdSpace();
+          else document.getElementById('btn-voice')!.click();
+        }
+        return;
+      }
+
       if (e.key === 'Escape') {
         if (!this.creditsModalEl.classList.contains('hidden')) {
           this.setClockModalVisible(this.creditsModalEl, false);

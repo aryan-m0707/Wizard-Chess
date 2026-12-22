@@ -10,8 +10,14 @@ const vocabulary = JSON.stringify([
   'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel', '[unk]',
 ]);
 
-export async function loadVosk(): Promise<SpeechProvider> {
+export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
   const model = new Model('/voice/india04.tar.gz', -1);
+  let previous = -1;
+  model.addEventListener('download', event => {
+    const bytes = (event as CustomEvent<{bytes: number}>).detail.bytes;
+    const percent = Math.min(100, Math.floor(bytes * 100 / 37561705));
+    if (percent !== previous) progress(previous = percent);
+  });
   await new Promise<void>((resolve, reject) => {
     const timer = window.setTimeout(reject, 120000);
     model.on('load', msg => {

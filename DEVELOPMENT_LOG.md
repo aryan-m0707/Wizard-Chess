@@ -253,3 +253,7 @@ The opt-in Vosk worker runs on the player device. The model archive uses two sta
 
 Verified a synthetic WAV through Brave fake microphone input, real WASM decoding, preview and confirmed e4. Cached model reload with the model request blocked and explicit stop also produced a final transcript. Production build, Node regressions, Edge voice controls across six viewports, room wire tests, local Worker archive extraction and Wrangler dry run passed. Medium idle at 1280 × 720 measured 60 FPS. Live speaker accuracy remains unmeasured.
 Voice input checkpoint at b80eded. Vosk already caches extracted files in IndexedDB. Keep the model URL stable for returning players.
+
+### 2026-12-23 — Offline voice by default
+
+Added hold-Space input, explicit browser fallback and byte progress from the pinned Vosk worker. Brave completed a synthetic hands-free move, then produced a Space-held preview after reload with model requests blocked. Development progress reached 100%. A separate synthetic transcription misheard “to” as “three”. Retained explicit confirmation. Production build, 43 Node tests and Edge keyboard, touch, AI and clock checks passed. Medium idle measured 60 FPS at 1280 × 720.

@@ -41,6 +41,15 @@ export class VoicePanel {
   private offline?: SpeechProvider;
   private engine = element('engine');
   private loading = false;
+  private browser = element('browser');
+  private progress = element<HTMLProgressElement>('progress');
+  private useNative = false;
+  private spaceDown = false;
+  private cached = false;
+  private readonly cacheKey = 'voice.india04.ready';
+  private readonly capable = isSecureContext && !!navigator.mediaDevices?.getUserMedia &&
+    !!window.AudioWorkletNode && !!window.WebAssembly;
+  private readonly talkLabel = matchMedia('(pointer: coarse)').matches ? 'Hold to talk' : 'Hold Space';
   private unload = 0;
   private session = new CommandSession();
   private capture?: Capture;
@@ -58,7 +67,9 @@ export class VoicePanel {
   constructor(game: GameInput, provider = browserSpeech()) {
     this.game = game;
     this.native = this.provider = provider;
-    this.engine.onclick = () => void this.switchEngine();
+    try { this.cached = localStorage.getItem(this.cacheKey) === 'yes'; } catch { /* private storage */ }
+    this.engine.onclick = () => void this.switchEngine(false);
+    this.browser.onclick = () => void this.switchEngine(true);
     element('options').hidden = !provider.supported;
     element('local-label').hidden = !provider.local;
     element('close').onclick = () => this.close();
@@ -93,35 +104,56 @@ export class VoicePanel {
     this.talk.onpointercancel = () => { this.reset(); this.render('Listening cancelled.'); };
     this.talk.oncontextmenu = e => e.preventDefault();
     this.talk.onkeydown = e => {
-      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      if (e.code !== 'Enter') return;
       e.preventDefault();
       if (!e.repeat) this.listen();
     };
     this.talk.onkeyup = e => {
-      if (e.code === 'Space' || e.code === 'Enter') this.release();
+      if (e.code === 'Enter') this.release();
     };
-    this.talk.onblur = () => { if (this.capture && !this.automatic) this.release(); };
+    window.addEventListener('keyup', e => {
+      if (e.code !== 'Space' || !this.spaceDown) return;
+      e.preventDefault();
+      this.spaceDown = false;
+      this.release();
+    });
     window.addEventListener('blur', () => this.close());
     window.addEventListener('pagehide', () => this.close());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.close(); });
   }
 
-  private async switchEngine() {
+  holdSpace() {
+    if (this.panel.hidden) this.toggle();
+    if (this.loading || this.talk.disabled || this.capture || this.automatic) return;
+    this.spaceDown = true;
+    this.listen();
+  }
+
+  private async switchEngine(native: boolean) {
     if (this.loading) return;
     this.reset();
     this.packNotice = '';
     this.install.hidden = true;
-    if (this.provider === this.offline) {
+    this.useNative = native;
+    if (native) {
       this.provider = this.native;
     } else {
       this.loading = true;
+      this.progress.removeAttribute('value');
       this.render();
       try {
-        this.offline ??= await (await import('./vosk')).loadVosk();
+        this.offline ??= await (await import('./vosk')).loadVosk(percent => {
+          this.progress.value = percent;
+          this.status.textContent = percent === 100 ? 'Preparing voice recognition…' : 'Downloading Indian English · ' + percent + '%';
+        });
+        this.cached = true;
+        try { localStorage.setItem(this.cacheKey, 'yes'); } catch { /* Model cache uses IndexedDB. */ }
         this.provider = this.offline;
         this.local.checked = false;
         this.panel.removeAttribute('data-recovery');
       } catch {
+        this.cached = false;
+        try { localStorage.removeItem(this.cacheKey); } catch { /* private storage */ }
         this.loading = false;
         this.render('Offline voice could not load. Check your connection and storage, then retry.');
         return;
@@ -149,8 +181,10 @@ export class VoicePanel {
     this.compact(matchMedia('(max-width: 1100px), (max-height: 560px)').matches);
     this.panel.hidden = false;
     this.trigger.setAttribute('aria-expanded', 'true');
-    void this.checkPack();
-    element('close').focus({ preventScroll: true });
+    if (!this.useNative && this.capable && this.cached && !this.offline) void this.switchEngine(false);
+    else void this.checkPack();
+    this.panel.tabIndex = -1;
+    this.panel.focus({ preventScroll: true });
   }
 
   private async checkPack() {
@@ -206,14 +240,16 @@ export class VoicePanel {
 
   private render(message?: string) {
     const offline = this.provider === this.offline;
-    const available = this.game.position().canMove && !this.packNotice && !this.loading;
-    const capable = isSecureContext && !!navigator.mediaDevices?.getUserMedia &&
-      !!window.AudioWorkletNode && !!window.WebAssembly;
-    this.engine.hidden = !capable || (offline && !this.native.supported);
-    this.engine.disabled = this.loading || !!this.capture || this.automatic;
-    this.engine.textContent = this.loading ? 'Preparing offline voice…' : offline
-      ? 'Switch to browser speech' : this.offline ? 'Use offline voice' : 'Use offline voice · up to 44 MB';
-    element('options').hidden = !this.provider.supported;
+    const ready = offline || this.useNative;
+    const available = ready && this.game.position().canMove && !this.packNotice && !this.loading;
+    this.progress.hidden = !this.loading;
+    this.browser.hidden = this.loading || this.useNative || !this.native.supported;
+    this.browser.disabled = !!this.capture || this.automatic;
+    this.engine.hidden = !this.capable || offline || this.loading;
+    this.engine.disabled = !!this.capture || this.automatic;
+    this.engine.textContent = this.cached ? 'Use offline voice' : 'Enable offline voice · up to 44 MB';
+    element('options').hidden = !ready || this.loading;
+    if (!this.capture) this.talk.textContent = this.talkLabel;
     this.lang.parentElement!.hidden = offline;
     if (!this.provider.supported || this.packNotice) this.panel.setAttribute('data-recovery', '');
     this.talk.disabled = !available || this.automatic;
@@ -221,19 +257,20 @@ export class VoicePanel {
     this.lang.disabled = this.local.disabled = this.loading || this.automatic || !!this.capture;
     this.hands.setAttribute('aria-pressed', String(this.automatic));
     this.hands.textContent = this.automatic ? 'Stop listening' : 'Hands-free';
-    this.status.textContent = this.loading ? 'Loading Indian English…' : !this.provider.supported
-      ? message ?? (capable ? 'Choose offline voice for Indian English.' : 'Speech unavailable. Use HTTPS or play by touch or mouse.')
+    this.status.textContent = this.loading ? 'Loading Indian English…' : !ready
+      ? message ?? (this.capable ? 'Indian English · Download once to recognize speech on this device.' : 'Offline voice unavailable. Use HTTPS or play by touch or mouse.')
       : this.packNotice || (message ?? (this.pending ? this.prompt() : this.capture ? 'Listening…' :
         available ? 'Ready for a move' : 'Waiting for your turn…'));
     element('hint').textContent = this.automatic
       ? 'Start each phrase with “Wizard”. Say “Wizard confirm” or “Wizard cancel” after the preview.'
-      : 'Hold and say “Knight to F three”, then release. Check the move before confirming.';
+      : 'Hold Space or press and hold the talk control. Say “Knight to F three”, then release.';
     const notice = offline ? 'Indian English · Audio stays on this device.' : this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
     element('privacy').textContent = this.panel.hasAttribute('data-compact')
       ? notice : notice + ' Game audio mutes while listening.';
   }
 
   private reset(keepHandsFree = false) {
+    this.spaceDown = false;
     this.generation++;
     clearTimeout(this.retry);
     clearTimeout(this.watchdog);
@@ -250,7 +287,7 @@ export class VoicePanel {
   private disconnected(restarting: boolean) {
     clearTimeout(this.watchdog);
     this.capture = undefined;
-    this.talk.textContent = 'Hold to talk';
+    this.talk.textContent = this.talkLabel;
     this.panel.removeAttribute('data-listening');
     this.trigger.removeAttribute('data-listening');
     // Avoid bursts of music between successive hands-free utterances.
@@ -280,7 +317,7 @@ export class VoicePanel {
 
   private listen() {
     const current = this.game.position();
-    if (this.capture || this.panel.hidden || this.packNotice || !current.canMove) return;
+    if (this.capture || this.panel.hidden || this.packNotice || this.loading || (!this.useNative && !this.offline) || !current.canMove) return;
     const key = positionKey(current);
     const id = ++this.generation;
     this.released = false;

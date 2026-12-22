@@ -209,11 +209,13 @@
           </button>
         </div>
         <div id="voice-status" role="status" aria-live="polite"></div>
-        <button id="voice-engine">Use offline voice · up to 44 MB</button>
+        <progress id="voice-progress" aria-label="Offline voice setup" max="100" hidden></progress>
+        <button id="voice-engine">Enable offline voice · up to 44 MB</button>
+        <button id="voice-browser" hidden>Use browser speech instead</button>
         <div id="voice-options">
           <div id="voice-actions"></div>
           <div class="voice-controls">
-            <button id="voice-talk">Hold to talk</button>
+            <button id="voice-talk" aria-keyshortcuts="Space">Hold Space</button>
             <button id="voice-auto" aria-pressed="false">Hands-free</button>
           </div>
           <p id="voice-hint"></p>

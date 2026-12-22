@@ -49,6 +49,8 @@
 #voice-panel[data-listening] #voice-talk:enabled { background: #96e6f9; border-color: #d6f7ff; }
 #voice-panel #voice-install { width: 100%; margin-top: 8px; color: #ffdc94; }
 #voice-panel #voice-engine { width: 100%; margin-bottom: 8px; color: #ffdc94; }
+#voice-progress { width: 100%; accent-color: #e4c37b; margin-bottom: 10px; }
+#voice-panel #voice-browser { width: 100%; margin-bottom: 8px; }
 #voice-panel[data-compact]:not([data-recovery]):has(#voice-actions:not(:empty)) #voice-engine { display: none; }
 .voice-controls button, #voice-actions button { flex: 1 0 40%; }
 #voice-actions { flex-wrap: wrap; }
