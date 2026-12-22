@@ -1,0 +1,323 @@
+import { CommandSession, positionKey, type Position } from './session.ts';
+import type { Candidate } from './interpret.ts';
+import { normalize } from './lexicon.ts';
+import { browserSpeech, type Capture, type SpeechOutcome, type SpeechProvider } from './speech.ts';
+
+interface GameInput {
+  position(): Position;
+  silence(active: boolean): void;
+  play(move: Candidate): void;
+}
+
+const errors: Record<string, string> = {
+  'not-allowed': 'Allow microphone access in site settings, then try again.',
+  'service-not-allowed': 'Speech service unavailable. Check browser permissions or the local language pack.',
+  'audio-capture': 'No microphone available. Check the input device.',
+  'language-not-supported': 'Language unavailable. Try another English setting or install the browser language pack.',
+  'phrases-not-supported': 'Speech hints unavailable. Retry without hints.',
+  network: 'Speech service unreachable. Check your connection and retry.',
+  'no-speech': 'No speech detected. Try again.',
+  multiple: 'Say one move at a time.',
+};
+
+function element<T extends HTMLElement = HTMLButtonElement>(name: string) {
+  return document.getElementById('voice-' + name) as T;
+}
+
+export class VoicePanel {
+  private panel = element<HTMLElement>('panel');
+  private trigger = document.getElementById('btn-voice')!;
+  private talk = element('talk');
+  private hands = element('auto');
+  private lang = element<HTMLSelectElement>('lang');
+  private local = element<HTMLInputElement>('local');
+  private status = element<HTMLElement>('status');
+  private actions = element<HTMLElement>('actions');
+  private game: GameInput;
+  private provider: SpeechProvider;
+  private session = new CommandSession();
+  private capture?: Capture;
+  private released = false;
+  private packNotice = '';
+  private generation = 0;
+  private sequence = 0;
+  private automatic = false;
+  private retry = 0;
+  private watchdog = 0;
+  private expiry = 0;
+  private silenceCount = 0;
+  private pending?: { key: string; deadline: number; move?: Candidate };
+
+  constructor(game: GameInput, provider = browserSpeech()) {
+    this.game = game;
+    this.provider = provider;
+    element('options').hidden = !provider.supported;
+    element('local-label').hidden = !provider.local;
+    element('close').onclick = () => this.close();
+    element('size').onclick = () => this.compact(!this.panel.hasAttribute('data-compact'));
+    this.lang.onchange = this.local.onchange = () => { this.reset(); void this.checkPack(); };
+    this.hands.onclick = () => {
+      if (this.automatic) { this.reset(); this.render(); return; }
+      this.automatic = true;
+      this.silenceCount = 0;
+      this.listen();
+    };
+    this.talk.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      this.talk.setPointerCapture(e.pointerId);
+      this.listen();
+    };
+    this.talk.onpointerup = e => { if (e.isPrimary) this.release(); };
+    this.talk.onpointercancel = () => { this.reset(); this.render('Listening cancelled.'); };
+    this.talk.oncontextmenu = e => e.preventDefault();
+    this.talk.onkeydown = e => {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault();
+      if (!e.repeat) this.listen();
+    };
+    this.talk.onkeyup = e => {
+      if (e.code === 'Space' || e.code === 'Enter') this.release();
+    };
+    this.talk.onblur = () => { if (this.capture && !this.automatic) this.release(); };
+    window.addEventListener('blur', () => this.close());
+    window.addEventListener('pagehide', () => this.close());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.close(); });
+  }
+
+  toggle() {
+    if (!this.panel.hidden) return this.close();
+    this.compact(matchMedia('(max-width: 1100px), (max-height: 560px)').matches);
+    this.panel.hidden = false;
+    this.trigger.setAttribute('aria-expanded', 'true');
+    void this.checkPack();
+    element('close').focus({ preventScroll: true });
+  }
+
+  private async checkPack() {
+    const lang = this.lang.value;
+    this.packNotice = '';
+    if (this.local.checked && this.provider.localStatus) {
+      this.packNotice = 'Checking the installed language pack…';
+      this.render();
+      let state: string;
+      try { state = await this.provider.localStatus(lang); }
+      catch { state = 'unavailable'; }
+      if (lang !== this.lang.value || !this.local.checked || this.panel.hidden) return;
+      this.packNotice = state === 'available' ? '' : state === 'downloadable' || state === 'downloading'
+        ? 'Install the language pack in your browser or turn off Device only.'
+        : 'Device-only speech unavailable. Try another language or turn off Device only.';
+    }
+    this.render();
+  }
+
+  private compact(active: boolean) {
+    this.panel.toggleAttribute('data-compact', active);
+    element('size').setAttribute('aria-expanded', String(!active));
+    this.render();
+  }
+
+  close() {
+    if (this.panel.hidden) return;
+    const returnFocus = this.panel.contains(document.activeElement);
+    this.reset();
+    this.panel.hidden = true;
+    this.trigger.setAttribute('aria-expanded', 'false');
+    if (returnFocus) this.trigger.focus({ preventScroll: true });
+  }
+
+  // Called synchronously before any board mutation, including AI replies.
+  moving() {
+    if (this.panel.hidden) return;
+    this.reset(this.automatic);
+    this.render('Waiting for the next turn…');
+    this.talk.disabled = true;
+    this.hands.disabled = !this.automatic;
+  }
+
+  resume() {
+    if (this.panel.hidden || this.capture) return;
+    this.render();
+    this.schedule();
+  }
+
+  private render(message?: string) {
+    const available = this.game.position().canMove && !this.packNotice;
+    this.talk.disabled = !available || this.automatic;
+    this.hands.disabled = !this.automatic && (!available || !!this.capture);
+    this.lang.disabled = this.local.disabled = this.automatic || !!this.capture;
+    this.hands.setAttribute('aria-pressed', String(this.automatic));
+    this.hands.textContent = this.automatic ? 'Stop listening' : 'Hands-free';
+    this.status.textContent = !this.provider.supported
+      ? 'Speech unavailable. Use a supported browser on localhost or HTTPS, or play by touch or mouse.'
+      : this.packNotice || (message ?? (this.pending ? this.prompt() : this.capture ? 'Listening…' :
+        available ? 'Ready for a move' : 'Waiting for your turn…'));
+    element('hint').textContent = this.automatic
+      ? 'Start each phrase with “Wizard”. Say “Wizard confirm” or “Wizard cancel” after the preview.'
+      : 'Hold and say “Knight to F three”, then release. Check the move before confirming.';
+    const notice = this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
+    element('privacy').textContent = this.panel.hasAttribute('data-compact')
+      ? notice : notice + ' Game audio mutes while listening.';
+  }
+
+  private reset(keepHandsFree = false) {
+    this.generation++;
+    clearTimeout(this.retry);
+    clearTimeout(this.watchdog);
+    clearTimeout(this.expiry);
+    this.pending = undefined;
+    this.session = new CommandSession();
+    this.actions.replaceChildren();
+    this.automatic = keepHandsFree;
+    this.silenceCount = 0;
+    this.capture?.abort();
+    this.disconnected(false);
+  }
+
+  private disconnected(restarting: boolean) {
+    clearTimeout(this.watchdog);
+    this.capture = undefined;
+    this.panel.removeAttribute('data-listening');
+    this.trigger.removeAttribute('data-listening');
+    // Avoid bursts of music between successive hands-free utterances.
+    if (!restarting) this.game.silence(false);
+  }
+
+  private schedule() {
+    clearTimeout(this.retry);
+    if (this.automatic && this.game.position().canMove) {
+      this.retry = window.setTimeout(() => this.listen(), 450);
+    }
+  }
+
+  private release() {
+    if (!this.capture || this.automatic || this.released) return;
+    this.released = true;
+    this.capture.stop();
+    clearTimeout(this.watchdog);
+    this.watchdog = window.setTimeout(() => this.fail('Speech timed out. Please retry.'), 4000);
+  }
+
+  private fail(message: string) {
+    this.reset();
+    this.render(message);
+  }
+
+  private listen() {
+    const current = this.game.position();
+    if (this.capture || this.panel.hidden || this.packNotice || !current.canMove) return;
+    const key = positionKey(current);
+    const id = ++this.generation;
+    this.released = false;
+    const started = performance.now();
+    this.game.silence(true);
+    try {
+      this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked }, () => {
+        if (id !== this.generation) return;
+        this.panel.setAttribute('data-listening', '');
+        this.trigger.setAttribute('data-listening', '');
+        this.render(this.pending ? this.prompt() + ' · Listening' : this.automatic ? 'Listening · Say “Wizard, e four”' : 'Listening…');
+      }, result => {
+        if (id !== this.generation) return;
+        this.generation++;
+        this.disconnected(this.automatic);
+        if (performance.now() - started > 15000) return this.fail('Speech expired. Try again.');
+        this.handle(key, result);
+      });
+      this.render(this.pending ? this.prompt() : 'Starting microphone…');
+      this.watchdog = window.setTimeout(() => this.fail('Microphone timed out. Try again.'), 15000);
+    } catch {
+      this.fail('Could not start the microphone. Check access and retry.');
+    }
+  }
+
+  private prompt() {
+    const move = this.pending?.move;
+    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic ? ' · “Wizard confirm”' : '') : 'Choose a move below';
+  }
+
+  private valid(key: string) {
+    const current = this.game.position();
+    return current.canMove && positionKey(current) === key &&
+      (!this.pending || (this.pending.key === key && performance.now() < this.pending.deadline));
+  }
+
+  private handle(key: string, result: SpeechOutcome) {
+    if (!this.valid(key)) return this.fail('Position changed or move expired.');
+    if ('error' in result) {
+      if (result.error === 'no-speech' && this.automatic && ++this.silenceCount < 4) {
+        this.render('No speech heard. Listening again…');
+        return this.schedule();
+      }
+      return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
+    }
+    this.silenceCount = 0;
+    const phrases = result.final.map(t => normalize(t).toLowerCase());
+    const wake = /^wizard[,\s]+/i;
+    if (this.automatic && !wake.test(phrases[0])) {
+      this.render('Say “Wizard” before each command.');
+      return this.schedule();
+    }
+    // Keep original case for SAN. Require an independent affirmative final
+    // with no competing reading before a preview can become a real move.
+    const commands = result.final.map(t => normalize(t).replace(wake, ''));
+    const lower = commands.map(t => t.toLowerCase());
+    if (lower.includes('cancel')) {
+      this.reset(this.automatic);
+      this.render('Move cancelled.');
+    } else if (this.pending?.move) {
+      if (lower.every(t => t === 'confirm') && (!this.automatic || phrases.every(t => wake.test(t)))) {
+        return this.confirm(this.pending);
+      }
+      this.render(this.prompt());
+    } else {
+      const answer = this.session.receive(this.game.position(), {
+        position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
+      });
+      if ('move' in answer) this.preview(key, answer.move);
+      else if (answer.kind === 'ambiguous') {
+        this.preview(key, undefined, answer.candidates);
+        this.render(answer.ask === 'source' ? 'Which starting square?' :
+          answer.ask === 'promotion' ? 'Promote to which piece?' : 'Which move?');
+      } else if (answer.kind === 'cancelled') {
+        this.reset(this.automatic);
+        this.render('Move cancelled.');
+      } else this.render('No matching move. Please try again.');
+    }
+    this.schedule();
+  }
+
+  private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
+    const deadline = this.pending?.deadline ?? performance.now() + 15000;
+    const pending = { key, move, deadline };
+    this.pending = pending;
+    clearTimeout(this.expiry);
+    this.expiry = window.setTimeout(() => this.fail('Move expired. Try again.'), deadline - performance.now());
+    this.actions.replaceChildren();
+    const add = (label: string, action: () => void) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        if (this.pending !== pending || !this.valid(key)) return this.fail('Move expired.');
+        action();
+      };
+      this.actions.append(button);
+      return button;
+    };
+    for (const choice of choices) {
+      add(choice.from + ' · ' + choice.san, () => {
+        this.reset(this.automatic);
+        this.preview(key, choice);
+        this.schedule();
+      });
+    }
+    if (move) add('Confirm', () => this.confirm(pending)).id = 'voice-confirm';
+    add('Cancel', () => { this.reset(this.automatic); this.render('Move cancelled.'); this.schedule(); });
+    this.render(this.prompt());
+  }
+
+  private confirm(pending: NonNullable<VoicePanel['pending']>) {
+    if (!pending.move || this.pending !== pending || !this.valid(pending.key)) return this.fail('Move expired.');
+    this.reset(this.automatic);
+    this.game.play(pending.move);
+  }
+}

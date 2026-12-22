@@ -226,3 +226,15 @@ On Node 25.8.1, node --test scripts/test-voice.mjs matched all 315 labelled text
 ### 2026-12-23 — Phase 9B checkpoint
 
 Verified 7313b25 locally and on the feature branch. Voice input will feed the existing text session and offline performMove boundary. Online voice remains scheduled for 9E. No deployment or live speaker study.
+
+### Phase 9B — Speech provider selection
+
+| Option | Recognition and latency considerations | Compatibility and cost |
+| --- | --- | --- |
+| [Browser speech](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) | Request en-IN by default, up to three alternatives and chess hints where available. Remote processing adds network variability. | Selected for supported secure origins. No hosted model or application speech server. |
+| [Device only](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API) | Local decoding avoids a network round trip. Accuracy and speed depend on the installed pack and device. | Opt-in, no automatic downloads or cloud fallback. Headless Chrome 159 reported en-IN, en-US and en-GB as downloadable. Edge 159 reported all three unavailable. |
+| [Vosk browser worker](https://github.com/ccoreilly/vosk-browser) | A constrained vocabulary could help with chess commands. Model startup and local CPU work need measurement. The published NPTEL score does not measure chess commands. | Deferred. The [small Indian English model](https://alphacephei.com/vosk/models) is 36 MB against the [25 MiB Workers asset limit](https://developers.cloudflare.com/workers/platform/limits/). Vosk estimates about 300 MB runtime memory for typical small models. |
+
+Provider selection is based on capability probes and resource constraints. No speaker accuracy or end-to-end recognition latency measurements were made. The speech module loads on opening the microphone panel. Each move requires a separate confirmation. Hands-free input requires “Wizard” before each phrase. The game silences its output while listening and continues charging the active clock. No audio or transcript is stored or sent to the room service.
+
+Passed type checking, production build, 43 Node tests and local browser regressions for voice input, AI, special moves, multiplayer and mouse/touch camera controls. The two-browser multiplayer test passed on rerun after a timeout. Synthetic recognition events covered duplicate finals, cancellation, clarification, permission errors, language-pack availability and clock expiry. Inspected six viewport sizes. With the voice panel open and microphone idle, the 1280 × 720 Medium sample measured 60 FPS and 16.8 ms p95 on Iris Xe. The lazy voice chunk was 6.97 kB gzip.

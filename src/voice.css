@@ -1,0 +1,87 @@
+#app[data-online] #btn-voice, #voice-panel [hidden], #voice-panel[hidden] { display: none; }
+#btn-voice[aria-expanded="true"], #voice-panel button[aria-pressed="true"] {
+  color: #ffdc94;
+  border-color: var(--gold-antique);
+  background: #352b1d;
+}
+#voice-panel {
+  position: fixed;
+  top: 68px;
+  right: 16px;
+  z-index: 19;
+  width: min(310px, calc(100vw - 24px));
+  max-height: calc(100dvh - 86px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 14px 14px;
+  color: #ede5d4;
+  background: linear-gradient(125deg, #20212a, #0b0e16 65%);
+  border: 1px solid #97743f;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 3px #11121b, inset 0 0 0 4px #51422d, 0 8px 26px #03030694;
+  font: 500 13px/1.4 Inter, sans-serif;
+  pointer-events: auto;
+}
+.voice-head, .voice-controls, #voice-actions { display: flex; gap: 8px; align-items: center; }
+.voice-head { justify-content: space-between; }
+.voice-head h2 { font: 600 16px Cinzel, serif; color: #f2d59d; margin: 0 auto 0 0; }
+#voice-panel button, #voice-panel select {
+  font: inherit;
+  color: #f3e9d3;
+  background: #10131c;
+  border: 1px solid #776345;
+  border-radius: 3px;
+  padding: 6px;
+  min-height: 38px;
+  cursor: pointer;
+  transition: transform 120ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+#voice-panel :is(#voice-close, #voice-size) { border-color: transparent; background: transparent; width: 38px; display: grid; place-items: center; }
+#voice-panel button:enabled:hover, #voice-panel select:focus-visible { border-color: #eac27c; }
+#voice-panel button:enabled:active { transform: scale(.97); }
+#voice-panel button:disabled { color: #aea899; cursor: default; }
+#voice-panel #voice-talk:enabled, #voice-panel #voice-confirm {
+  background: linear-gradient(#fde3ac, #c99a4e);
+  color: #211708;
+  font-weight: 700;
+}
+#voice-talk { touch-action: none; user-select: none; -webkit-touch-callout: none; }
+.voice-controls button, #voice-actions button { flex: 1 0 40%; }
+#voice-actions { flex-wrap: wrap; }
+#voice-actions:not(:empty) { margin-bottom: 10px; }
+#voice-status { margin: 4px 0 12px; color: #eddbba; overflow-wrap: anywhere; }
+#voice-status::before { content: ''; display: inline-block; width: 7px; height: 7px; background: #c7a46c; transform: rotate(45deg); margin: 0 9px 1px 2px; }
+#voice-panel[data-listening] #voice-status::before { background: #83e9ff; box-shadow: 0 0 8px #48bedc; }
+#voice-panel[data-listening] #voice-status, #btn-voice[data-listening] { color: #91edff; }
+#voice-panel p { color: #cdc5b5; font-size: 12px; margin: 9px 0; }
+#voice-panel #voice-privacy { margin-bottom: 0; }
+#voice-lang { flex: 1; min-width: 0; }
+#voice-local-label { display: flex; align-items: center; gap: 4px; }
+#voice-local { accent-color: #d4b173; }
+#voice-panel[data-compact] { padding: 6px 12px 10px; }
+#voice-panel[data-compact] :is(h2, #voice-hint, .voice-controls:has(#voice-lang)) { display: none; }
+#voice-panel[data-compact] .voice-head { float: right; gap: 0; }
+#voice-panel[data-compact] #voice-status { min-height: 38px; display: flex; align-items: center; margin: 0 0 4px; }
+#voice-panel[data-compact] #voice-status::before { flex-shrink: 0; }
+#voice-panel[data-compact] #voice-privacy { margin-top: 5px; }
+#app[data-cinematic-hud='true'] #voice-panel { visibility: hidden; }
+#voice-panel:not([hidden]) ~ .drawer-toggles { visibility: hidden; }
+@media (max-width: 1100px), (max-height: 560px) {
+  #voice-panel {
+    top: auto;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 138px - env(safe-area-inset-bottom));
+    right: 12px;
+  }
+}
+@media (max-width: 620px) and (orientation: portrait) {
+  #voice-panel { right: 50%; transform: translateX(50%); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #voice-panel { width: clamp(196px, 27vw, 265px); max-height: calc(100dvh - 72px); }
+  #voice-panel button, #voice-panel select { font-size: 12px; padding-inline: 2px; }
+  #voice-panel .voice-controls:has(#voice-lang) { flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+  .hud-actions .hud-btn { width: 36px; }
+}

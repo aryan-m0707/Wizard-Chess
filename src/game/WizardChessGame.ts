@@ -1,4 +1,5 @@
 import { Online, type RoomState } from '../online';
+import type { VoicePanel } from '../voice/panel';
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -193,6 +194,9 @@ export class WizardChessGame {
   private clockLabels = [document.getElementById('time-white')!, document.getElementById('time-black')!];
   private readonly vfx: WizardVFX;
   private readonly audio: WizardAudio;
+  private voice?: VoicePanel;
+  private voiceMatch = 0;
+  private voiceRevision = 0;
   private readonly animator: PieceAnimator;
   private readonly engine: StockfishEngineController;
 
@@ -1228,6 +1232,7 @@ export class WizardChessGame {
       this.aiTimerId = null;
     }
 
+    this.voice?.close();
     this.mainMenuOpen = true;
     this.updateMatchClock();
     if (this.pendingAutoTier && this.prefs.quality === 'auto' && (!this.matchStarted || this.matchEnded) && !this.online?.state) {
@@ -1330,6 +1335,7 @@ export class WizardChessGame {
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.contextLost = true;
+      this.voice?.close();
       this.animator.skipCapture();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;
@@ -1350,6 +1356,7 @@ export class WizardChessGame {
       'pointerdown',
       (e) => {
         if (e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
+        this.voice?.close();
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
@@ -1539,6 +1546,22 @@ export class WizardChessGame {
       }
     });
 
+    document.getElementById('btn-voice')!.addEventListener('click', async () => {
+      const { VoicePanel } = await import('../voice/panel');
+      if (!this.matchStarted || this.mainMenuOpen || this.gameMode === 'online' || this.matchEnded ||
+          this.reviewActive || document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      this.voice ??= new VoicePanel({
+        position: () => ({
+          chess: this.chess, matchId: String(this.voiceMatch), revision: this.voiceRevision,
+          canMove: this.matchStarted && this.gameMode !== 'online' && !this.appEl.inert && !document.hidden &&
+            !this.contextLost && !this.isAnimating && !this.pendingPromotion && !this.isDraggingPiece &&
+            !this.dragOriginSquare && !document.querySelector('.modal-backdrop:not(.hidden)') && this.isHumanTurn(),
+        }),
+        silence: active => this.audio.setMicrophoneActive(active),
+        play: move => { void this.performMove(move.from, move.to, move.promotion); },
+      });
+      this.voice.toggle();
+    });
     document.getElementById('btn-undo')!.addEventListener('click', () => this.undoMove());
     document.getElementById('btn-camera')!.addEventListener('click', () => {
       this.audio.playUiSelect();
@@ -1848,6 +1871,12 @@ export class WizardChessGame {
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (this.appEl.inert || document.querySelector('#friends[open]')) return;
+      if (e.key === 'Escape' && !document.getElementById('voice-panel')!.hidden) {
+        this.voice?.close();
+        e.preventDefault();
+        return;
+      }
+      if (e.target instanceof HTMLSelectElement) return;
       const dialog = document.querySelector<HTMLElement>('.modal-backdrop:not(.hidden)');
       if (dialog && e.key === 'Tab') {
         const items = Array.from(dialog.querySelectorAll<HTMLElement>(
@@ -2411,6 +2440,8 @@ export class WizardChessGame {
     this.engine.cancelSearch();
 
     const prevClocks = { whiteMs: this.whiteTimeMs, blackMs: this.blackTimeMs };
+    this.voiceRevision++;
+    this.voice?.moving();
     const move = this.chess.move({ from: fromSq, to: toSq, promotion });
     this.clockOwner = null;
     this.isAnimating = true;
@@ -2518,6 +2549,7 @@ export class WizardChessGame {
       return;
     }
 
+    this.voice?.resume();
     if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor && !this.mainMenuOpen) {
       this.scheduleAIMove();
     }
@@ -2585,6 +2617,8 @@ export class WizardChessGame {
     if (this.chess.history().length === 0) return;
 
     this.clockOwner = null;
+    this.voice?.close();
+    this.voiceRevision++;
     this.chess.undo();
     let restored = this.clockSnapshots.pop();
     if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor && this.chess.history().length > 0) {
@@ -2612,6 +2646,8 @@ export class WizardChessGame {
 
   private resetMatch(): void {
     if (this.isAnimating || this.isEndingCinematic) return;
+    this.voice?.close();
+    this.voiceMatch++;
     this.aiGeneration++;
     this.engine.notifyNewGame();
     if (this.aiTimerId !== null) {
@@ -2681,6 +2717,7 @@ export class WizardChessGame {
   }
 
   private setClockModalVisible(modal: HTMLElement, visible: boolean): void {
+    if (visible) this.voice?.close();
     const wasHidden = modal.classList.contains('hidden');
     modal.classList.toggle('hidden', !visible);
     if (visible && wasHidden) {
@@ -2775,6 +2812,7 @@ export class WizardChessGame {
   private handleClockTimeout(loser: PieceColor): void {
     if (this.matchEnded || this.clockExpired || this.chess.isGameOver()) return;
     this.clockExpired = true;
+    this.voice?.close();
     this.aiGeneration++;
     this.engine.cancelSearch();
     if (this.aiTimerId !== null) {
@@ -2836,6 +2874,7 @@ export class WizardChessGame {
   }
 
   private async triggerChessGameOver(): Promise<void> {
+    this.voice?.close();
     if (this.matchEnded) return;
 
     if (this.chess.isCheckmate()) {

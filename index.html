@@ -146,6 +146,12 @@
             <span class="btn-text" id="sound-label">Audio</span>
           </button>
 
+          <button class="hud-btn" id="btn-voice" title="Voice moves" aria-label="Voice moves" aria-expanded="false" aria-controls="voice-panel">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+              <rect x="7" y="2" width="6" height="10" rx="3"/>
+              <path d="M4 9a6 6 0 0 0 12 0M10 15v3M7 18h6"/>
+            </svg>
+          </button>
           <button class="hud-btn" id="btn-fullscreen" title="Toggle Fullscreen (F)" aria-label="Toggle Fullscreen">
             <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path
@@ -191,6 +197,36 @@
           </button>
         </nav>
       </header>
+
+      <section id="voice-panel" aria-label="Voice moves" hidden>
+        <div class="voice-head">
+          <h2>Voice moves</h2>
+          <button id="voice-size" aria-label="Toggle voice settings" aria-expanded="true">
+            <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5" aria-hidden="true"><path d="M1 4h3m3 0h8M1 12h8m3 0h3"/><circle cx="5.5" cy="4" r="1.5"/><circle cx="10.5" cy="12" r="1.5"/></svg>
+          </button>
+          <button id="voice-close" aria-label="Close voice moves">
+            <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg>
+          </button>
+        </div>
+        <div id="voice-status" role="status" aria-live="polite"></div>
+        <div id="voice-options">
+          <div id="voice-actions"></div>
+          <div class="voice-controls">
+            <button id="voice-talk">Hold to talk</button>
+            <button id="voice-auto" aria-pressed="false">Hands-free</button>
+          </div>
+          <p id="voice-hint"></p>
+          <div class="voice-controls">
+            <select id="voice-lang" aria-label="Recognition language">
+              <option value="en-IN">English (India)</option>
+              <option value="en-US">English (US)</option>
+              <option value="en-GB">English (UK)</option>
+            </select>
+            <label id="voice-local-label"><input type="checkbox" id="voice-local"> Device only</label>
+          </div>
+          <p id="voice-privacy"></p>
+        </div>
+      </section>
 
       <!-- Cinematic Combat / Ending Banner -->
       <div class="cinematic-banner" id="cinematic-banner" aria-hidden="true">

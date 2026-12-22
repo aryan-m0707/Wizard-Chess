@@ -141,11 +141,20 @@ export class WizardAudio {
     return await this.tryDecodeUrl(ctx, `${baseUrl}${fallbackExt}`);
   }
 
+  private microphoneActive = false;
+
+  public setMicrophoneActive(active: boolean): void {
+    if (this.microphoneActive === active) return;
+    this.microphoneActive = active;
+    this.syncGains();
+  }
+
   private syncGains(): void {
     if (!this.ctx || !this.masterGain || !this.sfxGain || !this.musicGain || !this.ambientGain) return;
     const now = this.ctx.currentTime;
     const master = this.enabled ? this.masterVolume : 0;
-    this.masterGain.gain.setTargetAtTime(master, now, 0.03);
+    if (this.microphoneActive) this.masterGain.gain.setValueAtTime(0, now);
+    else this.masterGain.gain.setTargetAtTime(master, now, 0.03);
     this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.03);
     this.musicGain.gain.setTargetAtTime(this.musicVolume * 0.22, now, 0.08);
     this.ambientGain.gain.setTargetAtTime(this.ambientVolume * 0.18, now, 0.08);
