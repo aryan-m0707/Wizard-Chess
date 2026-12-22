@@ -55,6 +55,8 @@ if not errorlevel 1 (
 
 echo Starting Wizard's Chess 3D from current source (http://127.0.0.1:5173/)...
 echo Keep the Room Server window open for Play with Friends. Close both windows when done.
-start "" "http://127.0.0.1:5173/"
-call npm run dev -- --host 127.0.0.1 --port 5173 --strictPort --force
+echo Voice moves use the browser microphone in local or AI matches. No separate speech server is needed.
+set "BROWSER_FLAG=--open"
+if /i "%~1"=="--no-open" set "BROWSER_FLAG="
+call npm run dev -- --host 127.0.0.1 --port 5173 --strictPort --force %BROWSER_FLAG%
 pause
