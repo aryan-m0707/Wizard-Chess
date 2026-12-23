@@ -262,3 +262,4 @@ Voice preferences checkpoint at c2d2637. Confirmation and the hands-free prefix 
 ### 2026-12-23 — Direct voice moves
 
 Confirm voice moves and Require Wizard are independent saved Camera & Controls switches, both off by default. Ambiguous routes still require clarification. Replaced disconnected Vosk word lists with chess phrases and adjusted microphone sampling. A synthetic Knight to F three played Nf3 through Brave hands-free and Space with the model cached. A separate bishop clip dropped the rank in direct buffer testing but decoded correctly through the simulated microphone. Passed the production build, 43 Node tests including 322 labelled text cases, and Edge voice UI tests with the optional safeguards enabled. Live speakers and background noise remain unmeasured.
+Checkpoint at 5dcd761 before voice clarification, UI lock and Celestial changes.
