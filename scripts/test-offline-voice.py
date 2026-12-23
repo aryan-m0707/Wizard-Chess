@@ -1,5 +1,7 @@
 """Production preview on 4185, Chromium browser path and synthetic WAV as arguments.
 The WAV should say "Knight to F three", with silence before and after.
+Optional second WAV: 46 seconds silence, "Knight to F six", two seconds
+silence, "Knight takes on E five", then at least four seconds silence.
 Only simulated audio devices are used.
 """
 from pathlib import Path
@@ -49,3 +51,37 @@ with sync_playwright() as p:
         print('Knight to F three played directly via hands-free and Space.')
     finally:
         browser.close()
+
+    if len(sys.argv) > 3:
+        browser = p.chromium.launch(executable_path=sys.argv[1], headless=True, args=[
+            '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+            '--use-file-for-fake-audio-capture=' + str(Path(sys.argv[3]).resolve(strict=True)),
+        ])
+        try:
+            page, errors = open_game(browser)
+            start(page, 'A')
+            page.evaluate("""() => {
+              for (const move of ['e4','e5','Nf3','Nc6']) g.chess.move(move)
+              g.syncBoardFromChess()
+              const devices = navigator.mediaDevices
+              const original = devices.getUserMedia.bind(devices)
+              window.streams = []
+              devices.getUserMedia = async opts => {
+                const stream = await original(opts)
+                streams.push(stream)
+                return stream
+              }
+            }""")
+            page.click('#btn-voice')
+            page.click('#voice-engine')
+            page.click('#voice-auto:enabled')
+            page.wait_for_selector('#voice-panel[data-listening]')
+            page.wait_for_function("document.querySelector('#voice-status').textContent.includes('Heard')", timeout=55000)
+            print(page.inner_text('#voice-status'))
+            assert page.evaluate('streams.length===1 && streams[0].active && g.chess.history().length===4')
+            page.wait_for_function("g.chess.history().at(-1)==='Nxe5'", timeout=10000)
+            assert page.evaluate('streams.length===1 && !streams[0].active')
+            assert not errors, errors
+            print('Single stream survived silence and rejection, then played Nxe5 and stopped.')
+        finally:
+            browser.close()

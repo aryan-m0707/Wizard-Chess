@@ -34,9 +34,9 @@ export const english: Lexicon = {
   },
   pieces: {
     k: 'k', king: 'k', q: 'q', queen: 'q', r: 'r', rook: 'r',
-    b: 'b', bishop: 'b', n: 'n', knight: 'n', night: 'n', horse: 'n', p: 'p', pawn: 'p',
+    b: 'b', bishop: 'b', n: 'n', knight: 'n', night: 'n', nite: 'n', horse: 'n', p: 'p', pawn: 'p',
   },
-  captures: ['takes', 'take', 'capture', 'captures', 'x'],
+  captures: ['takes', 'take', 'capture', 'captures', 'x', 'into'],
   joins: ['to', 'onto', 'goes to', 'moves to', 'move to', 'two', 'too'],
   prefixes: ['please', 'move', 'play', 'the', 'my'],
   promotions: ['promote to', 'promotes to', 'promote', 'promotes', 'equals', '='],

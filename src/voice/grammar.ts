@@ -79,10 +79,11 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   // lowercase SAN. Avoid changing the ambiguous pawn file "b".
   const command = tokens.join(' ').replace(/\b([a-h])-([1-8])\b/gi, '$1$2')
     .replace(/^castle (?:on |to )?(?:the )?(king|queen)[ -]?side$/i, 'castle $1side')
-    .replace(/\b(takes?|captures?) on (?=[a-h](?: |[1-8]))/i, '$1 ')
+    .replace(/\bto (take|capture) /i, '$1 ')
+    .replace(/\b(takes?|captures?|x)([a-h][1-8])\b/i, '$1 $2')
     .replace(/^(knight|night|rook|bishop|queen|king|pawn)([a-h][1-8])$/i, '$1 $2')
     .replace(/^([nrqk])(?=(?:[a-h][1-8]?|[1-8])?x?[a-h][1-8][+#]?$)/i, p => p.toUpperCase())
-    .replace(/^en (?=(?:to )?[a-h](?: |[1-8]))/i, 'knight ');
+    .replace(/^en (?=(?:takes?|captures?|x|into) |(?:to )?[a-h](?: |[1-8]))/i, 'knight ');
   const direct = notation(command);
   if (direct) return direct;
   const words = command.toLowerCase().replace(/([+#=])/g, ' $1 ').trim().split(/\s+/);
@@ -131,6 +132,7 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   if (captureIndex !== -1) {
     intent.capture = true;
     const victim = words.splice(captureIndex).slice(1);
+    if (victim.length === 1 && ['at', 'on'].includes(victim[0])) victim.pop();
     if (victim.length) {
       if (victim[0] === 'the') victim.shift();
       if (victim.at(-1) === 'on' || victim.at(-1) === 'at') victim.pop();

@@ -1378,7 +1378,6 @@ export class WizardChessGame {
       'pointerdown',
       (e) => {
         if (e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
-        if (!this.viewLocked) this.voice?.close();
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
@@ -1387,6 +1386,7 @@ export class WizardChessGame {
           const sq = this.pickSquare(e);
           const rig = sq ? this.pieceRigs.get(sq) : undefined;
           if (sq && rig && rig.color === this.chess.turn()) {
+            this.voice?.moving();
             this.dragOriginSquare = sq;
             this.controls.enabled = false;
           }
@@ -1455,11 +1455,16 @@ export class WizardChessGame {
     window.addEventListener('pointerup', (e) => {
       if (this.dragOriginSquare || this.isDraggingPiece) {
         endPointer(e, false);
+        this.voice?.resume();
       } else if (e.target === this.canvas) {
         endPointer(e, false);
       }
     });
-    window.addEventListener('pointercancel', (e) => endPointer(e, true));
+    window.addEventListener('pointercancel', (e) => {
+      const held = !!this.dragOriginSquare || this.isDraggingPiece;
+      endPointer(e, true);
+      if (held) this.voice?.resume();
+    });
     window.addEventListener('blur', () => {
       this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       this.clearDragState();

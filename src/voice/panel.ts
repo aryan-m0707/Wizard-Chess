@@ -62,7 +62,6 @@ export class VoicePanel {
   private retry = 0;
   private watchdog = 0;
   private expiry = 0;
-  private silenceCount = 0;
   private pending?: { key: string; deadline: number; move?: Candidate };
 
   constructor(game: GameInput, provider = browserSpeech()) {
@@ -93,7 +92,6 @@ export class VoicePanel {
     this.hands.onclick = () => {
       if (this.automatic) { this.reset(); this.render(); return; }
       this.automatic = true;
-      this.silenceCount = 0;
       this.listen();
     };
     this.talk.onpointerdown = e => {
@@ -284,7 +282,6 @@ export class VoicePanel {
     this.session = new CommandSession();
     this.actions.replaceChildren();
     this.automatic = keepHandsFree;
-    this.silenceCount = 0;
     this.capture?.abort();
     this.disconnected(false);
   }
@@ -299,10 +296,10 @@ export class VoicePanel {
     if (!restarting) this.game.silence(false);
   }
 
-  private schedule() {
+  private schedule(delay = 450) {
     clearTimeout(this.retry);
-    if ((this.automatic || (this.pending && !this.pending.move)) && this.game.position().canMove) {
-      this.retry = window.setTimeout(() => this.listen(), 450);
+    if (!this.capture && (this.automatic || (this.pending && !this.pending.move)) && this.game.position().canMove) {
+      this.retry = window.setTimeout(() => this.listen(), delay);
     }
   }
 
@@ -330,20 +327,34 @@ export class VoicePanel {
     const started = performance.now();
     this.game.silence(true);
     try {
-      this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked }, () => {
+      const continuous = this.automatic && this.provider === this.offline;
+      this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked, handsFree: this.automatic }, () => {
         if (id !== this.generation) return;
+        if (continuous) clearTimeout(this.watchdog);
         this.panel.setAttribute('data-listening', '');
         this.trigger.setAttribute('data-listening', '');
         this.render(this.pending ? this.prompt() + ' · Listening' : this.automatic && this.game.settings().voiceWake ? 'Listening · Say “Wizard, e four”' : 'Listening…');
       }, result => {
         if (id !== this.generation) return;
+        // Offline endpoints share the live stream until reset invalidates this
+        // generation. Each endpoint must still match the original position.
+        if ('final' in result && result.ongoing) return this.handle(key, result);
         this.generation++;
         this.disconnected(this.automatic);
         if (performance.now() - started > 15000) return this.fail('Speech expired. Try again.');
         this.handle(key, result);
       });
       this.render(this.pending ? this.prompt() : 'Starting microphone…');
-      this.watchdog = window.setTimeout(() => this.fail('Microphone timed out. Try again.'), 15000);
+      this.watchdog = window.setTimeout(() => {
+        if (this.automatic && this.useNative && this.panel.hasAttribute('data-listening')) {
+          this.generation++;
+          this.capture?.abort();
+          this.disconnected(true);
+          this.render('Restarting browser speech…');
+          return this.schedule();
+        }
+        this.fail('Microphone timed out. Try again.');
+      }, 15000);
     } catch {
       this.fail('Could not start the microphone. Check access and retry.');
     }
@@ -364,13 +375,12 @@ export class VoicePanel {
     if (!this.valid(key)) return this.fail('Position changed or move expired.');
     if ('error' in result) {
       if (result.error === 'network' || result.error === 'service-not-allowed') this.panel.setAttribute('data-recovery', '');
-      if (result.error === 'no-speech' && (this.automatic || this.pending) && ++this.silenceCount < 4) {
+      if (result.error === 'no-speech' && (this.automatic || this.pending)) {
         this.render('No speech heard. Listening again…');
-        return this.schedule();
+        return this.schedule(800);
       }
       return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
     }
-    this.silenceCount = 0;
     const phrases = result.final.map(t => normalize(t).toLowerCase());
     const wake = /^wizard[,\s]+/i;
     const requireWake = this.automatic && this.game.settings().voiceWake;
@@ -405,7 +415,12 @@ export class VoicePanel {
       } else if (answer.kind === 'cancelled') {
         this.reset(this.automatic);
         this.render('Move cancelled.');
-      } else this.render('No matching move. Please try again.');
+      } else if (this.pending) this.render(this.prompt());
+      else {
+        const heard = commands[0].slice(0, 60);
+        const retry = /\b(takes?|captures?)\b/i.test(heard) ? 'Try “takes on” before the square.' : 'No match. Try again.';
+        this.render(heard ? 'Heard “' + heard + '” · ' + retry : 'No matching move. Please try again.');
+      }
     }
     this.schedule();
   }
@@ -420,7 +435,11 @@ export class VoicePanel {
     const pending = { key, move, deadline };
     this.pending = pending;
     clearTimeout(this.expiry);
-    this.expiry = window.setTimeout(() => this.fail('Move expired. Try again.'), deadline - performance.now());
+    this.expiry = window.setTimeout(() => {
+      this.reset(this.automatic);
+      this.render('Move expired. Try again.');
+      this.schedule();
+    }, deadline - performance.now());
     this.actions.replaceChildren();
     const add = (label: string, action: () => void) => {
       const button = document.createElement('button');

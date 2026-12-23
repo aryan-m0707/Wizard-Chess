@@ -6,16 +6,23 @@ import type { SpeechProvider, SpeechOutcome } from './speech.ts';
 const files = 'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel'.split(' ');
 const ranks = 'one two three four five six seven eight'.split(' ');
 const pieces = 'pawn knight horse bishop rook queen king n r q k'.split(' ');
+// Keep "take" in "to take" only. Giving it equal weight before every
+// file encourages the decoder to split "takes E" into "take C".
+const captures = ['takes', 'captures', 'capture', 'x', 'into'];
 const vocabulary = JSON.stringify([
   '[unk]', 'wizard confirm', 'wizard cancel', 'first one', 'second one', 'third one', 'fourth one',
   'short castle', 'long castle', 'castle king side', 'castle queen side', 'check', 'checkmate',
   'castle short', 'castle long', 'king side castle', 'queen side castle', 'promotes to', 'equals',
-  'on', 'at', 'the', 'take', 'capture', 'onto', 'file', 'never mind', 'x', 'option', 'number', 'choice',
+  'on', 'at', 'the', 'onto', 'file', 'never mind', 'option', 'number', 'choice',
+  'knight to', 'knight takes', 'knight captures', 'knight from', 'to take', 'to capture',
+  ...captures.flatMap(c => ['on', 'the', 'at', ...pieces.slice(0, 6)].map(w => c + ' ' + w)),
+  ...pieces.slice(0, 6).flatMap(p => ['the ' + p, p + ' on']),
   'do not', 'no', 'stop', 'what if', 'i will see you at', 'please play', 'move from',
   ...pieces.flatMap(p => ['wizard ' + p, 'move ' + p, 'my ' + p, 'promote to ' + p,
-    ...['to', 'from', 'takes', 'captures', 'moves to', 'goes to'].map(j => p + ' ' + j)]),
+    ...['to', 'from', ...captures, 'moves to', 'goes to'].map(j => p + ' ' + j)]),
   ...files.flatMap(f => [...ranks.map(r => f + ' ' + r), 'to ' + f, 'from ' + f,
-    'takes ' + f, 'captures ' + f, ...pieces.map(p => p + ' ' + f)]),
+    'on ' + f, ...[...captures, ...pieces].map(p => p + ' ' + f)]),
+  ...ranks.flatMap(r => [r + ' captures', r + ' to']),
 ]);
 
 export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
@@ -39,7 +46,7 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
   return {
     supported: true, local: false,
     dispose: () => model.terminate(),
-    listen(_options, ready, finish) {
+    listen({ handsFree }, ready, finish) {
       // Feed the model at its training rate across 44.1 and 48 kHz devices.
       let context: AudioContext;
       try { context = new AudioContext({ sampleRate: 16000 }); }
@@ -65,7 +72,8 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
         if (done || stopping) return;
         stopping = true;
         if (!recognizer) return queueMicrotask(() => end({ error: 'no-speech' }));
-        recognizer.retrieveFinalResult();
+        // Drain the last partial worklet block before finalizing a short rank.
+        node!.port.postMessage('flush');
       }
       const input = navigator.mediaDevices.getUserMedia({
         // The game mutes its output during capture. Speech enhancement can
@@ -80,17 +88,30 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
         stream.getAudioTracks()[0].onended = () => end({ error: 'audio-capture' });
         const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, vocabulary);
         decoder.on('error', () => end({ error: 'decoder' }));
+        // Age the spoken phrase, not the silence before it. Partials never play.
+        let began: number | undefined;
+        if (handsFree) decoder.on('partialresult', msg => {
+          if (msg.event === 'partialresult' && msg.result.partial) began ??= performance.now();
+        });
         decoder.on('result', msg => {
-          if (msg.event !== 'result') return;
+          if (done || msg.event !== 'result') return;
           const text = msg.result.text.trim();
+          if (handsFree && !stopping) {
+            const fresh = began === undefined || performance.now() - began < 15000;
+            began = undefined;
+            if (text && fresh) finish({ final: [text], ongoing: true });
+            return;
+          }
           if (text || stopping) end(text ? { final: [text] } : { error: 'no-speech' });
         });
         node = new AudioWorkletNode(context, 'voice-input');
         node.port.onmessage = e => {
-          if (!done && !stopping) decoder.acceptWaveformFloat(e.data, context.sampleRate);
+          if (done) return;
+          if (e.data === 'flushed') decoder.retrieveFinalResult();
+          else decoder.acceptWaveformFloat(e.data, context.sampleRate);
         };
         context.createMediaStreamSource(stream).connect(node).connect(context.destination);
-        timer = window.setTimeout(stop, 10000);
+        if (!handsFree) timer = window.setTimeout(stop, 10000);
         ready();
       }).catch(error => end({ error: error.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture' }));
       return { stop, abort: () => end() };

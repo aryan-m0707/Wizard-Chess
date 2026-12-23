@@ -91,7 +91,14 @@ export const rows = {
     ['-', 'pawn e2 e4', 'e7 to e4', 'Nc3', 'knight to e6', 'king to f6', 'b8 to f6', 'e5#'],
   ],
   sicilian: [['g1f3', 'night f three'], ['d2d4', 'pawn moves to d4'], ['-', 'e takes c5']],
-  open: [['f1b5', 'Bb5', 'bishop to bravo five'], ['f1c4', 'bishop see four'], ['-', 'Bb4', 'castle']],
+  open: [
+    ['f1b5', 'Bb5', 'bishop to bravo five'], ['f1c4', 'bishop see four'],
+    ['f3e5', 'knight takes e five', 'knight takes on echo five', 'night captures at E5',
+      'knight takes the pawn on e five', 'knight from F three takes E five', 'horse into e5',
+      'N xE5', 'en takes e five', 'knight to take E5', 'nite takesE5', 'Nxe5'],
+    ['-', 'Bb4', 'castle', 'knight takes C five', 'knight takes G five', 'knight takes bishop on E5',
+      'knight takes on G5', 'knight [unk] E five', 'knight takes the on E5', 'knight takes on'],
+  ],
   fianchetto: [
     ['c1b2', 'Bb2', 'B B two', 'Bishop B2', 'Bishop to B two', 'Bishop bee too', 'Move bishop to B2',
       'bishp to be two', 'bishop from c one to b two', 'bishop bee to'],
