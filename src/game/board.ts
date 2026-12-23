@@ -25,7 +25,7 @@ export class WizardBoard {
   private fallbackBrazierMeshes: THREE.InstancedMesh[] = [];
   private boardHintsVisible = true;
 
-  constructor(private readonly mats: WizardMaterials) {
+  constructor(private readonly mats: WizardMaterials, tabletop = false) {
     this.highlightMaterials = {
       selected: new THREE.MeshBasicMaterial({ color: 0xffd269, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
       move: new THREE.MeshBasicMaterial({ color: 0x4fd1a5, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false }),
@@ -34,11 +34,24 @@ export class WizardBoard {
       last: new THREE.MeshBasicMaterial({ color: 0x7ca2ff, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
       premove: new THREE.MeshBasicMaterial({ color: 0xd7a4ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
     };
-    this.buildCathedralHall();
+    if (!tabletop) this.buildCathedralHall();
     this.buildBoardBase();
     this.buildSquares();
-    this.buildCornerBraziers();
+    if (!tabletop) this.buildCornerBraziers();
     this.buildHighlightPool();
+  }
+
+  // The material registry and its textures belong to the host game.
+  public dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    this.group.traverse(node => {
+      if (node instanceof THREE.Mesh) geometries.add(node.geometry);
+      if (node instanceof THREE.InstancedMesh) node.dispose();
+    });
+    geometries.forEach(g => g.dispose());
+    Object.values(this.highlightMaterials).forEach(m => m.dispose());
+    for (const mesh of this.hitMeshes) (mesh.material as THREE.Material).dispose();
+    this.group.clear();
   }
 
   private buildCathedralHall(): void {
@@ -169,8 +182,10 @@ export class WizardBoard {
    * Resolves a raycast intersection on the board hit plane into an algebraic square ('a1'..'h8').
    */
   public squareFromHit(hit: THREE.Intersection): string | null {
-    const x = hit.point.x;
-    const z = hit.point.z;
+    return this.squareAtPoint(hit.point);
+  }
+
+  public squareAtPoint({x, z}: THREE.Vector3): string | null {
     const file = Math.floor(x / SQUARE_SIZE + 4);
     const rank = Math.floor(4 - z / SQUARE_SIZE);
     if (file < 0 || file > 7 || rank < 0 || rank > 7) return null;

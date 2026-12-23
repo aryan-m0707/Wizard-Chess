@@ -261,6 +261,7 @@ export class WizardChessGame {
 
   // Match lifecycle & menus
   private mainMenuOpen = true;
+  private arActive = false;
   private matchStarted = false;
   private matchEnded = false;
   private matchStartTimeMs = performance.now();
@@ -1452,6 +1453,7 @@ export class WizardChessGame {
     });
 
     const handleViewportResize = () => {
+      if (this.arActive) return;
       this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
       this.configureCamera();
       if (this.assetsReady && !this.isAnimating && !this.isEndingCinematic && !this.mainMenuOpen) {
@@ -1586,6 +1588,30 @@ export class WizardChessGame {
       e.preventDefault();
       this.clearPremove();
       this.clearSelection();
+    });
+
+    const arButton = document.getElementById('btn-menu-ar') as HTMLButtonElement;
+    arButton.addEventListener('click', async () => {
+      if (!this.assetsReady || this.contextLost || this.arActive || !this.mainMenuOpen) return;
+      arButton.disabled = true;
+      try {
+        const { openTabletop } = await import('../ar/tabletop');
+        if (!this.mainMenuOpen || this.online.state || this.contextLost) return;
+        await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion, active => {
+          this.arActive = active;
+          this.appEl.inert = active;
+          if (!active && !this.contextLost) {
+            this.shadowDirty = this.skipFrameSample = true;
+            handleViewportResize();
+          }
+        });
+      } catch (error) {
+        console.error('AR loading failed', error);
+        window.alert('Could not load AR. Check your connection or play a regular match.');
+      } finally {
+        arButton.disabled = false;
+        if (this.mainMenuOpen) arButton.focus({ preventScroll: true });
+      }
     });
 
     // Main Menu Actions
@@ -2062,7 +2088,7 @@ export class WizardChessGame {
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
-      if (this.appEl.inert || document.querySelector('#friends[open]')) return;
+      if (this.appEl.inert || document.querySelector('#friends[open], .ar-dialog[open]')) return;
       if (e.key === 'Escape' && this.viewLocked && !document.querySelector('.modal-backdrop:not(.hidden)')) {
         this.lockView(false);
         return;
@@ -3776,7 +3802,7 @@ export class WizardChessGame {
     this.updateMatchClock();
     // The opaque loading screen covers the fallback scene. Wait for the real
     // arena before uploading geometry; revealArena still warms it for two frames.
-    if (!this.assetsReady || document.hidden || this.contextLost) {
+    if (this.arActive || !this.assetsReady || document.hidden || this.contextLost) {
       this.skipFrameSample = true;
       return;
     }

@@ -1,0 +1,268 @@
+import * as T from 'three';
+import type { WizardMaterials } from '../game/materials';
+import { Placement } from './match';
+import { TableScene } from './scene';
+import './tabletop.css';
+
+const unsupported = 'This browser can’t start spatial AR. Try Chrome on an ARCore-compatible Android phone with Google Play Services for AR enabled. Regular play is still available.';
+
+export async function availability(secure: boolean, xr?: XRSystem) {
+  if (!secure) return 'Open this game over HTTPS or on localhost to use AR.';
+  try {
+    return await xr?.isSessionSupported('immersive-ar') ? '' : unsupported;
+  } catch {
+    return 'This browser blocked spatial tracking. Check site permissions or return to regular play.';
+  }
+}
+
+function controls() {
+  const hud = document.createElement('section');
+  hud.className = 'ar-hud';
+  hud.hidden = true;
+  hud.innerHTML = `
+    <header><strong role="status">Starting camera…</strong><button data-action="exit">Exit AR</button></header>
+    <footer hidden>
+      <div data-panel="game"><button data-action="adjust">Adjust board</button></div>
+      <div data-panel="adjust" hidden>
+        <div><button data-action="smaller" aria-label="Smaller board">−</button><output></output><button data-action="larger" aria-label="Larger board">+</button>
+        <button data-action="rotate">Rotate 45°</button></div>
+        <div><button data-action="place">Reposition</button><button data-action="done">Done</button></div>
+      </div>
+      <div data-panel="promotion" hidden><button data-action="q">Queen</button><button data-action="r">Rook</button><button data-action="b">Bishop</button><button data-action="n">Knight</button></div>
+    </footer>`;
+  // Suppress XR select only for touches on real controls.
+  hud.addEventListener('beforexrselect', e => {
+    if (e.target instanceof Element && e.target.closest('header,footer')) e.preventDefault();
+  });
+  document.body.append(hud);
+  return hud;
+}
+
+export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMaterials, env: T.Texture | null,
+  reduced: boolean, pause: (active: boolean) => void) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'ar-dialog';
+  dialog.setAttribute('aria-labelledby', 'ar-title');
+  dialog.innerHTML = `<h2 id="ar-title">Play in AR</h2>
+    <p role="status">Checking this device…</p>
+    <div><button id="ar-back">Back to menu</button><button id="ar-start" hidden>Start AR</button></div>`;
+  const message = dialog.querySelector('p')!;
+  const start = dialog.querySelector<HTMLButtonElement>('#ar-start')!;
+  const back = dialog.querySelector<HTMLButtonElement>('#ar-back')!;
+  const hud = controls();
+  document.body.append(dialog);
+  try {
+    let finish!: () => void;
+    const closed = new Promise<void>(resolve => { finish = resolve; });
+    back.onclick = finish;
+    dialog.showModal();
+    const problem = await availability(window.isSecureContext, navigator.xr);
+    if (!dialog.open) return;
+    message.textContent = problem || 'Two players share this phone. Scan a well-lit table, then tap to place the board. Exiting AR ends this local match.';
+    start.hidden = !!problem;
+    if (!problem) start.focus();
+    let busy = false;
+    dialog.oncancel = e => { e.preventDefault(); if (!busy) finish(); };
+    start.onclick = async () => {
+      if (busy) return;
+      busy = start.disabled = back.disabled = true;
+      message.textContent = 'Allow spatial tracking to start…';
+      try {
+        // Keep the request directly inside a fresh user activation.
+        const session = await navigator.xr!.requestSession('immersive-ar', {
+          requiredFeatures: ['local', 'hit-test', 'dom-overlay'], domOverlay: {root: hud},
+        });
+        pause(true);
+        // A hidden modal would still make the XR overlay inert.
+        dialog.close();
+        hud.hidden = false;
+        try {
+          await runSession(session, renderer, mats, env, reduced, hud);
+        } finally {
+          hud.hidden = true;
+          pause(false);
+        }
+        finish();
+      } catch (error) {
+        if (!dialog.open) dialog.showModal();
+        const name = error instanceof DOMException ? error.name : '';
+        message.textContent = name === 'NotAllowedError' || name === 'SecurityError'
+          ? 'AR permission was denied. Allow camera and spatial tracking in site settings to retry.'
+          : name === 'NotSupportedError' ? 'This device needs WebXR surface detection and on-screen controls to play in AR.'
+          : 'AR stopped. Check tracking and your connection, then try again or return to the menu.';
+        busy = start.disabled = back.disabled = false;
+        start.textContent = 'Retry AR';
+        back.focus();
+      }
+    };
+    await closed;
+  } finally {
+    dialog.close();
+    hud.remove();
+    dialog.remove();
+  }
+}
+
+async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: WizardMaterials,
+  env: T.Texture | null, reduced: boolean, hud: HTMLElement) {
+  const oldShadow = renderer.shadowMap.enabled;
+  const oldAlpha = renderer.getClearAlpha();
+  const xr = renderer.xr;
+  const events = new AbortController();
+  const {signal} = events;
+  let ended = false;
+  let failed = false;
+  const finished = new Promise<void>(resolve => {
+    session.addEventListener('end', () => { ended = true; resolve(); }, {once: true});
+  });
+  const stop = () => {
+    if (!ended) void session.end().catch(() => { /* Already ending. */ });
+  };
+  const fail = () => { failed = true; stop(); };
+  renderer.domElement.addEventListener('webglcontextlost', fail, {signal});
+  window.addEventListener('pagehide', stop, {signal});
+  hud.querySelector<HTMLButtonElement>('[data-action=exit]')!.onclick = stop;
+  let source: XRHitTestSource | undefined;
+  let table: TableScene | undefined;
+  try {
+    const viewer = await session.requestReferenceSpace('viewer');
+    source = await session.requestHitTestSource?.({space: viewer});
+    if (ended) return;
+    if (!source) throw new DOMException('Hit testing unavailable', 'NotSupportedError');
+    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced);
+    renderer.shadowMap.enabled = false;
+    renderer.setClearAlpha(0);
+    xr.enabled = true;
+    xr.setReferenceSpaceType('local');
+    await xr.setSession(session);
+    if (ended) return;
+    const space = xr.getReferenceSpace()!;
+    const frame = bindGame(session, renderer, space, source, table, hud, signal);
+    xr.setAnimationLoop((time, f) => {
+      if (ended || failed) return;
+      try { frame(time, f); } catch { fail(); }
+    });
+    await finished;
+    if (failed) throw Error('XR interrupted');
+  } finally {
+    events.abort();
+    xr.setAnimationLoop(null);
+    if (source && !ended) {
+      try { source.cancel(); } catch { /* Session already closing. */ }
+    }
+    if (!ended) {
+      stop();
+      await finished;
+    }
+    // r174 starts its window loop on XR exit. The host owns its own RAF.
+    renderer.setAnimationLoop(null);
+    xr.enabled = false;
+    xr.setReferenceSpaceType('local-floor');
+    renderer.setClearAlpha(oldAlpha);
+    renderer.shadowMap.enabled = oldShadow;
+    renderer.info.reset();
+    table?.dispose();
+    hud.querySelector('footer')!.hidden = true;
+  }
+}
+
+function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRReferenceSpace,
+  source: XRHitTestSource, table: TableScene, hud: HTMLElement, signal: AbortSignal) {
+  const camera = new T.PerspectiveCamera(55, 1, .015, 20);
+  const placement = new Placement();
+  const status = hud.querySelector('strong')!;
+  const footer = hud.querySelector('footer')!;
+  const output = hud.querySelector('output')!;
+  const smaller = hud.querySelector<HTMLButtonElement>('[data-action=smaller]')!;
+  const larger = hud.querySelector<HTMLButtonElement>('[data-action=larger]')!;
+  let tracking = false;
+  let placed = false;
+  let adjust = false;
+  let yaw = 0;
+
+  function refresh() {
+    const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
+    status.textContent = !tracking ? 'Move slowly to restore tracking' :
+      !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
+      adjust ? 'Adjust board' : table.match.status;
+    footer.hidden = !placed || !tracking;
+    hud.querySelectorAll<HTMLElement>('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== panel);
+    const cm = Math.round(table.width * 100);
+    output.value = cm + ' cm';
+    smaller.disabled = cm <= 28;
+    larger.disabled = cm >= 88;
+  }
+
+  function reset() {
+    placed = adjust = false;
+    table.root.visible = table.reticle.visible = false;
+    placement.reset();
+    refresh();
+  }
+  refresh();
+  space.addEventListener('reset', reset, {signal});
+  session.addEventListener('visibilitychange', () => {
+    tracking = false;
+    placement.reset();
+    refresh();
+  }, {signal});
+
+  hud.addEventListener('click', event => {
+    if (!placed || !tracking || !(event.target instanceof HTMLButtonElement)) return;
+    const action = event.target.dataset.action;
+    switch (action) {
+      case 'adjust': adjust = true; break;
+      case 'done': adjust = false; break;
+      case 'place': reset(); break;
+      case 'larger': table.resize(.04); break;
+      case 'smaller': table.resize(-.04); break;
+      case 'rotate': table.root.rotation.y += Math.PI / 4; break;
+      case 'q': case 'r': case 'b': case 'n':
+        table.changed(table.match.promote(action)); break;
+      default: return;
+    }
+    refresh();
+  }, {signal});
+
+  session.addEventListener('select', e => {
+    if (!tracking || adjust || session.visibilityState !== 'visible') return;
+    if (!placed) {
+      if (!placement.ready) return;
+      table.place(placement.point, yaw);
+      placed = true;
+    } else {
+      const pose = e.frame.getPose(e.inputSource.targetRaySpace, space);
+      if (!pose) return;
+      table.pick(pose.transform.matrix);
+    }
+    refresh();
+  }, {signal});
+
+  return (time: number, frame: XRFrame) => {
+    const viewer = frame.getViewerPose(space);
+    const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
+    if (tracking !== valid) {
+      tracking = valid;
+      if (!valid) placement.reset();
+      refresh();
+    }
+    if (!viewer) return;
+    table.root.visible = placed && valid;
+    table.reticle.visible = false;
+    if (!placed && valid) {
+      const before = placement.ready;
+      const hit = frame.getHitTestResults(source)[0]?.getPose(space);
+      placement.sample(hit?.transform.matrix);
+      if (before !== placement.ready) refresh();
+      if (placement.ready) {
+        table.reticle.visible = true;
+        table.reticle.position.copy(placement.point);
+        const eye = viewer.transform.position;
+        yaw = Math.atan2(eye.x - placement.point.x, eye.z - placement.point.z);
+      }
+    }
+    if (table.root.visible) table.update(time);
+    renderer.info.reset();
+    renderer.render(table.scene, camera);
+  };
+}

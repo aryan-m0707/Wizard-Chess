@@ -1,0 +1,127 @@
+"""Production preview on 4185. Simulated poses only, never verifies device AR."""
+import os
+from phase5 import open_game
+from playwright.sync_api import sync_playwright
+
+MOCK = """() => {
+  // Keep the Three.js XR manager, real renderer and real GLBs. Only supply
+  // virtual browser interfaces and a synthetic camera above a flat table.
+  window.XRWebGLBinding = undefined;
+  window.XRWebGLLayer = class {
+    framebufferWidth = 390;
+    framebufferHeight = 700;
+    getViewport(){return {x:0,y:0,width:390,height:700}}
+  };
+  const gl = g.renderer.getContext();
+  gl.makeXRCompatible = async()=>{};
+  const cam = g.camera.clone();
+  cam.aspect = 390/700; cam.fov = 52; cam.near=.015; cam.far=20;
+  cam.position.set(0,.75,.88); cam.lookAt(0,0,0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const view = {transform:{matrix:cam.matrixWorld.elements,position:cam.position},projectionMatrix:cam.projectionMatrix.elements};
+  const space = new EventTarget();
+  const frame = {
+    getViewerPose:()=>window.lost ? null : {views:[view],transform:view.transform},
+    getHitTestResults:()=>[{getPose:()=>({transform:{matrix:cam.matrix.clone().identity().elements}})}],
+    getPose:ray=>({transform:{matrix:ray}})
+  };
+  class Session extends EventTarget {
+    environmentBlendMode = 'alpha-blend';
+    visibilityState = 'visible';
+    requestReferenceSpace = async()=>space;
+    requestHitTestSource = async()=>({cancel(){}});
+    updateRenderState(){}
+    requestAnimationFrame(fn){return requestAnimationFrame(t=>fn(t,frame))}
+    cancelAnimationFrame(id){cancelAnimationFrame(id)}
+    async end(){this.dispatchEvent(new Event('end'))}
+  }
+  window.deny = true;
+  Object.defineProperty(navigator,'xr',{configurable:true,value:{
+    isSessionSupported:async()=>true,
+    requestSession:async(mode,opts)=>{
+      if (window.deny) throw new DOMException('denied','NotAllowedError');
+      if(mode!=='immersive-ar'||!opts.requiredFeatures.includes('hit-test')) throw Error('bad session');
+      return window.session = new Session();
+    }
+  }});
+  window.tap = (sq='e2', angle=0, width=.48) => {
+    const ray = cam.matrix.clone().makeRotationX(-Math.PI/2);
+    const x = (sq.charCodeAt(0)-100.5)*1.2*width/11.95, z=(4.5-Number(sq[1]))*1.2*width/11.95;
+    ray.setPosition(x*Math.cos(angle)+z*Math.sin(angle),.6,z*Math.cos(angle)-x*Math.sin(angle));
+    session.dispatchEvent(Object.assign(new Event('select'),{frame,inputSource:{targetRaySpace:ray.elements}}));
+  };
+}"""
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
+        args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'] if os.getenv('SOFTWARE_GL') else [])
+    # Use local fallback fonts to make the run independent of external hosts.
+    class OfflinePreview:
+        def new_page(self, **options):
+            page = browser.new_page(**options)
+            page.route('https://fonts.googleapis.com/**',lambda route: route.fulfill(content_type='text/css',body=''))
+            page.on('requestfailed',lambda req:print(req.url,req.failure))
+            page.add_init_script("localStorage.setItem('wizards_chess_prefs_v3',JSON.stringify({quality:'low'}))")
+            return page
+    page, errors = open_game(OfflinePreview())
+    page.set_default_timeout(30000)
+    try:
+        assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/tabletop-'))")
+        for w,h in [(1440,900),(1280,720),(820,720),(844,390),(390,844)]:
+            page.set_viewport_size(dict(width=w,height=h))
+            page.wait_for_timeout(450)
+            assert page.evaluate("""()=>document.documentElement.scrollWidth<=innerWidth &&
+                [...document.querySelectorAll('.menu-item:not(.hidden)')].every(b=>{
+                  const r=b.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight
+                })"""),(w,h)
+        page.evaluate("Object.defineProperty(navigator,'xr',{value:undefined,configurable:true})")
+        page.click('#btn-menu-ar')
+        page.wait_for_selector('.ar-dialog p:has-text("Android")')
+        page.click('#ar-back')
+        print('Fallback passed')
+        page.evaluate(MOCK)
+        page.click('#btn-menu-ar')
+        page.click('#ar-start')
+        page.wait_for_selector('.ar-dialog p:has-text("denied")')
+        print('Denial passed')
+        page.evaluate("window.deny=false")
+        for style in ['classic','manhwa']:
+            if style=='manhwa':
+                page.evaluate("g.prefs.visualStyle='manhwa';g.applyVisualStyle()")
+                page.click('#btn-menu-ar')
+            original = page.evaluate('[g.chess.fen(),g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')
+            page.click('#ar-start')
+            page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+            print('Simulated surface found')
+            page.evaluate("tap()")
+            page.click('[data-action=adjust]')
+            page.click('[data-action=larger]')
+            page.click('[data-action=rotate]')
+            page.click('[data-action=done]')
+            print('Placement and controls passed')
+            for sq,turn in [('e2','White'),('e4','Black'),('d7','Black'),('d5','White'),('e4','White'),('d5','Black')]:
+                page.evaluate("sq=>tap(sq,Math.PI/4,.52)",sq)
+                page.wait_for_selector(f'.ar-hud strong:has-text("{turn} to move")')
+                page.evaluate("()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+                page.wait_for_timeout(300)
+            print(style, page.evaluate('[g.renderer.info.render,g.renderer.info.memory]'))
+            page.click('[data-action=adjust]')
+            page.click('[data-action=place]')
+            page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+            page.evaluate('tap()')
+            page.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+            if style=='classic':
+                page.click('[data-action=exit]')
+            else:
+                page.evaluate('session.end()')
+            page.wait_for_selector('.ar-hud',state='detached')
+            assert page.evaluate('[g.chess.fen(),g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')==original
+            assert page.evaluate('!g.arActive && !g.renderer.xr.isPresenting && !g.appEl.inert && g.mainMenuOpen')
+            page.click('#btn-menu-play')
+            page.wait_for_selector('#new-match-modal:not(.hidden)')
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(400)
+            print('Restored',page.evaluate('g.renderer.info.memory'))
+        assert not errors,errors
+    finally:
+        print(errors, page.evaluate("document.querySelector('.ar-hud:not([hidden]) strong')?.innerText || document.querySelector('.ar-dialog p')?.innerText"))
+        browser.close()

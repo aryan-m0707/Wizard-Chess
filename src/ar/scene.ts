@@ -1,0 +1,175 @@
+import * as T from 'three';
+import type { Move, Square } from 'chess.js';
+import { pieceAssets } from '../game/assetLoader';
+import { WizardBoard } from '../game/board';
+import type { WizardMaterials } from '../game/materials';
+import { PieceInstancePool } from '../game/pieceInstances';
+import { createWizardPiece } from '../game/pieces';
+import { BOARD_SIZE, squareToWorld, type PieceRig } from '../game/types';
+import { TableMatch, localPointer } from './match';
+
+const apron = BOARD_SIZE + 2.35;
+const baseDepth = 0.28;
+const tilePlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
+
+function contactShadow() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+  ctx.shadowBlur = 6;
+  ctx.shadowColor = '#000';
+  ctx.fillRect(8, 8, 112, 112);
+  const size = apron * 128 / 112;
+  const mesh = new T.Mesh(new T.PlaneGeometry(size, size).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({map: new T.CanvasTexture(canvas), transparent: true, opacity: 0.48, depthWrite: false}));
+  mesh.position.y = -baseDepth - 0.005;
+  return mesh;
+}
+
+export class TableScene {
+  readonly scene = new T.Scene();
+  readonly match = new TableMatch();
+  readonly root = new T.Group();
+  readonly reticle = new T.Mesh(new T.RingGeometry(.042, .047, 48).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({color: 0xffdc88, toneMapped: false}));
+  private readonly shadow = contactShadow();
+  private readonly board: WizardBoard;
+  // Proxies stay unparented. The instance pool consumes their local matrices,
+  // and only the visible batch inherits the tabletop pose.
+  private readonly proxies = new T.Group();
+  private readonly pool = new PieceInstancePool();
+  private readonly rigs = new Map<Square, PieceRig>();
+  private readonly finishes = new Map<T.Material, T.Material>();
+  private motion?: { start: number; moving: PieceRig; from: T.Vector3; to: T.Vector3 };
+  width = 0.48;
+
+  constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
+    private readonly reduced: boolean) {
+    for (const cell of this.match.chess.board().flat()) {
+      if (cell && !pieceAssets.getCached(cell.color, cell.type)) throw Error('Piece assets incomplete');
+    }
+    // Material.clone retains the cached texture maps without copying live
+    // Manhwa shader hooks. Never mutate the user's selected finish.
+    const clean = (material: T.Material) => {
+      if (!this.finishes.has(material)) this.finishes.set(material, material.clone());
+      return this.finishes.get(material)!;
+    };
+    const boardMats = {...mats};
+    for (const key of ['lightTile', 'darkTile', 'boardFrame'] as const) {
+      Object.assign(boardMats, {[key]: clean(mats[key])});
+    }
+    this.board = new WizardBoard(boardMats, true);
+    this.pool.initFromAssets(multiDraw);
+    for (const mesh of this.pool.group.children) {
+      if (mesh instanceof T.Mesh) mesh.material = clean(mesh.material);
+    }
+    this.root.add(this.board.group, this.pool.group, this.shadow);
+    this.root.visible = this.reticle.visible = false;
+    this.scene.environment = env;
+    this.scene.environmentIntensity = 0.5;
+    const sun = new T.DirectionalLight(0xfff1db, 2.1);
+    sun.position.set(3, 6, 4);
+    const rim = new T.DirectionalLight(0xbad9ff, 1.25);
+    rim.position.set(-4, 3, -4);
+    this.scene.add(this.root, this.reticle, sun, rim, new T.HemisphereLight(0xe5eeff, 0x957355, 1.3));
+    this.sync();
+  }
+
+  place(point: T.Vector3, yaw: number) {
+    this.root.position.copy(point);
+    this.contactHeight = point.y;
+    this.root.rotation.y = yaw;
+    this.resize(0);
+    this.root.visible = true;
+    this.reticle.visible = false;
+  }
+
+  resize(delta: number) {
+    this.width = T.MathUtils.clamp(this.width + delta, 0.28, 0.88);
+    this.root.scale.setScalar(this.width / apron);
+    this.root.position.y = this.contactHeight + baseDepth * this.root.scale.x;
+  }
+
+  private contactHeight = 0;
+
+  private sync() {
+    const game = this.match.chess;
+    for (const [square, rig] of this.rigs) {
+      const cell = game.get(square);
+      if (cell?.type === rig.type && cell.color === rig.color) continue;
+      this.proxies.remove(rig.root);
+      this.rigs.delete(square);
+    }
+    for (const cell of game.board().flat()) {
+      if (!cell || this.rigs.has(cell.square)) continue;
+      const rig = createWizardPiece(cell.type, cell.color, cell.square, this.mats, true);
+      rig.root.position.copy(squareToWorld(cell.square));
+      this.proxies.add(rig.root);
+      this.rigs.set(cell.square, rig);
+    }
+    this.proxies.updateMatrixWorld(true);
+    this.pool.syncFromGroup(this.proxies);
+  }
+
+  pick(ray: Float32Array) {
+    if (this.motion || this.match.promotion) return;
+    this.root.updateMatrixWorld(true);
+    const pointer = localPointer(ray, this.root.matrixWorld);
+    const hit = pointer.intersectObjects(this.proxies.children, true)[0];
+    const rig: PieceRig | undefined = hit?.object.parent?.userData.rig;
+    // The board mesh already inherits root. Applying its inverse to a local
+    // ray again would send taps on empty squares outside the board.
+    const tile = pointer.ray.intersectPlane(tilePlane, new T.Vector3());
+    const sq = rig?.square ?? (tile && this.board.squareAtPoint(tile));
+    this.changed(this.match.tap(sq as Square | undefined));
+  }
+
+  changed(move?: Move) {
+    if (move) {
+      this.sync();
+      if (!this.reduced) {
+        this.motion = {start: performance.now(), moving: this.rigs.get(move.to)!,
+          from: squareToWorld(move.from), to: squareToWorld(move.to)};
+      }
+    }
+    this.board.clearHighlights();
+    if (this.match.chess.inCheck()) {
+      for (const [square, rig] of this.rigs) {
+        if (rig.color === this.match.chess.turn() && rig.type === 'k') this.board.setHighlight(square, 'check');
+      }
+    }
+    if (this.match.selected) this.board.setHighlight(this.match.selected, 'selected');
+    for (const m of this.match.moves) this.board.setHighlight(m.to, m.captured ? 'capture' : 'move');
+  }
+
+  update(time: number) {
+    const motion = this.motion;
+    if (motion) {
+      const t = T.MathUtils.clamp((time - motion.start) / 220, 0, 1);
+      motion.moving.root.position.lerpVectors(motion.from, motion.to, t*t*(3-2*t));
+      motion.moving.root.position.y = 0.38 * Math.sin(Math.PI*t);
+      if (t === 1) this.motion = undefined;
+    }
+    if (this.reduced) return;
+    this.board.update(time / 1000);
+    for (const rig of this.rigs.values()) {
+      const torso = rig.torso;
+      const rest = torso && rig.restPoses.get(torso);
+      if (torso && rest) torso.rotation.x = rest.rot.x + Math.sin(time * .00185 + rig.idlePhase) * .022;
+    }
+    this.proxies.updateMatrixWorld(true);
+    this.pool.syncFromGroup(this.proxies);
+  }
+
+  dispose() {
+    this.pool.dispose();
+    this.board.dispose();
+    this.finishes.forEach(m => m.dispose());
+    this.shadow.material.map?.dispose();
+    for (const m of [this.reticle, this.shadow]) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this.scene.clear();
+  }
+}

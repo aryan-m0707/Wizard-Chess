@@ -195,3 +195,11 @@
   .elo-rank-name { font-size: 11px; }
   .elo-emblem { display: none; }
 }
+
+/* A resumed game adds one more menu row on short displays. */
+.menu-column { max-height: 100%; }
+.menu-nav { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--brass) transparent; }
+.menu-item { flex-shrink: 0; }
+@media (max-height: 580px) {
+  .menu-nav { max-height: calc(100dvh - 20px); }
+}
