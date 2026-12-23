@@ -27,7 +27,11 @@ export type CombatCueKey =
   | 'manhwa_check_banner'
   | 'manhwa_king_windup'
   | 'manhwa_king_clash'
-  | 'manhwa_queen_sweep';
+  | 'manhwa_queen_sweep'
+  | 'manhwa_bishop_charge'
+  | 'manhwa_knight_krak'
+  | 'manhwa_rook_rush'
+  | 'manhwa_queen_invoke';
 
 const COMBAT_CUE_BASES: Record<CombatCueKey, string> = {
   pawn_draw: '/assets/audio/pawn_draw',
@@ -49,6 +53,10 @@ const COMBAT_CUE_BASES: Record<CombatCueKey, string> = {
   manhwa_king_windup: '/assets/audio/manhwa_king_windup',
   manhwa_king_clash: '/assets/audio/manhwa_king_clash',
   manhwa_queen_sweep: '/assets/audio/manhwa_queen_sweep',
+  manhwa_bishop_charge: '/assets/audio/manhwa_bishop_charge',
+  manhwa_knight_krak: '/assets/audio/manhwa_knight_krak',
+  manhwa_rook_rush: '/assets/audio/manhwa_rook_rush',
+  manhwa_queen_invoke: '/assets/audio/manhwa_queen_invoke',
 };
 
 type AudioExt = '.ogg' | '.m4a';
