@@ -197,6 +197,22 @@ export class WizardChessGame {
   private readonly vfx: WizardVFX;
   private readonly audio: WizardAudio;
   private voice?: VoicePanel;
+  private viewLocked = false;
+
+  private lockView(lock: boolean): void {
+    if (lock === this.viewLocked || (lock && (!this.matchStarted || this.mainMenuOpen ||
+        this.reviewActive || this.isAnimating || this.isEndingCinematic || this.matchEnded ||
+        this.isDraggingPiece || this.pendingPromotion))) return;
+    this.viewLocked = lock;
+    this.appEl.toggleAttribute('data-locked', lock);
+    this.controls.cancelWheelZoom();
+    this.camTween = null;
+    this.controls.enabled = !lock && !this.mainMenuOpen && !this.isDraggingPiece && !this.animator.capturing;
+    const button = document.getElementById('btn-lock')!;
+    button.setAttribute('aria-pressed', String(lock));
+    button.title = lock ? 'Restore HUD and unlock camera (L)' : 'Lock camera and hide HUD (L)';
+    button.setAttribute('aria-label', button.title);
+  }
   private voiceMatch = 0;
   private voiceRevision = 0;
   private readonly animator: PieceAnimator;
@@ -1238,6 +1254,7 @@ export class WizardChessGame {
     }
 
     this.voice?.close();
+    if (this.viewLocked) this.lockView(false);
     this.mainMenuOpen = true;
     this.updateMatchClock();
     if (this.pendingAutoTier && this.prefs.quality === 'auto' && (!this.matchStarted || this.matchEnded) && !this.online?.state) {
@@ -1361,7 +1378,7 @@ export class WizardChessGame {
       'pointerdown',
       (e) => {
         if (e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
-        this.voice?.close();
+        if (!this.viewLocked) this.voice?.close();
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
@@ -1405,7 +1422,7 @@ export class WizardChessGame {
     });
 
     const endPointer = (e: PointerEvent, isCancel = false) => {
-      this.controls.enabled = !this.mainMenuOpen;
+      this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       if (this.isDraggingPiece) {
         const fromSq = this.dragOriginSquare;
         const targetSq = isCancel ? null : (this.pickBoardTileOnly(e) ?? this.dragHoverSquare);
@@ -1444,7 +1461,7 @@ export class WizardChessGame {
     });
     window.addEventListener('pointercancel', (e) => endPointer(e, true));
     window.addEventListener('blur', () => {
-      this.controls.enabled = !this.mainMenuOpen;
+      this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       this.clearDragState();
     });
 
@@ -1551,6 +1568,7 @@ export class WizardChessGame {
       }
     });
 
+    document.getElementById('btn-lock')!.onclick = () => this.lockView(!this.viewLocked);
     document.getElementById('btn-voice')!.addEventListener('click', async () => {
       const { VoicePanel } = await import('../voice/panel');
       if (!this.matchStarted || this.mainMenuOpen || this.gameMode === 'online' || this.matchEnded ||
@@ -1884,6 +1902,10 @@ export class WizardChessGame {
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
       if (this.appEl.inert || document.querySelector('#friends[open]')) return;
+      if (e.key === 'Escape' && this.viewLocked && !document.querySelector('.modal-backdrop:not(.hidden)')) {
+        this.lockView(false);
+        return;
+      }
       if (e.key === 'Escape' && !document.getElementById('voice-panel')!.hidden) {
         this.voice?.close();
         e.preventDefault();
@@ -1929,7 +1951,7 @@ export class WizardChessGame {
           !this.isAnimating && !this.isDraggingPiece && this.isHumanTurn() &&
           !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
           !(e.target instanceof HTMLElement && (e.target.isContentEditable ||
-            (e.target.closest('button, a') && !e.target.closest('#voice-panel, #btn-voice'))))) {
+            (e.target.closest('button, a') && !e.target.closest('#voice-panel, #btn-voice, #btn-lock'))))) {
         e.preventDefault();
         if (!e.repeat) {
           if (this.voice) this.voice.holdSpace();
@@ -1967,7 +1989,8 @@ export class WizardChessGame {
       }
 
       const k = e.key.toLowerCase();
-      if (k === 'u') this.undoMove();
+      if (k === 'l' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.lockView(!this.viewLocked);
+      else if (k === 'u') this.undoMove();
       else if (k === 'v') this.cycleCameraView();
       else if (k === 'm') this.toggleMute();
       else if (k === 'f') this.toggleFullscreen();
@@ -2123,6 +2146,7 @@ export class WizardChessGame {
   }
 
   private setCameraPreset(index: number): void {
+    if (this.viewLocked) return;
     const presets = this.getCameraPresets();
     this.cameraPresetIndex = ((index % presets.length) + presets.length) % presets.length;
     const p = presets[this.cameraPresetIndex];
@@ -2361,7 +2385,7 @@ export class WizardChessGame {
     attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void
   ): Promise<void> {
     const enabled = this.controls.enabled;
-    const moveCamera = this.prefs.cinematicCam && !this.prefs.reducedMotion;
+    const moveCamera = !this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion;
     const position = this.camera.position.clone();
     const target = this.controls.target.clone();
     const pose = this.computeCinematicCapturePose(from, to, position, target, attacker.type);
@@ -2389,7 +2413,7 @@ export class WizardChessGame {
         this.previousDistance = this.controls.getDistance();
         this.camera.lookAt(target);
       }
-      this.controls.enabled = enabled;
+      this.controls.enabled = !this.viewLocked && (enabled || !this.mainMenuOpen);
       this.skipCinematicBtnEl.classList.add('hidden');
       this.setCinematicHudActive(false);
     }
@@ -2673,6 +2697,7 @@ export class WizardChessGame {
   private resetMatch(): void {
     if (this.isAnimating || this.isEndingCinematic) return;
     this.voice?.close();
+    if (this.viewLocked) this.lockView(false);
     this.voiceMatch++;
     this.aiGeneration++;
     this.engine.notifyNewGame();
@@ -2685,7 +2710,7 @@ export class WizardChessGame {
     this.reviewSans = [];
     this.reviewControlsEl.classList.add('hidden');
     this.clearDragState();
-    this.controls.enabled = !this.mainMenuOpen;
+    this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
     this.chess.reset();
     this.resetClocks();
     this.cathedral?.setBrazierExtinguished(null);
@@ -2999,6 +3024,7 @@ export class WizardChessGame {
     }
 
     const scale = mode === 'short' ? 0.48 : 1.0;
+    if (this.viewLocked) this.lockView(false);
     this.isEndingCinematic = true;
     this.endingSkipped = false;
     this.animator.resetCinematicAbort();
@@ -3091,7 +3117,7 @@ export class WizardChessGame {
       this.skipCinematicBtnEl.classList.add('hidden');
       this.setCinematicHudActive(false);
       this.isEndingCinematic = false;
-      this.controls.enabled = !this.mainMenuOpen;
+      this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       this.showGameOverOverlay(details);
     }
   }
@@ -3463,7 +3489,7 @@ export class WizardChessGame {
         }
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
-    this.controls.update();
+    if (!this.viewLocked) this.controls.update();
     this.previousDistance = this.controls.getDistance();
 
     if (this.cathedral) {
@@ -3523,7 +3549,7 @@ export class WizardChessGame {
       }
     };
 
-    if (this.prefs.cinematicCam && !this.prefs.reducedMotion && this.vfx.shakeIntensity > 0.001) {
+    if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion && this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
       this._shakeOffset.set(
         (Math.random() - 0.5) * s,

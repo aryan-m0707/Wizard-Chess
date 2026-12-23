@@ -71,6 +71,14 @@
 #voice-panel[data-compact] #voice-status::before { flex-shrink: 0; }
 #voice-panel[data-compact] #voice-privacy { margin-top: 5px; }
 #app[data-cinematic-hud='true'] #voice-panel { visibility: hidden; }
+#app[data-locked] :is(.hud-brand,.hud-turn-wrap,.hud-wing,.drawer-toggles,.hud-hint,.perf-overlay,.cinematic-banner,.skip-cinematic-btn),
+#app[data-locked] .hud-actions > :not(#btn-lock) { display: none; }
+#app[data-locked] .hud-actions { position: fixed; right: 14px; top: max(12px,env(safe-area-inset-top)); opacity: 1; pointer-events: auto; }
+#app[data-locked] #btn-lock { color: #f5d496; pointer-events: auto; }
+#app[data-locked] #voice-panel { visibility: visible; }
+@media (max-width: 380px) {
+  #app .hud-actions .hud-btn { width: calc((100vw - 54px) / 8); }
+}
 #voice-panel:not([hidden]) ~ .drawer-toggles { visibility: hidden; }
 @media (max-width: 1100px), (max-height: 560px) {
   #voice-panel {

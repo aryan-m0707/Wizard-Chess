@@ -267,3 +267,7 @@ Checkpoint at 5dcd761 before voice clarification, UI lock and Celestial changes.
 ### 2026-12-23 — Celestial Sanctum
 
 Expanded the outer radius from 15.8 to 17.4 and lifted the canopy by 1.5. Extended the bridges, adjusted the spans and moved the armillary outward without changing the playable board or adding geometry. Verified the production build and viewed the locked board in Edge.
+
+### 2026-12-23 — Voice choices and camera lock
+
+The panel shows numbered legal alternatives and reopens listening for up to 15 seconds. Spoken files, squares, ordinals and disambiguated moves select only offered routes. Lock hides the HUD and holds the camera while retaining voice controls and the unlock button. Verified a two-rook voice choice, drag, wheel, camera shortcut, capture, unlock, six viewports, AI response, clocks and cached voice controls in Edge. The final Medium idle sample measured 30 FPS, 33.4 ms p95 and 251 draws at adaptive 998 × 561. All 44 Node tests passed including 330 text cases. Brave decoded synthetic Knight to F three. Live speaker accuracy remains unmeasured.
