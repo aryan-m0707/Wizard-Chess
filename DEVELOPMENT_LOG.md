@@ -402,3 +402,7 @@ Checkpoint before Phase 9F.2: `3749a23` (`main_theme`, `match_victory`/`defeat`/
   - `npm run build` (`tsc && vite build`): exit `0` in `3.61s`; `index-*.js` grew only `285.86 kB → 294.18 kB` gzip (`+8.32 kB`, `+2.9%`), zero new GLBs/videos/fonts.
   - `node --test` (combat-score, match-clock, online, rooms, speech, voice): **42/42 passed** (`351/351` transcript corpus, `1538` SAN/LAN round trips, `0` failures).
   - Note: automated live browser visual screenshot pass (`scripts/test-manhwa.py`), multi-viewport visual capture, and physical mobile device testing were not executed in this turn and remain recommended before merging to `master`.
+
+### 2026-12-23 — Board input and royal finish checkpoint
+
+Phase 9F.2 is recorded at 0d20361. Preserve the installed audio and existing Manhwa sequences while updating the held-piece camera, adding a legal premove queue, and refining the Kings with their existing rigs.
