@@ -66,10 +66,18 @@ export class PhantomCharge {
   private readonly dots: CanvasPattern | null;
   private held = false;
   time = 0;
+  private opened = 0;
+  private readonly started = performance.now();
+
+  // A failed asset must never strand the match in the cut-in.
+  get introducing() {
+    if (this.reduced || this.online) return false;
+    return this.opened ? performance.now()-this.opened < 1320 : performance.now()-this.started < 2500;
+  }
 
   constructor(private readonly source: HTMLCanvasElement, private readonly portraits: InkPortraits,
     private readonly rider: PieceRig, private readonly victim: PieceRig,
-    private readonly low: boolean, readonly reduced: boolean) {
+    private readonly low: boolean, readonly reduced: boolean, private readonly online: boolean) {
     this.origin = squareToWorld(rider.square);
     this.target = squareToWorld(victim.square);
     this.hit = attackTiming('n',this.origin.distanceTo(this.target)).impact;
@@ -87,18 +95,20 @@ export class PhantomCharge {
     dot.fill();
     this.dots = this.c.createPattern(stamp,'repeat');
     if (!reduced) {
-      portraits.prepare(rider.color,'n');
-      if (!low) portraits.prepare(victim.color,victim.type);
+      portraits.prepare(rider.color,'n',true,0,low);
+      portraits.prepare(victim.color,victim.type,false,0,low);
     }
   }
 
   private panel(rig: PieceRig, w: number, h: number, t: number, first: boolean) {
     const portrait = this.portraits.get(rig.color,rig.type);
-    const progress = ease(t,0,.115)-ease(t,first ? .36 : .275,first ? .51 : .415);
+    const progress = ease(t,0,.09)-ease(t,1.2,1.32);
+    this.portraits.prepare(rig.color,rig.type,first,ease(t,0,1.16),this.low);
+    t *= .34;
     if (progress <= 0 || !portrait) return;
     const c = this.c, colors = palette(rig);
     const tall = w < h;
-    const width = w*(tall ? 1.02 : first ? .62 : .48);
+    const width = w*(this.online ? .68 : 1)*(tall ? 1.02 : first ? .62 : .48);
     const height = Math.min(h*(tall ? .28 : first ? .48 : .38),width*.69);
     c.save();
     c.translate(first ? 0 : w, h*(first ? .34 : .68));
@@ -164,6 +174,21 @@ export class PhantomCharge {
     if (this.held && d < .055) return;
     c.setTransform(scale,0,0,scale,0,0);
     c.clearRect(0,0,w,h);
+    if (!this.reduced && (this.online || t === 0) &&
+        this.portraits.get(this.rider.color,'n') && this.portraits.get(this.victim.color,this.victim.type)) {
+      const now = performance.now();
+      this.opened ||= now;
+      const elapsed = (now-this.opened)/1000;
+      if (elapsed < 1.32) {
+        c.save();
+        c.globalAlpha = (this.online ? .18 : .52)*(ease(elapsed,0,.09)-ease(elapsed,1.2,1.32));
+        c.fillStyle = ink;
+        c.fillRect(0,0,w,h);
+        c.restore();
+        this.panel(this.rider,w,h,elapsed,true);
+        this.panel(this.victim,w,h,elapsed,false);
+      }
+    }
     if (t <= 0 || d > .49) return;
     const colors = this.colors, unit = Math.min(w,h);
     const p = this.point.copy(this.target);
@@ -198,10 +223,6 @@ export class PhantomCharge {
           spike(c,x+dx*r,y+dy*r,-dx*length,-dy*length,1+noise(i+2)*5,i%4 ? ink : colors.bright);
         }
         c.restore();
-      }
-      if (t<.56) {
-        this.panel(this.rider,w,h,t,true);
-        if (!this.low) this.panel(this.victim,w,h,t-.12,false);
       }
       if (visible && t>.32 && d<.11) {
         p.copy(this.origin).setY(.62).project(camera);

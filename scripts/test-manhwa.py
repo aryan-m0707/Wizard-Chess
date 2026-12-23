@@ -16,7 +16,10 @@ def verify(browser):
     click('#btn-menu-showcase')
     click('[data-team=b]')
     click('[data-attack=n]')
-    wait('g.charge && g.charge.time>.16')
+    wait('g.charge?.opened && performance.now()-g.charge.opened > 150')
+    assert ev("!!g.portraits.get('b','n') && !!g.portraits.get('w','p')")
+    wait('g.charge?.opened && performance.now()-g.charge.opened > 1150')
+    assert ev("g.charge.introducing && g.charge.time===0")
     page.keyboard.press('Escape')
     wait('!g.isAnimating && g.mainMenuOpen')
     assert page.locator('.knight-ink').count() == 0

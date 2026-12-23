@@ -224,7 +224,7 @@ export class PieceAnimator {
 
   public async executeCapture(
     attacker: PieceRig, victim: PieceRig, fromSq: string, toSq: string,
-    remove: () => void, camera: (weight: number, seconds: number) => void, height: number
+    remove: () => void, camera: (weight: number, seconds: number) => void, height: number, intro?: { readonly introducing: boolean }
   ): Promise<void> {
     const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(),
       this.speedMultiplier, remove, this.attackEvents, height);
@@ -233,6 +233,8 @@ export class PieceAnimator {
     this.audio.beginCombatDuck();
     let complete = false;
     try {
+      while (intro?.introducing && !this.captureSkipped) await sleepFrame();
+      if (this.captureSkipped) return;
       await this.runTimed(capture.duration, (fraction, dt) => {
         if (this.captureSkipped || !dt) return;
         const t = fraction*capture.duration;

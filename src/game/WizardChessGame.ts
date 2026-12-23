@@ -2489,7 +2489,7 @@ export class WizardChessGame {
     this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${illustrated ? 'Phantom Charge' : ATTACK_TITLES[attacker.type]}`);
     try {
       if (illustrated && this.portraits) {
-        this.charge = new PhantomCharge(this.canvas,this.portraits,attacker,victim,this.effectiveQuality === 'low',reduced);
+        this.charge = new PhantomCharge(this.canvas,this.portraits,attacker,victim,this.effectiveQuality === 'low',reduced,this.gameMode === 'online');
         if (moveCamera) {
           const push = THREE.MathUtils.smoothstep(this.camera.aspect,.65,1.45);
           pose.pos.lerp(pose.target,.21*push);
@@ -2500,7 +2500,7 @@ export class WizardChessGame {
       // Keep the celestial source suspended inside the clear central nave.
       // The open sanctum has extra headroom. No ray extends into a ceiling.
       const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 4.25 }[this.cathedral?.id ?? 'legacy'];
-      await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height);
+      await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height, this.charge);
     } finally {
       this.charge?.close();
       this.charge = undefined;

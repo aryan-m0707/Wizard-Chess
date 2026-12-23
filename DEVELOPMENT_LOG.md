@@ -359,3 +359,5 @@ In headless Edge on Intel Iris Xe with a 1280×720 viewport in Hall A, Medium re
 ### 2026-12-23 — Knight panel timing checkpoint
 
 At 6aedd4d the victim panel was disabled on Low and entered 120 ms late elsewhere. The next pass pairs both fighters and animates their poses, with a one-second hold for the local face-off.
+
+Paired the two cut-ins on every tier and animated cloned GLB joints. Local play and Showcase hold the full composition for 1.11 seconds before sliding out. Online overlays run alongside the original capture to preserve server timing, so fast online play can cut them short. Reduced Motion skips the panels. Production Edge measurements including screenshot sampling recorded 1.065 seconds together at 44.5 FPS on Medium desktop and 1.097 seconds at 52.2 FPS on Low phone layout. A skipped locked Nxd5 preserved the camera and cleared the overlay. Build and 16 combat and clock tests passed.
