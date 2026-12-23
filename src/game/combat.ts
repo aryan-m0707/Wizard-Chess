@@ -95,7 +95,8 @@ export class Capture {
   constructor(attacker: PieceRig, victim: PieceRig, private readonly from: string, private readonly to: string,
               private readonly vfx: WizardVFX, private readonly audio: WizardAudio,
               private readonly rate: number, private readonly pace: number, private readonly remove: () => void,
-              private readonly events: AttackEvents, private readonly height: number) {
+              private readonly events: AttackEvents, private readonly height: number,
+              private readonly ink?: { readonly reduced: boolean }) {
     const a = this.a = attacker;
     this.v = victim;
     this.start = squareToWorld(from);
@@ -116,7 +117,7 @@ export class Capture {
     const royal = a.type === 'k';
     const caster = a.type === 'b' || a.type === 'q';
     this.core = new THREE.Color(royal ? 0xfff3b7 : a.color === 'w' ? 0xc5fbff : 0xffcd82);
-    if (royal || caster) this.art = new SpellArt(vfx.combat, this.tint, this.core, this.axis, this.side);
+    if (!ink && (royal || caster)) this.art = new SpellArt(vfx.combat, this.tint, this.core, this.axis, this.side);
     this.timing = attackTiming(a.type, this.distance);
     this.markers = Object.entries(this.timing) as typeof this.markers;
     this.hit = this.timing.impact;
@@ -338,7 +339,7 @@ export class Capture {
     if (stride >= this.step + 0.92) {
       this.step++;
       this.audio.playStep(rook || type === 'k');
-      if (rook) this.vfx.spawnDustPuff(root.position, 3, 0.85);
+      if (rook && !this.ink) this.vfx.spawnDustPuff(root.position, 3, 0.85);
     }
   }
 
@@ -397,8 +398,74 @@ export class Capture {
     else f.combat.flare(this.contact, type === 'r' ? 0.22 : 0.32, this.core, light);
   }
 
-  frame(t: number): void {
-    const d = t - this.hit;
+  // Stage a physical strike against the shared score. All ink effects are
+  // projected by the compositor, with no Classic spell, debris or flash calls.
+  private inkFrame(t: number, d: number) {
+    const a = this.a, v = this.v;
+    const wind = smooth(t,0,this.timing.peak);
+    const strike = smooth(d,-.245,.035);
+    const rest = smooth(d,.06,.45);
+    const brace = wind-strike, drive = strike-rest;
+    this.move(t,d);
+    if (this.crosses(t,this.timing.charge)) this.audio.playSwordDraw();
+    switch (a.type) {
+      case 'p': {
+        const cut = smooth(t,.28,.48)-strike;
+        this.left.update(t);
+        this.right.update(t);
+        pose(a,a.torso,.16*drive,.65*cut-.39*drive);
+        pose(a,a.leftArm,-1.1*brace+.48*drive,-.41*brace,.19*drive);
+        pose(a,a.rightArm,-1.21*brace+1.49*cut,.45*brace,-.24*drive);
+        break;
+      }
+      case 'n':
+        pose(a,a.steed,-.32*brace+.21*drive);
+        pose(a,a.steedNeck,-.2*brace+.28*drive);
+        pose(a,a.frontLeftLeg,-.84*brace+.22*drive);
+        pose(a,a.frontRightLeg,-.61*brace+.33*drive);
+        pose(a,a.backLeftLeg,.41*brace);
+        pose(a,a.backRightLeg,.54*brace);
+        pose(a,a.rightArm,.54*brace+2.1*drive,.26*drive,-.26*brace);
+        break;
+      case 'r':
+        pose(a,a.torso,.32*brace-.14*drive,-.22*brace+.28*drive);
+        pose(a,a.leftArm,-.63*brace-1.1*drive);
+        pose(a,a.rightArm,-.43*brace-.9*drive);
+        break;
+      case 'b':
+        pose(a,a.torso,-.1*brace+.24*drive,.41*brace-.45*drive);
+        pose(a,a.rightArm,-1.18*brace+.56*drive,.43*drive,-.14*brace);
+        pose(a,a.head,.19*brace);
+        break;
+      case 'q':
+        pose(a,a.torso,-.12*brace+.16*drive,-.64*brace+.57*drive);
+        pose(a,a.rightArm,-.85*brace+.46*drive,.34*drive,.27*brace);
+        pose(a,a.leftArm,-.74*brace,-.22*drive,-.86*brace);
+        pose(a,a.staffRingA,0,wind*PI*2);
+        break;
+      case 'k':
+        pose(a,a.torso,-.22*brace+.27*drive,-.41*brace+.64*drive);
+        pose(a,a.rightArm,-1.4*brace+.72*drive,.15*drive,.33*brace);
+        pose(a,a.leftArm,-.7*brace+.43*drive);
+        break;
+    }
+    if (d<0 || this.shattered) return;
+    if (this.previous<this.hit) {
+      v.animState = 'hit';
+      this.audio.playShatter();
+    }
+    const recoil = this.ink?.reduced ? 0 : smooth(d,0,.13);
+    v.root.position.copy(this.target).addScaledVector(this.axis,.19*recoil);
+    pose(v,v.torso ?? v.body,-.33*recoil,0,.17*recoil);
+    pose(v,v.head,-.25*recoil);
+    if (t >= this.timing.defeat) {
+      v.animState = 'defeat';
+      this.shattered = true;
+      this.remove();
+    }
+  }
+
+  private classicFrame(t: number, d: number) {
     this.cues(t);
     this.move(t, d);
     this.vfx.combat.begin();
@@ -412,6 +479,11 @@ export class Capture {
     }
     if (d >= 0) this.impact(d);
     this.vfx.combat.flush();
+  }
+
+  frame(t: number): void {
+    if (this.ink) this.inkFrame(t,t-this.hit);
+    else this.classicFrame(t,t-this.hit);
     for (const [phase, time] of this.markers) {
       if (time > 0 && this.crosses(t, time)) this.emit(phase, time);
     }

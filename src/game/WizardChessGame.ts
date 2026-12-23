@@ -20,7 +20,9 @@ import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlide
 import { createWizardMaterials, WizardMaterials } from './materials';
 import { InkOutput, ManhwaFinish } from './manhwa';
 import { InkPortraits } from './inkPortraits';
-import { PhantomCharge } from './phantomCharge';
+import { InkMotion } from './inkMotion';
+import { attacks } from './inkStrikes';
+import { InkCapture } from './phantomCharge';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
 import {
@@ -192,7 +194,9 @@ export class WizardChessGame {
   private readonly mats: WizardMaterials;
   private finish?: ManhwaFinish;
   private portraits?: InkPortraits;
-  private charge?: PhantomCharge;
+  private charge?: InkCapture;
+  private inkMotion?: InkMotion;
+  private composition = 0;
   private readonly board: WizardBoard;
   private cathedral?: Arena;
   private arenaRequest = 0;
@@ -774,10 +778,25 @@ export class WizardChessGame {
         this.coolRim.intensity = 0.48;
       }
     }
-    if (this.finish) this.portraits ??= new InkPortraits(this.renderer);
-    else this.portraits = undefined;
-    document.getElementById('knight-showcase-title')!.textContent =
-      this.finish ? 'Knight — Phantom Charge' : 'Knight — Skyfall';
+    if (this.finish) {
+      this.portraits ??= new InkPortraits(this.renderer);
+      this.inkMotion ??= new InkMotion(this.canvas,this.portraits);
+    } else if (this.portraits) {
+      this.inkMotion?.cancel();
+      this.inkMotion = undefined;
+      this.portraits.dispose();
+      this.portraits = undefined;
+    }
+    document.querySelectorAll<HTMLElement>('.showcase-btn[data-attack]').forEach(button => {
+      const type = button.dataset.attack as PieceType;
+      const meta = button.closest('.showcase-card')!.querySelector('.showcase-meta')!;
+      const title = meta.querySelector('strong')!;
+      const caption = meta.querySelector('span')!;
+      title.dataset.classic ??= title.textContent!;
+      caption.dataset.classic ??= caption.textContent!;
+      title.textContent = this.finish ? title.dataset.classic.split(' — ')[0]+' — '+attacks[type][0] : title.dataset.classic;
+      caption.textContent = this.finish ? attacks[type][1] : caption.dataset.classic;
+    });
     this.resizeRenderer(this.effectiveQuality);
     this.shadowDirty = true;
   }
@@ -1287,6 +1306,7 @@ export class WizardChessGame {
   }
 
   private openMainMenu(playSound = true): void {
+    this.inkMotion?.cancel();
     this.aiGeneration++;
     this.engine.cancelSearch();
     if (this.aiTimerId !== null) {
@@ -2464,12 +2484,28 @@ export class WizardChessGame {
     return null;
   }
 
+  private get inkReduced() {
+    return this.prefs.reducedMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  private async movePiece(rig: PieceRig, from: string, to: string, turnTime: number) {
+    if (this.inkMotion) {
+      const reduced = this.inkReduced;
+      this.inkMotion.begin(rig,to,this.effectiveQuality === 'low',reduced);
+      await this.animator.dash(rig,squareToWorld(to),this.inkMotion,reduced);
+    } else {
+      await this.animator.walkTo(rig,squareToWorld(from),squareToWorld(to),false);
+      await this.animator.rotateTowards(rig,rig.color === 'w' ? Math.PI : 0,turnTime);
+    }
+  }
+
   private async presentCapture(
     attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void
   ): Promise<void> {
     const enabled = this.controls.enabled;
-    const illustrated = !!this.portraits && attacker.type === 'n';
-    const reduced = this.prefs.reducedMotion || (illustrated && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const illustrated = !!this.portraits;
+    this.inkMotion?.cancel();
+    const reduced = illustrated ? this.inkReduced : this.prefs.reducedMotion;
     const moveCamera = !this.viewLocked && this.prefs.cinematicCam && !reduced;
     const position = this.camera.position.clone();
     const target = this.controls.target.clone();
@@ -2479,6 +2515,7 @@ export class WizardChessGame {
       if (this.charge) this.charge.time = seconds;
       if (!moveCamera) return;
       this.camera.position.lerpVectors(position, pose.pos, weight);
+      if (this.charge) this.camera.position.y += this.charge.recoil;
       this.controls.target.lerpVectors(target, pose.target, weight);
     };
     this.controls.enabled = false;
@@ -2486,13 +2523,14 @@ export class WizardChessGame {
     // movement too when a spell is viewed with camera motion disabled.
     if (moveCamera || illustrated || attacker.type === 'b' || attacker.type === 'k' || attacker.type === 'q') this.camTween = null;
     this.skipCinematicBtnEl.classList.remove('hidden');
-    this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${illustrated ? 'Phantom Charge' : ATTACK_TITLES[attacker.type]}`);
+    this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${illustrated ? attacks[attacker.type][0] : ATTACK_TITLES[attacker.type]}`);
     try {
       if (illustrated && this.portraits) {
-        this.charge = new PhantomCharge(this.canvas,this.portraits,attacker,victim,this.effectiveQuality === 'low',reduced,this.gameMode === 'online');
+        this.charge = new InkCapture(this.canvas,this.portraits,attacker,victim,
+          this.effectiveQuality === 'low',reduced,this.gameMode === 'online',this.composition++,this.animator.speedMultiplier);
         if (moveCamera) {
           const push = THREE.MathUtils.smoothstep(this.camera.aspect,.65,1.45);
-          pose.pos.lerp(pose.target,.21*push);
+          pose.pos.lerp(pose.target,(attacker.type === 'n' ? .21 : .11)*push);
           pose.pos.y = Math.max(pose.pos.y,3.35);
           pose.target.lerp(squareToWorld(to).setY(1.18),.28*push);
         }
@@ -2631,8 +2669,7 @@ export class WizardChessGame {
         });
       } else {
         this.pieceRigs.delete(fromSq);
-        await this.animator.walkTo(attacker, squareToWorld(fromSq), squareToWorld(toSq), false);
-        await this.animator.rotateTowards(attacker, attacker.color === 'w' ? Math.PI : 0, 0.16);
+        await this.movePiece(attacker,fromSq,toSq,.16);
       }
 
       if (move.flags.includes('k') || move.flags.includes('q')) {
@@ -2642,8 +2679,7 @@ export class WizardChessGame {
         const rookRig = this.pieceRigs.get(rookFrom);
         if (rookRig) {
           this.pieceRigs.delete(rookFrom);
-          await this.animator.walkTo(rookRig, squareToWorld(rookFrom), squareToWorld(rookTo), false);
-          await this.animator.rotateTowards(rookRig, rookRig.color === 'w' ? Math.PI : 0, 0.15);
+          await this.movePiece(rookRig,rookFrom,rookTo,.15);
           rookRig.square = rookTo;
           rookRig.root.userData.square = rookTo;
           rookRig.root.visible = true;
@@ -2661,8 +2697,10 @@ export class WizardChessGame {
         promoted.root.userData.square = toSq;
         this.piecesGroup.add(promoted.root);
         this.pieceRigs.set(toSq, promoted);
-        this.vfx.spawnShockwave(pos, 0xffd982, 2.2, 0.5);
-        this.vfx.spawnSparks(pos.clone().setY(0.8), 0xffd982, 18, 3.2);
+        if (!this.finish) {
+          this.vfx.spawnShockwave(pos, 0xffd982, 2.2, 0.5);
+          this.vfx.spawnSparks(pos.clone().setY(0.8), 0xffd982, 18, 3.2);
+        }
       } else {
         attacker.square = toSq;
         attacker.root.userData.square = toSq;
@@ -2692,6 +2730,11 @@ export class WizardChessGame {
 
     if (this.chess.inCheck() && !this.chess.isCheckmate()) {
       this.audio.playCheck();
+      if (this.inkMotion) {
+        const square = this.findKingSquare(this.chess.turn());
+        const king = square && this.pieceRigs.get(square);
+        if (king) this.inkMotion.check(king,this.effectiveQuality === 'low',this.inkReduced);
+      }
     }
 
     if (approved) return;
@@ -3392,6 +3435,7 @@ export class WizardChessGame {
   }
 
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
+    this.inkMotion?.cancel();
     this.vfx.clearCombat();
     this.piecesGroup.clear();
     this.pieceRigs.clear();
@@ -3649,10 +3693,11 @@ export class WizardChessGame {
         this.renderer.render(this.scene, this.camera);
       }
       this.charge?.draw(this.camera);
+      this.inkMotion?.draw(this.camera);
     };
 
     if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion &&
-        !this.charge?.reduced && this.vfx.shakeIntensity > 0.001) {
+        !this.charge && this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
       this._shakeOffset.set(
         (Math.random() - 0.5) * s,

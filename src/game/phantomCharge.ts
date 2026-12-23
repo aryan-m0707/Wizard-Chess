@@ -3,33 +3,10 @@ import { attackTiming } from './attackTiming';
 import { squareToWorld, type PieceRig } from './types';
 import type { InkPortraits } from './inkPortraits';
 
+import { attacks, strike } from './inkStrikes';
+import { ink, cream, sun, palette, noise, stroke, spike, type Brush, wordmark } from './inkBrush';
+
 const { smoothstep: ease, clamp } = T.MathUtils;
-const ink = '#09071a', cream = '#fff5d4';
-const sun = { bright:'#ffe58c', hot:'#ff9622', field:'#214daa', deep:'#101332' };
-const dusk = { bright:'#ff96bf', hot:'#ed174c', field:'#8c1856', deep:'#210c38' };
-const palette = (rig: PieceRig) => rig.color === 'w' ? sun : dusk;
-const noise = (i: number) => {
-  const n = Math.sin(i*143.91+1.34)*43215;
-  return n-Math.floor(n);
-};
-
-type Brush = CanvasRenderingContext2D;
-function stroke(c: Brush, color: string, width: number) {
-  c.strokeStyle = color;
-  c.lineWidth = width;
-  c.stroke();
-}
-
-// A tapered brush mark. All scatter is indexed, so it stays coherent as it travels.
-function spike(c: Brush, x: number, y: number, dx: number, dy: number, width: number, color: string) {
-  const s = width/Math.max(1,Math.hypot(dx,dy));
-  c.beginPath();
-  c.moveTo(x-dy*s,y+dx*s);
-  c.lineTo(x+dx,y+dy);
-  c.lineTo(x+dy*s,y-dx*s);
-  c.fillStyle = color;
-  c.fill();
-}
 
 // Hand-cut K R A K ! lettering with an offset ink extrusion.
 function lettering(c: Brush, colors: typeof sun) {
@@ -56,7 +33,8 @@ function lettering(c: Brush, colors: typeof sun) {
   c.fill(word,'evenodd');
 }
 
-export class PhantomCharge {
+export class InkCapture {
+  private readonly panelDuration: number;
   private readonly c = document.createElement('canvas').getContext('2d')!;
   private readonly point = new T.Vector3();
   private readonly origin: T.Vector3;
@@ -69,22 +47,30 @@ export class PhantomCharge {
   private opened = 0;
   private readonly started = performance.now();
 
+  // A single vertical kick on contact, sampled on the same clock as the art.
+  get recoil() {
+    const u = (this.time-this.hit)/.16;
+    if (this.reduced || u <= 0 || u >= 1) return 0;
+    return Math.sin(u*Math.PI*2)*(1-u)*(this.attacker.type === 'r' ? .105 : .055);
+  }
+
   // A failed asset must never strand the match in the cut-in.
   get introducing() {
     if (this.reduced || this.online) return false;
-    return this.opened ? performance.now()-this.opened < 1320 : performance.now()-this.started < 2500;
+    return this.opened ? performance.now()-this.opened < this.panelDuration : performance.now()-this.started < 2500;
   }
 
   constructor(private readonly source: HTMLCanvasElement, private readonly portraits: InkPortraits,
-    private readonly rider: PieceRig, private readonly victim: PieceRig,
-    private readonly low: boolean, readonly reduced: boolean, private readonly online: boolean) {
-    this.origin = squareToWorld(rider.square);
+    private readonly attacker: PieceRig, private readonly victim: PieceRig,
+    private readonly low: boolean, readonly reduced: boolean, private readonly online: boolean, private readonly variant: number, pace: number) {
+    this.origin = squareToWorld(attacker.square);
     this.target = squareToWorld(victim.square);
-    this.hit = attackTiming('n',this.origin.distanceTo(this.target)).impact;
-    this.colors = palette(rider);
+    this.hit = attackTiming(attacker.type,this.origin.distanceTo(this.target)).impact;
+    this.panelDuration = online ? this.hit*820/pace : attacker.type === 'n' ? 1320 : 710/pace;
+    this.colors = palette(attacker);
     const canvas = this.c.canvas;
     canvas.setAttribute('aria-hidden','true');
-    canvas.className = 'knight-ink';
+    canvas.className = attacker.type === 'n' ? 'knight-ink' : 'manhwa-ink';
     this.source.after(canvas);
     const stamp = document.createElement('canvas');
     stamp.width = stamp.height = 6;
@@ -95,7 +81,7 @@ export class PhantomCharge {
     dot.fill();
     this.dots = this.c.createPattern(stamp,'repeat');
     if (!reduced) {
-      portraits.prepare(rider.color,'n',true,0,low);
+      portraits.prepare(attacker.color,attacker.type,true,0,low);
       portraits.prepare(victim.color,victim.type,false,0,low);
     }
   }
@@ -108,9 +94,11 @@ export class PhantomCharge {
     if (progress <= 0 || !portrait) return;
     const c = this.c, colors = palette(rig);
     const tall = w < h;
+    const flip = this.variant%2 === 1;
     const width = w*(this.online ? .68 : 1)*(tall ? 1.02 : first ? .62 : .48);
     const height = Math.min(h*(tall ? .28 : first ? .48 : .38),width*.69);
     c.save();
+    if (flip) { c.translate(w,0); c.scale(-1,1); }
     c.translate(first ? 0 : w, h*(first ? .34 : .68));
     c.scale(first ? 1 : -1,1);
     c.translate(-(1-progress)*width,0);
@@ -136,15 +124,28 @@ export class PhantomCharge {
     c.fillRect(-10,-height,width+10,height*2);
     for (let i=0;i<84;i++) {
       const at = (noise(i)-.5)*height*1.7;
-      const len = width*(.13+noise(i+37)*.29);
+      const len = width*(.14+noise(i+37)*.25+.05*Math.cos(i+t*17));
       const left = i%2 === 0;
       spike(c,left ? 0 : width,at,left ? len : -len,-at*.55,1+noise(i+6)*4,i%3 ? ink : colors.bright);
     }
-    // GL readback has a bottom-left origin. Mirror the reaction to face the rider.
+    // A second plane of engraved arcs slides behind the fighter.
+    c.save();
+    c.translate(x,y);
+    c.rotate(t*(first ? 1 : -1));
+    for (let i=0;i<10;i++) {
+      c.rotate(Math.PI/5);
+      c.beginPath();
+      c.arc(0,0,height*.49,0,.48);
+      stroke(c,ink,4);
+      stroke(c,colors.bright,2);
+      spike(c,height*.49,0,height*.11,0,3,cream);
+    }
+    c.restore();
+    // GL readback has a bottom-left origin. Mirror the reaction to face the attacker.
     c.translate(x+t*width*.14,0);
     c.scale(first ? 1 : -1,-1);
     c.rotate(first ? .14 : -.09);
-    const size = height*(1.58+t*.56);
+    const size = height*((rig.type==='n' ? 1.58 : 1.43)+t*.5);
     if (first && !this.low) {
       c.save();
       c.globalCompositeOperation = 'screen';
@@ -174,18 +175,18 @@ export class PhantomCharge {
     if (this.held && d < .055) return;
     c.setTransform(scale,0,0,scale,0,0);
     c.clearRect(0,0,w,h);
-    if (!this.reduced && (this.online || t === 0) &&
-        this.portraits.get(this.rider.color,'n') && this.portraits.get(this.victim.color,this.victim.type)) {
+    if (!this.reduced && (this.online ? d < -.08 : t === 0) &&
+        this.portraits.get(this.attacker.color,this.attacker.type) && this.portraits.get(this.victim.color,this.victim.type)) {
       const now = performance.now();
       this.opened ||= now;
-      const elapsed = (now-this.opened)/1000;
+      const elapsed = (now-this.opened)*1.32/this.panelDuration;
       if (elapsed < 1.32) {
         c.save();
         c.globalAlpha = (this.online ? .18 : .52)*(ease(elapsed,0,.09)-ease(elapsed,1.2,1.32));
         c.fillStyle = ink;
         c.fillRect(0,0,w,h);
         c.restore();
-        this.panel(this.rider,w,h,elapsed,true);
+        this.panel(this.attacker,w,h,elapsed,true);
         this.panel(this.victim,w,h,elapsed,false);
       }
     }
@@ -203,19 +204,19 @@ export class PhantomCharge {
       c.fillStyle = ink;
       c.fillRect(0,0,w,h);
       c.restore();
-      if (d >= 0 && d < .055 && !this.low) {
+      if (this.attacker.type==='n' && d >= 0 && d < .055 && !this.low) {
         c.drawImage(this.source,0,0,w,h);
         c.save();
         c.globalCompositeOperation = 'difference';
-        c.fillStyle = this.rider.color==='w' ? '#b4dfff' : '#ff90bb';
+        c.fillStyle = this.attacker.color==='w' ? '#b4dfff' : '#ff90bb';
         c.fillRect(0,0,w,h);
         c.restore();
         this.held = true;
       }
-      if (visible && t>.32 && d<.28) {
+      if (visible && d>-.38 && d<.28) {
         c.save();
-        c.globalAlpha = ease(t,.32,.59)*(1-ease(d,.04,.28));
-        const rays = this.low ? 42 : 106;
+        c.globalAlpha = ease(d,-.38,-.1)*(1-ease(d,.04,.28));
+        const rays = this.low ? 28 : this.attacker.type==='n' ? 94 : 49;
         for (let i=0;i<rays;i++) {
           const a = i*2.39996, dx = Math.cos(a), dy = Math.sin(a);
           const r = Math.min((dx>0 ? w-x : -x)/dx,dy === 0 ? Infinity : (dy>0 ? h-y : -y)/dy);
@@ -224,10 +225,10 @@ export class PhantomCharge {
         }
         c.restore();
       }
-      if (visible && t>.32 && d<.11) {
+      if (this.attacker.type==='n' && visible && t>.32 && d<.11) {
         p.copy(this.origin).setY(.62).project(camera);
         const ax = (1+p.x)*w*.5, ay = (1-p.y)*h*.5;
-        p.copy(this.rider.root.position);
+        p.copy(this.attacker.root.position);
         p.y += .65;
         p.project(camera);
         const bx = (1+p.x)*w*.5, by = (1-p.y)*h*.5;
@@ -244,18 +245,29 @@ export class PhantomCharge {
         c.restore();
       }
     }
-    if (d < 0 || !visible) return;
+    if (!visible) return;
+    if (!this.reduced) {
+      p.copy(this.attacker.root.position);
+      p.y += this.attacker.baseHeight*.68;
+      if (this.attacker.effectOrigin) this.attacker.effectOrigin.getWorldPosition(p);
+      p.project(camera);
+      c.save();
+      c.translate(x,y);
+      strike(c,this.attacker.type,colors,d,unit,(1+p.x)*w*.5-x,(1-p.y)*h*.5-y,this.variant);
+      c.restore();
+    }
+    if (d < 0) return;
     c.save();
     c.globalAlpha = fade;
     c.translate(x,y);
     const kick = this.reduced ? .4 : ease(d,0,.22);
-    const radius = unit*(.065+kick*.14);
+    const radius = unit*(.065+kick*.14)*(this.attacker.type==='n' ? 1 : .68);
     if (!this.reduced) {
       c.save();
       c.globalAlpha *= 1-ease(d,.09,.32);
       const strokes = [colors.hot,ink,colors.bright,cream];
       for (let i=0;i<(this.low ? 22 : 48);i++) {
-        const a = i*2.39996;
+        const a = i*2.39996 + this.variant*.77;
         const dx = radius*Math.cos(a), dy = radius*Math.sin(a);
         const size = .38+noise(i)*1.33;
         spike(c,dx*kick*.75,dy*kick*.75,dx*size,dy*size,(1-kick*.85)*unit*(.006+.018*noise(i+9)),
@@ -277,10 +289,14 @@ export class PhantomCharge {
     }
     const sz = unit*(this.reduced ? .00124 : .0018+.00043*(1-ease(d,.05,.16)));
     c.translate(clamp(x,sz*108,w-sz*108)-x,clamp(y-unit*.21,sz*56,h-sz*62)-y);
-    c.rotate(-.165);
-    c.transform(sz,0,-sz*.12,sz,0,0);
-    c.translate(-91,-30);
-    lettering(c,colors);
+    if (this.attacker.type==='n') {
+      c.rotate(-.165);
+      c.transform(sz,0,-sz*.12,sz,0,0);
+      c.translate(-91,-30);
+      lettering(c,colors);
+    } else {
+      wordmark(c,attacks[this.attacker.type][2],sz*182,colors,this.variant%2 ? -.19 : -.085);
+    }
     c.restore();
   }
 

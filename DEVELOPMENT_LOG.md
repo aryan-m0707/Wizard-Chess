@@ -365,3 +365,9 @@ Paired the two cut-ins on every tier and animated cloned GLB joints. Local play 
 ### 2026-12-23 — Manhwa combat expansion checkpoint
 
 Verified the shared branch at bf2b603 with the paired animated Knight portraits intact. Extend this compositor to the other five attackers, movement marks and king warnings. Keep the Classic capture and walk paths isolated and leave room state and clock ownership unchanged.
+
+### 2026-12-23 — Manhwa motion, duels and check
+
+Extended the paired Knight portraits to all six attackers using separate posed copies of the existing character models. Added Twin Fang, Bastion Break, Prism Lance, Eclipse Waltz and Crownfall alongside Phantom Charge. The illustrated attacks use their own poses, strokes, fragments, impact lettering and camera recoil. The Classic walk and capture paths retain their original effects. Normal Manhwa moves take 0.29–0.46 seconds at regular pace and vary the lettering and streaks on travel and landing.
+
+The local Knight face-off still holds both portraits for over one second. Online panels run inside the existing attack timing so they can be shorter. Reduced motion skips the face-off and moving effects. A check shows the threatened king in blue and gold or crimson for up to 840 ms while input and the clock remain active. Reviewed both warnings, moves and all six attacks in Edge. The production build passed with the existing Vite chunk warning.

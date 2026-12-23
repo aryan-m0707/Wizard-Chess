@@ -5,6 +5,7 @@ import { WizardAudio } from './audio';
 import { resetRestPoses } from './pieces';
 import { PieceRig } from './types';
 import { WizardVFX } from './vfx';
+import type { InkMotion } from './inkMotion';
 
 function sleepFrame(): Promise<number> {
   return new Promise((resolve) => requestAnimationFrame(resolve));
@@ -68,6 +69,39 @@ export class PieceAnimator {
     await this.runTimed(duration, (t) => {
       rig.root.rotation.y = lerpAngle(startYaw, targetYaw, easeInOutQuad(t));
     });
+  }
+
+  public async dash(rig: PieceRig, end: THREE.Vector3, marks: InkMotion, reduced: boolean) {
+    const start = rig.root.position.clone();
+    const duration = reduced ? .18 : .29 + Math.min(.17,start.distanceTo(end)*.023);
+    const home = rig.root.rotation.y;
+    const yaw = Math.atan2(end.x-start.x,end.z-start.z);
+    const forward = rig.type === 'n' ? yaw : lerpAngle(home,yaw,.38);
+    rig.animState = 'moving';
+    let landed = false;
+    try {
+      await this.runTimed(duration,t => {
+        const f = THREE.MathUtils.smoothstep(t,0,.84);
+        const lift = reduced ? 0 : 4*f*(1-f);
+        marks.progress = f;
+        rig.root.position.lerpVectors(start,end,f);
+        rig.root.position.y += lift*(rig.type === 'n' ? .92 : .085);
+        rig.root.rotation.y = lerpAngle(home,forward,lift);
+        const chest = rig.torso ?? rig.body;
+        chest.rotation.x = (rig.restPoses.get(chest)?.rot.x ?? 0)+.17*lift;
+        if (rig.frontLeftLeg) rig.frontLeftLeg.rotation.x = (rig.restPoses.get(rig.frontLeftLeg)?.rot.x ?? 0)-.75*lift;
+        if (rig.frontRightLeg) rig.frontRightLeg.rotation.x = (rig.restPoses.get(rig.frontRightLeg)?.rot.x ?? 0)-.49*lift;
+        if (f === 1 && !landed) {
+          landed = true;
+          marks.land();
+          this.audio.playStep(rig.type === 'k' || rig.type === 'r');
+        }
+      });
+    } finally {
+      resetRestPoses(rig);
+      rig.root.rotation.y = home;
+      rig.root.position.copy(end);
+    }
   }
 
   public async walkTo(
@@ -224,10 +258,11 @@ export class PieceAnimator {
 
   public async executeCapture(
     attacker: PieceRig, victim: PieceRig, fromSq: string, toSq: string,
-    remove: () => void, camera: (weight: number, seconds: number) => void, height: number, intro?: { readonly introducing: boolean }
+    remove: () => void, camera: (weight: number, seconds: number) => void, height: number,
+    intro?: { readonly introducing: boolean; readonly reduced: boolean }
   ): Promise<void> {
     const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(),
-      this.speedMultiplier, remove, this.attackEvents, height);
+      this.speedMultiplier, remove, this.attackEvents, height, intro);
     this.capturing = true;
     this.captureSkipped = false;
     this.audio.beginCombatDuck();
