@@ -271,3 +271,7 @@ Expanded the outer radius from 15.8 to 17.4 and lifted the canopy by 1.5. Extend
 ### 2026-12-23 — Voice choices and camera lock
 
 The panel shows numbered legal alternatives and reopens listening for up to 15 seconds. Spoken files, squares, ordinals and disambiguated moves select only offered routes. Lock hides the HUD and holds the camera while retaining voice controls and the unlock button. Verified a two-rook voice choice, drag, wheel, camera shortcut, capture, unlock, six viewports, AI response, clocks and cached voice controls in Edge. The final Medium idle sample measured 30 FPS, 33.4 ms p95 and 251 draws at adaptive 998 × 561. All 44 Node tests passed including 330 text cases. Brave decoded synthetic Knight to F three. Live speaker accuracy remains unmeasured.
+
+### 2026-12-23 — Hands-free reliability checkpoint
+
+Baseline 59eb0b4 cuts off listening after four silent attempts and closes voice on camera input. Reproduce knight and capture commands against the bundled decoder before tuning.
