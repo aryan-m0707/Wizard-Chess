@@ -9,6 +9,8 @@ const pieces = 'pawn knight horse bishop rook queen king n r q k'.split(' ');
 const vocabulary = JSON.stringify([
   '[unk]', 'wizard confirm', 'wizard cancel', 'first one', 'second one', 'third one', 'fourth one',
   'short castle', 'long castle', 'castle king side', 'castle queen side', 'check', 'checkmate',
+  'castle short', 'castle long', 'king side castle', 'queen side castle', 'promotes to', 'equals',
+  'on', 'at', 'the', 'take', 'capture', 'onto', 'file', 'never mind', 'x', 'option', 'number', 'choice',
   'do not', 'no', 'stop', 'what if', 'i will see you at', 'please play', 'move from',
   ...pieces.flatMap(p => ['wizard ' + p, 'move ' + p, 'my ' + p, 'promote to ' + p,
     ...['to', 'from', 'takes', 'captures', 'moves to', 'goes to'].map(j => p + ' ' + j)]),

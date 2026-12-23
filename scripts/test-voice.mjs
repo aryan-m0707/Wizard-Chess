@@ -121,6 +121,15 @@ function setup(id = 'knights') {
   return { send, current };
 }
 
+test('rook clarifications accept SAN, file, square or ordinal within the pending list', () => {
+  for (const answer of ['g', 'file golf', 'from g one', 'Rgd1', 'rook g to d one', 'second one']) {
+    const {send} = setup('rooks');
+    assert.deepEqual(send('Rd1').candidates.map(c => c.san), ['Rad1', 'Rgd1']);
+    assert.equal(label(send('Rh1')), '-');
+    assert.equal(label(send(answer)), 'g1d1', answer);
+  }
+});
+
 test('clarification narrows only the returned list and cannot be replayed', () => {
   for (const [answer, expected] of [['B1', 'b1d2'], ['F three', 'f3d2'], ['first one', 'b1d2'], ['Second one', 'f3d2']]) {
     const { send } = setup();

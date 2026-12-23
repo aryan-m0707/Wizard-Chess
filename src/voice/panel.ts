@@ -263,7 +263,9 @@ export class VoicePanel {
       : this.packNotice || (message ?? (this.pending ? this.prompt() : this.capture ? 'Listening…' :
         available ? 'Ready for a move' : 'Waiting for your turn…'));
     const { voiceWake, voiceConfirm } = this.game.settings();
-    element('hint').textContent = (this.automatic
+    element('hint').textContent = this.pending && !this.pending.move
+      ? 'Say the starting square, move, or choice number. Say “cancel” to stop.'
+      : (this.automatic
       ? (voiceWake ? 'Start each phrase with “Wizard”. ' : 'Say a move directly. Avoid background speech. ')
       : 'Hold Space, say “Knight to F three”, then release. ') +
       (voiceConfirm ? 'Confirm or cancel the preview.' : 'Clear moves play immediately.');
@@ -299,7 +301,7 @@ export class VoicePanel {
 
   private schedule() {
     clearTimeout(this.retry);
-    if (this.automatic && this.game.position().canMove) {
+    if ((this.automatic || (this.pending && !this.pending.move)) && this.game.position().canMove) {
       this.retry = window.setTimeout(() => this.listen(), 450);
     }
   }
@@ -324,7 +326,7 @@ export class VoicePanel {
     const key = positionKey(current);
     const id = ++this.generation;
     this.released = false;
-    if (!this.automatic) this.talk.textContent = 'Release to finish';
+    if (!this.automatic) this.talk.textContent = this.pending && !this.pending.move ? 'Listening…' : 'Release to finish';
     const started = performance.now();
     this.game.silence(true);
     try {
@@ -349,7 +351,7 @@ export class VoicePanel {
 
   private prompt() {
     const move = this.pending?.move;
-    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic && this.game.settings().voiceWake ? ' · “Wizard confirm”' : '') : 'Choose a move below';
+    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic && this.game.settings().voiceWake ? ' · “Wizard confirm”' : '') : 'Say a choice or tap it';
   }
 
   private valid(key: string) {
@@ -362,7 +364,7 @@ export class VoicePanel {
     if (!this.valid(key)) return this.fail('Position changed or move expired.');
     if ('error' in result) {
       if (result.error === 'network' || result.error === 'service-not-allowed') this.panel.setAttribute('data-recovery', '');
-      if (result.error === 'no-speech' && this.automatic && ++this.silenceCount < 4) {
+      if (result.error === 'no-speech' && (this.automatic || this.pending) && ++this.silenceCount < 4) {
         this.render('No speech heard. Listening again…');
         return this.schedule();
       }
@@ -398,7 +400,7 @@ export class VoicePanel {
       }
       else if (answer.kind === 'ambiguous') {
         this.preview(key, undefined, answer.candidates);
-        this.render(answer.ask === 'source' ? 'Which starting square?' :
+        this.render(answer.ask === 'source' ? 'Say the starting square or choice number.' :
           answer.ask === 'promotion' ? 'Promote to which piece?' : 'Which move?');
       } else if (answer.kind === 'cancelled') {
         this.reset(this.automatic);
@@ -430,8 +432,8 @@ export class VoicePanel {
       this.actions.append(button);
       return button;
     };
-    for (const choice of choices) {
-      add(choice.from + ' · ' + choice.san, () => {
+    for (const [index, choice] of choices.entries()) {
+      add((index + 1) + '. ' + choice.san + ' · ' + choice.from, () => {
         this.reset(this.automatic);
         this.preview(key, choice);
         if (this.pending) this.schedule();
