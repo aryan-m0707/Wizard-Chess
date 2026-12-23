@@ -341,3 +341,7 @@ Verified existing Lock Mode without rebuilding it. Diagnosed recurring failures 
 ### 2026-12-23 — Phase 9F.1 starting point
 
 Branched from the verified Phase 9E remote tip `13547f5`. The video cuts from angled portraits to a short color reversal and a radial burst near 3.3 and 9.6 seconds. The prototype will use the existing Knight leap and 0.74-second contact cue in both local play and the showcase. Lock Mode keeps the player camera fixed. Only Hall A is in scope for environmental styling.
+
+### 2026-12-23 — Illustrated materials and Hall A
+
+Added a locally saved Visual Style in Graphics, with Classic 3D as the default. Manhwa uses shaded stone, pearl and obsidian ramps, metallic glints, printed shadows, tile inlays and burgundy cathedral lighting. Medium and High reuse scene depth in the output shader on compatible devices. Low uses material contours. The renderer retains the existing pixel budgets. Verified the production build, style round trips across all three tiers and Edge layouts at 1440×900, 1280×720, 820×720 and 390×844. Fixed stale faction colors when returning from Classic by including palette constants in the program key.

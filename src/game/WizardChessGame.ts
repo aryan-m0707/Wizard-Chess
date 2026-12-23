@@ -6,7 +6,6 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { EngineStatus, StockfishEngineController } from './ai';
@@ -19,6 +18,7 @@ import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle,
 import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
+import { InkOutput, ManhwaFinish } from './manhwa';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
 import {
@@ -92,6 +92,7 @@ export type EndingCinematicMode = 'full' | 'short' | 'off';
 type GraphicsOverride = 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity';
 
 interface PersistedPreferences {
+  visualStyle: 'classic' | 'manhwa';
   environment: Environment;
   autoOverrides?: GraphicsOverride[];
   quality: GraphicsQuality;
@@ -134,8 +135,9 @@ const PREFS_STORAGE_KEY = 'wizards_chess_prefs_v3';
 
 const DEFAULT_GRAPHICS: Pick<
   PersistedPreferences,
-  'quality' | 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity' | 'showPerfOverlay'
+  'visualStyle' | 'quality' | 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity' | 'showPerfOverlay'
 > = {
+  visualStyle: 'classic',
   quality: 'auto',
   shadowQuality: 'high',
   particleQuality: 'high',
@@ -177,6 +179,8 @@ export class WizardChessGame {
   private readonly canvas: HTMLCanvasElement;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
+  private readonly output = new InkOutput();
+  private useComposer = false;
   private readonly bloomPass: UnrealBloomPass;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
@@ -184,6 +188,7 @@ export class WizardChessGame {
   private moonLight!: THREE.DirectionalLight;
 
   private readonly mats: WizardMaterials;
+  private finish?: ManhwaFinish;
   private readonly board: WizardBoard;
   private cathedral?: Arena;
   private arenaRequest = 0;
@@ -478,7 +483,7 @@ export class WizardChessGame {
       1.06
     );
     this.composer.addPass(this.bloomPass);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.output);
 
     this.setupLighting();
 
@@ -603,6 +608,7 @@ export class WizardChessGame {
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<PersistedPreferences>;
       this.prefs = { ...this.prefs, ...parsed };
+      this.prefs.visualStyle = parsed.visualStyle === 'manhwa' ? 'manhwa' : 'classic';
       this.prefs.environment = environmentId(this.prefs.environment);
       this.prefs.aiElo = clampElo(this.prefs.aiElo ?? ELO_DEFAULT);
     } catch {
@@ -626,7 +632,7 @@ export class WizardChessGame {
     const gl = this.renderer.getContext();
     const parallel = gl.getExtension('KHR_parallel_shader_compile');
     if (!parallel) return;
-    const key = [this.effectiveQuality, this.useBloom, this.renderer.shadowMap.enabled].join('/');
+    const key = [this.prefs.visualStyle, this.effectiveQuality, this.useBloom, this.renderer.shadowMap.enabled].join('/');
     if (key === this.warmedVariant) return;
     // Include off-camera cathedral architecture, board, instanced pieces, and pooled VFX.
     // Reference existing meshes without reparenting or adding any lights twice.
@@ -644,7 +650,7 @@ export class WizardChessGame {
     collect(this.vfx.group, true);
     const previous = this.renderer.getRenderTarget();
     try {
-      if (this.useBloom) this.renderer.setRenderTarget(this.composer.readBuffer);
+      if (this.useComposer) this.renderer.setRenderTarget(this.composer.readBuffer);
       this.warmedVariant = key;
       // Three r174 compileAsync polls disposed material properties if a hall
       // is replaced during compilation. Poll live WebGL handles instead.
@@ -693,6 +699,7 @@ export class WizardChessGame {
     this.board.setCathedralEnvironmentActive(true);
     this.pieceInstances.initFromAssets();
     this.assetsReady = true;
+    this.applyVisualStyle();
     this.syncBoardFromChess();
     this.refreshHighlights();
     this.syncClockVisuals();
@@ -734,7 +741,7 @@ export class WizardChessGame {
     this.scene.add(next.group);
     this.board.setCornerBraziersReplaced(next.hasBraziers);
     this.appEl.dataset.environment = next.id;
-    this.applyAtmosphere(next.id);
+    this.applyVisualStyle();
     this.configureCamera();
     this.syncClockVisuals();
     this.shadowDirty = true;
@@ -744,6 +751,27 @@ export class WizardChessGame {
       previous.dispose();
     }
     await this.warmArchitecture();
+  }
+
+  private applyVisualStyle() {
+    this.finish?.restore();
+    this.finish = undefined;
+    const arena = this.cathedral;
+    if (!arena) return;
+    this.applyAtmosphere(arena.id);
+    if (this.prefs.visualStyle === 'manhwa' && this.assetsReady) {
+      this.finish = new ManhwaFinish(this.mats, arena);
+      if (arena.id === 'A') {
+        this.scene.fog = new THREE.FogExp2(0x351d38, 0.014);
+        this.hemi.groundColor.set(0x542247);
+        this.moonLight.color.set(0xc6ceff);
+        this.moonLight.intensity = 2.12;
+        this.warmRim.color.set(0xffa05c);
+        this.coolRim.intensity = 0.48;
+      }
+    }
+    this.resizeRenderer(this.effectiveQuality);
+    this.shadowDirty = true;
   }
 
   private applyAtmosphere(id: Environment) {
@@ -958,8 +986,12 @@ export class WizardChessGame {
     }
     // Composer was created at DPR 1. Pass physical pixels once, including fractional DPR rounding.
     // Release full-sized HDR targets when switching to direct rendering.
-    const w = this.useBloom ? this.canvas.width : 1;
-    const h = this.useBloom ? this.canvas.height : 1;
+    const ink = !!this.finish && tier !== 'low' && this.renderer.extensions.has('EXT_color_buffer_float');
+    this.useComposer = this.useBloom || ink;
+    this.bloomPass.enabled = this.useBloom;
+    this.output.configure(this.composer, ink);
+    const w = this.useComposer ? this.canvas.width : 1;
+    const h = this.useComposer ? this.canvas.height : 1;
     if (forceComposer || this.composer.readBuffer.width !== w || this.composer.readBuffer.height !== h) {
       this.composer.setSize(w, h);
     }
@@ -1197,6 +1229,7 @@ export class WizardChessGame {
   private syncSettingsUIFromState(): void {
     this.syncMatchPanelsFromState();
 
+    this.setGroupActive('visual-style', 'data-look', this.prefs.visualStyle);
     this.setGroupActive('quality-select', 'data-quality', this.prefs.quality);
     this.setGroupActive('shadow-select', 'data-shadow', this.prefs.shadowQuality);
     this.setGroupActive('particle-select', 'data-particles', this.prefs.particleQuality);
@@ -1789,6 +1822,14 @@ export class WizardChessGame {
     });
 
     // Graphics tab live controls
+    bindGroup('visual-style', '.seg-btn', btn => {
+      const next = btn.dataset.look === 'manhwa' ? 'manhwa' : 'classic';
+      if (next === this.prefs.visualStyle) return;
+      this.prefs.visualStyle = next;
+      this.applyVisualStyle();
+      void this.warmArchitecture();
+      this.savePreferences();
+    });
     bindGroup('quality-select', '.seg-btn', (btn) => {
       this.setGraphicsQuality((btn.dataset.quality || 'high') as GraphicsQuality);
     });
@@ -1822,6 +1863,7 @@ export class WizardChessGame {
     document.getElementById('btn-reset-graphics')!.addEventListener('click', () => {
       this.audio.playUiConfirm();
       Object.assign(this.prefs, DEFAULT_GRAPHICS);
+      this.applyVisualStyle();
       this.setGraphicsQuality('high');
       this.syncSettingsUIFromState();
       this.savePreferences();
@@ -3579,7 +3621,7 @@ export class WizardChessGame {
         }
       }
       this.renderer.info.reset();
-      if (this.useBloom) {
+      if (this.useComposer) {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);

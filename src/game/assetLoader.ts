@@ -268,6 +268,10 @@ class PieceAssetRegistry {
     return this.cache.get(this.getKey(color, type));
   }
 
+  public materials(): Iterable<THREE.Material> {
+    return this.sharedMaterialsByName.values();
+  }
+
   private canonicalizeMaterial(mat: THREE.Material): THREE.Material {
     if (!mat.name) return mat;
     const existing = this.sharedMaterialsByName.get(mat.name);
