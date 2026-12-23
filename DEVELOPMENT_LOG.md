@@ -349,3 +349,9 @@ Added a locally saved Visual Style in Graphics, with Classic 3D as the default. 
 ### 2026-12-23 — Knight Phantom Charge
 
 Hooked the cut-in, speed lines, color reversal, impact lettering and ink burst into the existing Knight capture clock. Portraits are cached stills of the loaded GLBs. The board scene continues running through the brief impact hold. Low omits the second panel and frame hold. Reduced motion keeps the lettering. Verified a locked Knight capture with zero camera drift, skip cleanup and both armies in Attack Showcase. No new chess or server state. TypeScript and the production build passed with the Vite chunk-size warning.
+
+### 2026-12-23 — Prototype verification
+
+Added `python scripts/test-manhwa.py` for the local Vite production preview on port 4185. Passed saved style restoration, drag rejection and acceptance, capture, undo, lock, camera return, reduced motion, skip and all six showcases with no browser errors. Three repeated Knight previews held at 226 geometries and 28 textures. All 41 targeted combat, speech, voice, clock, room and online tests passed.
+
+In headless Edge on Intel Iris Xe with a 1280×720 viewport in Hall A, Medium rendered at 1280×720 and measured 60.0 FPS idle (16.67 ms), 54.63 FPS during Nxd5 (18.31 ms). Classic on Medium measured 60.0 and 54.62 FPS. The existing High and Low presets both used 1088×612. Manhwa High measured 59.34 and 53.08 FPS (16.85 and 18.84 ms), Low 55.67 and 59.23 FPS (17.96 and 16.88 ms). Each sample covered three seconds idle or one capture. Physical mobile devices and a live two-client session remain untested. Stopped at Phase 9F.1 for visual review.
