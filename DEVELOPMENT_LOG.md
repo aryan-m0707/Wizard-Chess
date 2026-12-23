@@ -355,3 +355,7 @@ Hooked the cut-in, speed lines, color reversal, impact lettering and ink burst i
 Added `python scripts/test-manhwa.py` for the local Vite production preview on port 4185. Passed saved style restoration, drag rejection and acceptance, capture, undo, lock, camera return, reduced motion, skip and all six showcases with no browser errors. Three repeated Knight previews held at 226 geometries and 28 textures. All 41 targeted combat, speech, voice, clock, room and online tests passed.
 
 In headless Edge on Intel Iris Xe with a 1280×720 viewport in Hall A, Medium rendered at 1280×720 and measured 60.0 FPS idle (16.67 ms), 54.63 FPS during Nxd5 (18.31 ms). Classic on Medium measured 60.0 and 54.62 FPS. The existing High and Low presets both used 1088×612. Manhwa High measured 59.34 and 53.08 FPS (16.85 and 18.84 ms), Low 55.67 and 59.23 FPS (17.96 and 16.88 ms). Each sample covered three seconds idle or one capture. Physical mobile devices and a live two-client session remain untested. Stopped at Phase 9F.1 for visual review.
+
+### 2026-12-23 — Knight panel timing checkpoint
+
+At 6aedd4d the victim panel was disabled on Low and entered 120 ms late elsewhere. The next pass pairs both fighters and animates their poses, with a one-second hold for the local face-off.
