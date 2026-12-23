@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import { PieceMeshPartTemplate, pieceAssets } from './assetLoader';
 import { PieceColor, PieceRig, PieceType } from './types';
+import { createRenderBatch } from './renderBatch';
 
 interface InstancedPartSlot {
   part: PieceMeshPartTemplate;
-  mesh: THREE.InstancedMesh;
+  mesh: THREE.InstancedMesh | THREE.BatchedMesh;
+  ids: number[];
 }
 
 interface PieceTypePool {
   slots: InstancedPartSlot[];
   capacity: number;
+  active: number;
 }
 
-const INSTANCED_TYPES: PieceType[] = ['p', 'r', 'n', 'b'];
+const INSTANCED_TYPES: PieceType[] = ['p', 'r', 'n', 'b', 'q', 'k'];
 const COLORS: PieceColor[] = ['w', 'b'];
 
 /**
- * Bone-driven GPU InstancedMesh pool for repeated chess pieces (Pawns, Rooks, Knights, Bishops).
+ * Bone-driven pool. Use one submission per finish on multi-draw GPUs.
  * Every piece preserves its independent articulated bone hierarchy (`PieceRig`) for idle breathing,
- * walking, leaping, and combat animations, while each articulated part + material renders in 1 draw call
- * across all instances of that piece type and faction.
+ * walking, leaping, and combat animations, with ordinary per-part instancing as the fallback.
  */
 export class PieceInstancePool {
   public readonly group = new THREE.Group();
@@ -29,33 +31,64 @@ export class PieceInstancePool {
   private readonly tmpMatrix = new THREE.Matrix4();
   private initialized = false;
 
-  public initFromAssets(): void {
+  public initFromAssets(multiDraw: boolean): void {
     if (this.initialized) return;
     this.initialized = true;
 
+    const groups = new Map<THREE.Material, { part: PieceMeshPartTemplate; pool: PieceTypePool }[]>();
     for (const color of COLORS) {
       for (const type of INSTANCED_TYPES) {
         const key = `${color}_${type}`;
         const cached = pieceAssets.getCached(color, type);
         if (!cached || cached.parts.length === 0) continue;
 
-        const capacity = 10; // Supports starting counts plus Pawn promotions
-        const slots: InstancedPartSlot[] = [];
-
+        const capacity = type === 'k' ? 1 : type === 'p' ? 8 : 10;
+        const pool: PieceTypePool = { slots: [], capacity, active: 0 };
+        this.pools.set(key, pool);
         for (const part of cached.parts) {
-          const inst = new THREE.InstancedMesh(part.geometry, part.material, capacity);
-          inst.count = 0;
-          inst.castShadow = part.castShadow;
-          inst.receiveShadow = part.receiveShadow;
-          inst.frustumCulled = false;
-          inst.raycast = () => {};
-          this.group.add(inst);
-          slots.push({ part, mesh: inst });
+          if (multiDraw && !part.material.transparent) {
+            const list = groups.get(part.material) ?? [];
+            list.push({ part, pool });
+            groups.set(part.material, list);
+            continue;
+          }
+          this.addInstancedPart(pool, part);
         }
-
-        this.pools.set(key, { slots, capacity });
       }
     }
+
+    for (const [material, list] of groups) {
+      if (list.length === 1) {
+        const { part, pool } = list[0];
+        this.addInstancedPart(pool, part);
+        continue;
+      }
+      const capacity = list.reduce((n, item) => n + item.pool.capacity, 0);
+      const batch = createRenderBatch(material, list.map(item => item.part.geometry), capacity);
+      const { mesh } = batch;
+      mesh.castShadow = list[0].part.castShadow;
+      mesh.receiveShadow = list[0].part.receiveShadow;
+      // Cull individual parts for zoomed cameras and narrow attack shots.
+      mesh.perObjectFrustumCulled = true;
+      this.group.add(mesh);
+      for (const { part, pool } of list) {
+        const geometryId = batch.ids.get(part.geometry)!;
+        const ids = Array.from({ length: pool.capacity }, () => mesh.addInstance(geometryId));
+        for (const id of ids) mesh.setVisibleAt(id, false);
+        pool.slots.push({ part, mesh, ids });
+      }
+    }
+  }
+
+  private addInstancedPart(pool: PieceTypePool, part: PieceMeshPartTemplate) {
+    const inst = new THREE.InstancedMesh(part.geometry, part.material, pool.capacity);
+    inst.count = 0;
+    inst.castShadow = part.castShadow;
+    inst.receiveShadow = part.receiveShadow;
+    inst.frustumCulled = false;
+    inst.raycast = () => {};
+    this.group.add(inst);
+    pool.slots.push({ part, mesh: inst, ids: [] });
   }
 
   private getNodeMap(rig: PieceRig): Map<string, THREE.Object3D> {
@@ -107,7 +140,7 @@ export class PieceInstancePool {
         const slot = pool.slots[s];
         const boneNode = nodeMap.get(slot.part.nodeName) ?? rig.root;
         this.tmpMatrix.multiplyMatrices(boneNode.matrixWorld, slot.part.localMatrix);
-        slot.mesh.setMatrixAt(idx, this.tmpMatrix);
+        slot.mesh.setMatrixAt(slot.ids[idx] ?? idx, this.tmpMatrix);
       }
 
       counts.set(key, idx + 1);
@@ -116,21 +149,25 @@ export class PieceInstancePool {
     for (const [key, pool] of this.pools.entries()) {
       const count = counts.get(key) ?? 0;
       for (let s = 0; s < pool.slots.length; s++) {
-        const mesh = pool.slots[s].mesh;
-        mesh.count = count;
-        if (count > 0) {
-          mesh.instanceMatrix.needsUpdate = true;
+        const { mesh, ids } = pool.slots[s];
+        if (mesh instanceof THREE.BatchedMesh) {
+          for (let j = Math.min(count, pool.active); j < Math.max(count, pool.active); j++) {
+            mesh.setVisibleAt(ids[j], j < count);
+          }
+        } else {
+          mesh.count = count;
+          mesh.visible = count > 0;
+          if (count) mesh.instanceMatrix.needsUpdate = true;
         }
       }
+      pool.active = count;
     }
   }
 
   public dispose(): void {
-    this.pools.forEach((pool) => {
-      pool.slots.forEach((slot) => {
-        slot.mesh.dispose();
-      });
-    });
+    for (const mesh of this.group.children) {
+      if (mesh instanceof THREE.BatchedMesh || mesh instanceof THREE.InstancedMesh) mesh.dispose();
+    }
     this.pools.clear();
     this.group.clear();
     this.initialized = false;

@@ -12,20 +12,16 @@ type ClockKit = {
   materials: Pick<Library['materials'], 'bronze' | 'iron' | 'limestone'>;
 };
 
-function createDial(white: boolean, kit: ClockKit) {
+function createDial(white: boolean, faceGeometry: T.CircleGeometry) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 512;
   const c = canvas.getContext('2d')!;
   const texture = new T.CanvasTexture(canvas);
   texture.colorSpace = T.SRGBColorSpace;
   const dial = new T.Group();
-  const face = new T.Mesh(new T.CircleGeometry(1, 64), new T.MeshBasicMaterial({ map: texture, fog: false }));
+  const face = new T.Mesh(faceGeometry, new T.MeshBasicMaterial({ map: texture, fog: false }));
   face.position.z = 0.105;
-  const rim = new T.Mesh(new T.TorusGeometry(1, 0.057, 8, 64), kit.materials.bronze);
-  rim.position.z = 0.09;
-  const housing = new T.Mesh(new T.CylinderGeometry(1.04, 0.91, 0.2, 32), kit.materials.iron);
-  housing.rotation.x = Math.PI / 2;
-  dial.add(housing, rim, face);
+  dial.add(face);
   let previous = '';
   function update(state: ClockVisualState) {
     const ms = white ? state.whiteMs : state.blackMs;
@@ -83,29 +79,36 @@ function createDial(white: boolean, kit: ClockKit) {
 export function createClocks(kit: ClockKit) {
   const root = new T.Group();
   const plinth = new T.CylinderGeometry(0.76, 0.85, 1.51, 8);
+  const face = new T.CircleGeometry(1, 64);
   const pair = [false, true].map((white) => {
     const mount = new T.Group();
     const stem = new T.Group();
-    for (const part of kit.library.get('hourglass')!) {
-      stem.add(
-        new T.Mesh(
-          part.geometry,
-          part.material.name === 'ormolu' ? kit.materials.bronze : kit.materials.limestone
-        )
-      );
-    }
-    const { dial, update } = createDial(white, kit);
-    const base = new T.Mesh(plinth, kit.materials.limestone);
-    base.position.y = -1.025;
-    mount.add(stem, dial, base);
+    const { dial, update } = createDial(white, face);
+    mount.add(stem, dial);
     root.add(mount);
     return { mount, stem, dial, update, side: white ? 1 : -1 };
   });
+  // Keep the two independently painted faces. Hardware and supports share
+  // paired draws in the clock root's local coordinates.
+  const hardware = (shape: T.BufferGeometry, material: T.Material) => {
+    const mesh = new T.InstancedMesh(shape, material, 2);
+    mesh.frustumCulled = false;
+    root.add(mesh);
+    return mesh;
+  };
+  const bases = hardware(plinth.translate(0, -1.025, 0), kit.materials.limestone);
+  const stems = kit.library.get('hourglass')!.map(part =>
+    hardware(part.geometry, part.material.name === 'ormolu' ? kit.materials.bronze : kit.materials.limestone));
+  const rims = hardware(new T.TorusGeometry(1, .057, 8, 64).translate(0, 0, .09), kit.materials.bronze);
+  const housings = hardware(new T.CylinderGeometry(1.04, .91, .2, 32).rotateX(Math.PI / 2), kit.materials.iron);
+  const local = new T.Matrix4();
   function setClockState(state: ClockVisualState) {
     for (const clock of pair) clock.update(state);
   }
 
+  let layoutChanged = true;
   function layout(view: string, aspect: number, gameplay: boolean, reversed = view === 'black') {
+    layoutChanged = true;
     const diagonal = view === 'angle' || view === 'aisle';
     const portrait = aspect < 0.85;
     // Narrow screens have more space beyond the back rank. The dials occupy
@@ -122,7 +125,15 @@ export function createClocks(kit: ClockKit) {
       stem.scale.set(1.12, (height - stem.position.y - 0.82 * scale) / 1.4, 1.12);
       dial.scale.setScalar(scale);
       dial.position.y = height;
+      const i = side > 0 ? 1 : 0;
+      mount.updateMatrix();
+      stem.updateMatrix();
+      bases.setMatrixAt(i, mount.matrix);
+      local.multiplyMatrices(mount.matrix, stem.matrix);
+      for (const mesh of stems) mesh.setMatrixAt(i, local);
     }
+    bases.instanceMatrix.needsUpdate = true;
+    for (const mesh of stems) mesh.instanceMatrix.needsUpdate = true;
   }
 
   function fit(camera: T.PerspectiveCamera) {
@@ -145,9 +156,17 @@ export function createClocks(kit: ClockKit) {
   function update(camera: T.Camera, _free: boolean) {
     if (!root.visible) return;
     orientation.copy(root.quaternion).invert().multiply(camera.quaternion);
-    for (const clock of pair) {
-      clock.dial.quaternion.copy(orientation);
+    if (!layoutChanged && pair[0].dial.quaternion.equals(orientation)) return;
+    layoutChanged = false;
+    for (let i = 0; i < pair.length; i++) {
+      const { mount, dial } = pair[i];
+      dial.quaternion.copy(orientation);
+      dial.updateMatrix();
+      local.multiplyMatrices(mount.matrix, dial.matrix);
+      rims.setMatrixAt(i, local);
+      housings.setMatrixAt(i, local);
     }
+    rims.instanceMatrix.needsUpdate = housings.instanceMatrix.needsUpdate = true;
   }
   function dialPosition(color: 'w' | 'b') {
     return pair[color === 'w' ? 1 : 0].dial.getWorldPosition(new T.Vector3());

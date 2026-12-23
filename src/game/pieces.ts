@@ -5,7 +5,9 @@ import { PieceColor, PieceRig, PieceType } from './types';
 
 const NOOP_RAYCAST = () => {};
 const SHARED_HITBOX_GEO = new THREE.CylinderGeometry(0.35, 0.38, 1, 10);
+// Mesh.raycast ignores material visibility. Skip the color pass entirely.
 const SHARED_HITBOX_MAT = new THREE.MeshBasicMaterial({
+  visible: false,
   transparent: true,
   opacity: 0,
   colorWrite: false,
@@ -346,7 +348,7 @@ export function createWizardPiece(
   root.rotation.y = color === 'w' ? Math.PI : 0;
   enableShadows(root);
 
-  const canInstance = useInstancing && cachedClone !== null && (type === 'p' || type === 'r' || type === 'n' || type === 'b');
+  const canInstance = useInstancing && cachedClone !== null;
   if (canInstance) {
     setPieceInstancedMode(rig, true);
   }

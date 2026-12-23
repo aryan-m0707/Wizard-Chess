@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
+import { createRenderBatch } from '../renderBatch';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { paint, dial, halo, lancet, rose, standard } from './art';
 import { paintContacts } from './atmosphere';
@@ -41,7 +42,7 @@ export function modelNames(concept?: Concept, tier?: Quality) {
   return names;
 }
 
-export async function loadKit(concept?: Concept, tier?: Quality) {
+export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = false) {
   const loader = new GLTFLoader();
   const library = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>();
   await Promise.all(
@@ -119,6 +120,8 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
         vec4 hallPoint = vec4(transformed,1.);
         #ifdef USE_INSTANCING
           hallPoint = instanceMatrix * hallPoint;
+        #elif defined(USE_BATCHING)
+          hallPoint = batchingMatrix * hallPoint;
         #endif
         hallPosition = (modelMatrix * hallPoint).xyz;
       `
@@ -198,7 +201,7 @@ export async function loadKit(concept?: Concept, tier?: Quality) {
     wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
-  return { library, materials, lightField, fieldWidth, illumination, time, perimeter, concept };
+  return { library, materials, lightField, fieldWidth, illumination, time, perimeter, concept, multiDraw };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -221,10 +224,12 @@ export class Hall {
   root = new T.Group();
   triangles = 0;
   private cutawayBatches: { mesh: T.InstancedMesh; matrices: T.Matrix4[] }[] = [];
+  private readonly packed: { mesh: T.BatchedMesh; bounds: T.Box3[] }[] = [];
   private readonly staticBatches: {
     mesh: T.InstancedMesh; matrices: T.Matrix4[]; bounds: T.Box3[]; drawn: Int32Array;
   }[] = [];
   private readonly projection = new T.Matrix4();
+  private readonly previousProjection = new T.Matrix4();
   private readonly frustum = new T.Frustum();
   private bearing = new T.Vector2();
   batches = new Map<string, Batch>();
@@ -267,7 +272,8 @@ export class Hall {
   }
 
   add(shape: T.BufferGeometry, finish: Finish, at: XYZ = origin, size: XYZ = unit, angles: XYZ = origin) {
-    const key = [this.section, shape.uuid, finish].join('/');
+    // The flame shader derives its phase from the transform, independent of section.
+    const key = [finish === 'flame' ? 'Fire' : this.section, shape.uuid, finish].join('/');
     if (!this.batches.has(key))
       this.batches.set(key, {
         shape,
@@ -385,9 +391,53 @@ export class Hall {
     this.lampGlow([x, fire.y, z], 4.6 * scale);
   }
 
+  // Only combine opaque static sections with identical order and lighting.
+  // The armillary, fire and chamber dials still use their instance attributes.
+  private packArchitecture() {
+    const packed = new Set<Batch>();
+    if (!this.kit.concept || !this.kit.multiDraw) return packed;
+    const groups = new Map<string, Batch[]>();
+    for (const batch of this.batches.values()) {
+      const { material, label } = batch;
+      if (material.transparent || material === this.kit.materials.flame || material === this.kit.materials.dial ||
+          label === 'Armillary' || label === 'Enclosure') continue;
+      const key = material.id + '/' + (label === 'Dais');
+      const group = groups.get(key) ?? [];
+      group.push(batch);
+      groups.set(key, group);
+    }
+    for (const group of groups.values()) {
+      const { material, label } = group[0];
+      if (group.length < 2) continue;
+      const count = group.reduce((n, b) => n + b.matrices.length, 0);
+      const { mesh, ids } = createRenderBatch(material, group.map(b => b.shape), count);
+      const bounds: T.Box3[] = [];
+      for (const batch of group) {
+        const { shape, matrices } = batch;
+        if (!shape.boundingBox) shape.computeBoundingBox();
+        for (const matrix of matrices) {
+          const id = mesh.addInstance(ids.get(shape)!);
+          mesh.setMatrixAt(id, matrix);
+          bounds[id] = shape.boundingBox!.clone().applyMatrix4(matrix).expandByScalar(.35);
+        }
+        packed.add(batch);
+      }
+      mesh.receiveShadow = label === 'Dais';
+      mesh.name = mesh.receiveShadow ? label : material.name;
+      if (material === this.kit.materials.floor) mesh.renderOrder = 3;
+      else if (material === this.kit.materials.wall || material === this.kit.materials.limestone) mesh.renderOrder = 2;
+      this.packed.push({ mesh, bounds });
+      this.root.add(mesh);
+    }
+    return packed;
+  }
+
   finish() {
-    for (const { shape, material, matrices, label } of this.batches.values()) {
+    const packed = this.packArchitecture();
+    for (const batch of this.batches.values()) {
+      const { shape, material, matrices, label } = batch;
       this.triangles += ((shape.index?.count ?? shape.attributes.position.count) * matrices.length) / 3;
+      if (packed.has(batch)) continue;
       const mesh = new T.InstancedMesh(shape, material, matrices.length);
       matrices.forEach((v, i) => mesh.setMatrixAt(i, v));
       mesh.name = label;
@@ -450,7 +500,13 @@ export class Hall {
   cullOutsideView(camera: T.Camera) {
     camera.updateMatrixWorld();
     this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    // Static world bounds cannot change while the view and lens are fixed.
+    if (this.projection.equals(this.previousProjection)) return;
+    this.previousProjection.copy(this.projection);
     this.frustum.setFromProjectionMatrix(this.projection);
+    for (const { mesh, bounds } of this.packed) {
+      for (let i = 0; i < bounds.length; i++) mesh.setVisibleAt(i, this.frustum.intersectsBox(bounds[i]));
+    }
     for (const { mesh, matrices, bounds, drawn } of this.staticBatches) {
       let count = 0, changed = false;
       for (let i = 0; i < bounds.length; i++) {
@@ -489,7 +545,7 @@ export class Hall {
 
   dispose() {
     this.root.traverse((o) => {
-      if (o instanceof T.InstancedMesh) o.dispose();
+      if (o instanceof T.InstancedMesh || o instanceof T.BatchedMesh) o.dispose();
     });
     this.shapes.forEach((s) => s.dispose());
     this.glow.dispose();

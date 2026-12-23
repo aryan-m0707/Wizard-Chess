@@ -58,7 +58,7 @@ export function distanceLimit(id: Environment, aspect: number) {
   return rooms[id].distance;
 }
 
-export async function prepareArena(id: Environment, tier: Quality, anisotropy: number) {
+export async function prepareArena(id: Environment, tier: Quality, anisotropy: number, multiDraw = false) {
   const visibility = new SightlineFade();
   if (id === 'legacy') {
     let hasBraziers = false;
@@ -80,7 +80,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     };
   }
 
-  const kit = await loadKit(id, tier);
+  const kit = await loadKit(id, tier, multiDraw);
   const hall = buildHall(kit, id, tier, true);
   const clocks = createClocks(kit);
   const group = new T.Group();

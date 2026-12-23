@@ -79,15 +79,15 @@ export class WizardBoard {
     // Obsidian & Gold Arcane Rune Board Apron
     const runeApronSize = BOARD_SIZE + 2.35;
     const runeGeo = new THREE.BoxGeometry(runeApronSize, 0.24, runeApronSize);
-    const runeMats = [
-      this.mats.boardFrame,
-      this.mats.boardFrame,
-      this.mats.runeBorder,
-      this.mats.boardFrame,
-      this.mats.boardFrame,
-      this.mats.boardFrame,
-    ];
-    const runeApron = new THREE.Mesh(runeGeo, runeMats);
+    // Move the +Y face to the end so all five frame faces draw together.
+    const indices = runeGeo.index!.array;
+    const top = indices.slice(12, 18);
+    indices.copyWithin(12, 18);
+    indices.set(top, 30);
+    runeGeo.clearGroups();
+    runeGeo.addGroup(0, 30, 0);
+    runeGeo.addGroup(30, 6, 1);
+    const runeApron = new THREE.Mesh(runeGeo, [this.mats.boardFrame, this.mats.runeBorder]);
     runeApron.position.y = -0.16;
     runeApron.receiveShadow = true;
     runeApron.castShadow = true;
@@ -121,6 +121,11 @@ export class WizardBoard {
   private buildSquares(): void {
     // Batch 64 board squares into 2 InstancedMeshes (2 draw calls instead of 64)
     const tileGeo = new THREE.BoxGeometry(SQUARE_SIZE * 0.96, 0.08, SQUARE_SIZE * 0.96);
+    // The -Y faces sit inside the solid apron and these tiles never cast shadows.
+    const tileIndex = tileGeo.index!.array;
+    tileIndex.copyWithin(18, 24);
+    tileGeo.setIndex(new THREE.BufferAttribute(tileIndex.slice(0, 30), 1));
+    tileGeo.clearGroups();
     const lightTiles = new THREE.InstancedMesh(tileGeo, this.mats.lightTile, 32);
     const darkTiles = new THREE.InstancedMesh(tileGeo, this.mats.darkTile, 32);
     lightTiles.receiveShadow = true;

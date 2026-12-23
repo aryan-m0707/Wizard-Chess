@@ -79,7 +79,9 @@ function normalizeGeometryForMerge(
   matrix: THREE.Matrix4,
   requireUv: boolean
 ): THREE.BufferGeometry {
-  const geo = src.index ? src.toNonIndexed() : src.clone();
+  // Retain the exporter's shared vertices, split normals and UV seams.
+  const geo = src.clone();
+  if (!geo.index) geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i));
   geo.applyMatrix4(matrix);
 
   for (const attrName of Object.keys(geo.attributes)) {

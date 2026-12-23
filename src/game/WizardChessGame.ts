@@ -718,7 +718,7 @@ export class WizardChessGame {
     this.showLoading(this.prefs.environment);
     await Promise.all([pieceAssets.preloadAll(), this.installArena(this.prefs.environment)]);
     this.board.setCathedralEnvironmentActive(true);
-    this.pieceInstances.initFromAssets();
+    this.pieceInstances.initFromAssets(this.renderer.extensions.has('WEBGL_multi_draw'));
     this.assetsReady = true;
     this.applyVisualStyle();
     this.syncBoardFromChess();
@@ -732,7 +732,7 @@ export class WizardChessGame {
     const serial = ++this.arenaRequest;
     const tier = this.effectiveQuality;
     this.pendingTier = changingTier ? tier : undefined;
-    const load = (key: Environment) => prepareArena(key, tier, this.renderer.capabilities.getMaxAnisotropy());
+    const load = (key: Environment) => prepareArena(key, tier, this.renderer.capabilities.getMaxAnisotropy(), this.renderer.extensions.has('WEBGL_multi_draw'));
     let next: Arena;
     try {
       next = await load(id);
@@ -3392,7 +3392,7 @@ export class WizardChessGame {
 
         if (defeatedKing && defeatedSq) {
           setPieceInstancedMode(defeatedKing, false);
-          if (this.inkScenes) {
+          if (this.inkScenes && !this.endingSkipped) {
             const checkers = this.chess.attackers(defeatedSq as Square, details.winner)
               .map(sq => this.pieceRigs.get(sq))
               .filter((rig): rig is PieceRig => Boolean(rig))
@@ -3462,6 +3462,23 @@ export class WizardChessGame {
         if (bSq) this.vfx.spawnDustPuff(squareToWorld(bSq), 8, 1.2);
         this.playEndingAudio(details);
         await this.sleepCinematic(1600 * scale);
+      }
+
+      // Finish the illustrated sequence before the opaque results dialog.
+      // Use the canvas lifecycle so Short, reduced motion and Skip stay in sync.
+      const scenes = this.inkScenes;
+      if (scenes && !this.endingSkipped) {
+        const waitForArt = async () => {
+          while (scenes.isActive && !this.endingSkipped && this.inkScenes === scenes) {
+            await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+          }
+        };
+        await waitForArt();
+        if (!this.endingSkipped && this.inkScenes === scenes) {
+          scenes.playEndgame(details.outcome, details.winner, details.loser,
+            this.effectiveQuality === 'low', this.inkReduced, this.inkReduced ? 1200 : 2800 * scale);
+          await waitForArt();
+        }
       }
     } finally {
       this.audio.endCombatDuck();
@@ -3550,12 +3567,6 @@ export class WizardChessGame {
     const reviewBtn = document.getElementById('btn-review-battle')!;
     reviewBtn.classList.toggle('hidden', this.reviewSans.length === 0);
 
-    if (this.inkScenes) {
-      this.inkScenes.playEndgame(
-        details.outcome, details.winner, details.loser,
-        this.effectiveQuality === 'low', this.inkReduced, 2800
-      );
-    }
     this.setClockModalVisible(this.gameOverModalEl, true);
   }
 
@@ -3753,7 +3764,9 @@ export class WizardChessGame {
     const elapsed = this.clock.elapsedTime;
 
     this.updateMatchClock();
-    if (document.hidden || this.contextLost) {
+    // The opaque loading screen covers the fallback scene. Wait for the real
+    // arena before uploading geometry; revealArena still warms it for two frames.
+    if (!this.assetsReady || document.hidden || this.contextLost) {
       this.skipFrameSample = true;
       return;
     }
