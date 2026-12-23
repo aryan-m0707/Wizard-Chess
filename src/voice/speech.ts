@@ -1,4 +1,13 @@
-export type SpeechOutcome = { final: string[]; ongoing?: boolean; uncertain?: boolean; confidence?: number[]; recognitionMs?: number } | { error: string };
+export type SpeechOutcome = {
+  final: string[];
+  ongoing?: boolean;
+  uncertain?: boolean;
+  confidence?: number[];
+  fileConfidence?: number;
+  rankConfidence?: number;
+  squareMs?: number;
+  recognitionMs?: number;
+} | { error: string };
 export interface Capture {
   stop(): void;
   abort(): void;

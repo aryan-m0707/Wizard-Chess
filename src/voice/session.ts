@@ -1,7 +1,7 @@
 import type { Chess } from 'chess.js';
-import { square } from './grammar.ts';
+import { parseCommand, square } from './grammar.ts';
 import { english, lookup, normalize, type Lexicon } from './lexicon.ts';
-import { interpret, resolve, type Candidate, type Result } from './interpret.ts';
+import { interpret, matches, resolve, type Candidate, type Result } from './interpret.ts';
 
 export interface Position {
   chess: Chess;
@@ -22,6 +22,9 @@ export interface Transcript {
   text: string;
   alternatives?: readonly string[];
   uncertain?: boolean;
+  fileConfidence?: number;
+  rankConfidence?: number;
+  squareMs?: number;
 }
 
 const ranks = 'one two three four five six seven eight'.split(' ');
@@ -40,34 +43,81 @@ export function hints(chess: Chess) {
   return [...phrases].slice(0, 128);
 }
 
-// One acoustic ambiguity at a time. Do not rewrite source, capture,
-// promotion, or check constraints. NATO files are explicit.
-const groups = ['bd', 'ceg', 'bg', 'de', 'ah'];
+// Relative costs, not probabilities. Compare only one changed sound in the
+// destination. A substitution cannot erase a source, capture, check or piece.
+const confusions = new Map<string, number>([
+  ['bd', 0.24], ['ce', 0.26], ['eg', 0.28], ['dg', 0.31],
+  ['bg', 0.36], ['cg', 0.38], ['de', 0.40], ['be', 0.44],
+]);
+const tolerance = 0.34;
+const margin = 0.14;
+
 function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
+  // Never infer a missing number by searching for a nearby legal rank.
+  if (event.rankConfidence !== undefined && event.rankConfidence < 0.35) return { kind: 'insufficient' };
   const result = interpret(chess, event.text, event.alternatives, dict);
-  if (result.kind === 'ambiguous' || event.alternatives?.length || result.kind !== 'invalid' && !('move' in result)) return result;
-  const match = /^(?:(pawn|king|queen|rook|knight|night|horse|bishop) (?:to )?)?([a-h]) ?([1-8]|one|two|three|four|five|six|seven|eight)$/i.exec(normalize(event.text));
-  if (!match) return result;
-  const [, name, file, rank] = match;
-  const heard = square([file.toLowerCase(), rank.toLowerCase()], dict);
-  if (!heard) return result;
-  const recovery = !('move' in result);
-  if (recovery && (!chess.inCheck() || name && name.toLowerCase() !== 'king')) return result;
-  if (!recovery && !event.uncertain) return result;
-  const legal = chess.moves({verbose:true});
-  if (recovery && legal.some(m => m.to === heard && m.piece !== 'k')) return result;
-  const piece = 'move' in result ? legal.find(m => m.san === result.move.san)?.piece : 'k';
-  const candidates = new Map<string,Candidate>();
-  if ('move' in result) candidates.set(result.move.san,result.move);
-  for (const m of legal) {
-    if (m.piece !== piece || m.promotion || !name && !recovery && m.captured) continue;
-    const similarFile = m.to[1] === heard[1] && groups.some(group => group.includes(heard[0]) && group.includes(m.to[0]));
-    if (m.to !== heard && !similarFile) continue;
-    candidates.set(m.san, {from:m.from,to:m.to,san:m.san,score:40,alternative:1});
+  if (result.kind === 'ambiguous' || (result.kind !== 'invalid' && !('move' in result))) return result;
+  const invalid = result.kind === 'invalid';
+  // Never use a secondary reading to rescue an illegal primary.
+  if (invalid && event.alternatives?.length) return result;
+  const text = normalize(event.text).toLowerCase();
+  const weakFile = event.fileConfidence !== undefined ? event.fileConfidence < (invalid ? 0.86 : 0.78) : event.uncertain;
+  // Very short bare squares can have saturated decoder confidence despite
+  // a missing initial consonant. Let the closest legal rival compete.
+  const short = event.squareMs !== undefined && event.squareMs <= 600;
+  if (!invalid && !weakFile && !event.uncertain && !short) return result;
+  const intent = parseCommand(event.text, dict);
+  if (typeof intent === 'string' || !intent.destination || intent.promotion || intent.ep || intent.check) return result;
+  const target = intent.destination;
+  const tokens = text.split(' ');
+  const bare = square(tokens, dict) === target;
+  const explicitFile = tokens.at(-2) ?? '';
+  const phonetic = /^[a-h]$/.test(explicitFile) || /^[a-h][1-8]$/.test(tokens.at(-1)!);
+  const escape = invalid && (bare || intent.piece === 'k') && chess.inCheck();
+  // If two spoken files conflict on a straight pawn push, neither file
+  // wins automatically. Only offer a choice when both pushes are legal.
+  if (invalid && !intent.piece && !intent.capture && intent.source?.length === 2 &&
+      !intent.notation && /^[a-h] /.test(text) && phonetic &&
+      confusions.has([intent.source[0], target[0]].sort().join(''))) {
+    const routes = chess.moves({verbose:true}).filter(m => m.piece === 'p' && !m.captured && !m.promotion &&
+      m.from[1] === intent.source![1] && m.to[1] === target[1] &&
+      (m.from === intent.source || m.to === target));
+    if (routes.length === 2) return resolve(routes.map(m => ({
+      from: m.from, to: m.to, san: m.san, score: 50, alternative: 1,
+    })));
   }
-  const decision = resolve([...candidates.values()]);
-  if ('move' in decision && recovery) decision.move.review = true;
-  return decision;
+  // A bare illegal pawn push is not evidence of a different pawn push.
+  const pawnCapture = intent.piece === 'p' && intent.capture && intent.source?.[0] === target[0];
+  if (invalid && !escape && (bare || !intent.piece || (intent.piece === 'p' && !pawnCapture) || !weakFile)) return result;
+  if (intent.notation && !bare) return result;
+  const legal = chess.moves({ verbose: true });
+  if (invalid && !pawnCapture && legal.some(m => m.to === target && (!bare || m.piece !== 'k'))) return result;
+  const constraints = escape && bare ? { ...intent, piece: 'k' as const, capture: undefined } : intent;
+  const ranked: { cost: number; move: Candidate }[] = [];
+  const penalty = Math.max(short && bare ? 0.11 : 0,
+    weakFile ? Math.min(0.25, (1 - (event.fileConfidence ?? 0.5)) * 0.46) : 0);
+  // An explicit attacker and capture narrow the destination independently
+  // of the file sound. Only use this evidence for a weak, unmatched file.
+  const captureEvidence = invalid && intent.capture && intent.piece && weakFile ? 0.08 : 0;
+  for (const m of legal) {
+    if (m.promotion || m.to[1] !== target[1] || !matches(m, { ...constraints, destination: m.to })) continue;
+    const exact = m.to === target;
+    const pair = [target[0], m.to[0]].sort().join('');
+    const substitution = confusions.get(pair);
+    if (!exact && (!phonetic || substitution === undefined)) continue;
+    // Discount the literal file only when the decoder itself is uncertain.
+    const cost = exact ? penalty : substitution! - captureEvidence;
+    ranked.push({ cost, move: { from: m.from, to: m.to, san: m.san,
+      score: Math.round(100 - cost * 100), alternative: exact ? 0 : 1 } });
+  }
+  if (!ranked.length) return result;
+  ranked.sort((a,b) => a.cost - b.cost || a.move.san.localeCompare(b.move.san));
+  const best = ranked[0];
+  if (best.cost > tolerance) return result;
+  const close = ranked.filter(entry => entry.cost - best.cost < margin ||
+    (bare && escape && entry.cost <= tolerance));
+  if (close.length > 1) return resolve(close.map(entry => entry.move));
+  return { kind: 'high-confidence', move: best.move };
 }
 
 function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexicon): Result {
@@ -78,8 +128,7 @@ function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexic
     ['','one','two','three','four','five','six','seven','eight'].indexOf(number);
   const index = /^[1-8]$/.test(number) ? Number(number) : ordinal;
   if (index > 0) return resolve(candidates.slice(index - 1, index));
-  const byTarget = candidates.every(c => c.from === candidates[0].from) &&
-    candidates.some(c => c.to !== candidates[0].to) && !text.startsWith('from ');
+  const byTarget = candidates.some(c => c.to !== candidates[0].to) && !text.startsWith('from ');
   const field = byTarget ? 'to' : 'from';
   const selection = square(words, dict);
   if (selection) return resolve(candidates.filter(c => c[field] === selection), true);

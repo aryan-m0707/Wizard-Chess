@@ -2,7 +2,7 @@ import { Model, type KaldiRecognizer } from 'vosk-browser';
 import { Fragments } from './fragments.ts';
 import type { SpeechProvider, SpeechOutcome } from './speech.ts';
 
-// Keep the full command vocabulary alongside position hints.
+// Keep names, NATO files and general command words available in every position.
 // Unknown speech must remain rejectable, including during confirmation.
 const files = 'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel'.split(' ');
 const ranks = 'one two three four five six seven eight'.split(' ');
@@ -28,6 +28,9 @@ const vocabulary = [
     'on ' + f, ...[...captures, ...pieces].map(p => p + ' ' + f)]),
   ...ranks.flatMap(r => [r + ' captures', r + ' to']),
 ];
+// Let the current legal routes supply phrases beginning with a short file
+// or piece name. Otherwise hundreds of unrelated pairs dilute the hints.
+const restricted = vocabulary.filter(p => !/^([a-h]|knight|rook|queen|king|pawn|bishop) /.test(p));
 
 export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
   const model = new Model('/voice/india04.tar.gz', -1);
@@ -93,9 +96,11 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
       Promise.all([input, context.resume(), context.audioWorklet.addModule('/voice/input.js')]).then(() => {
         if (done || !stream) return;
         stream.getAudioTracks()[0].onended = () => end({ error: 'audio-capture' });
-        const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...vocabulary, ...hints]));
+        const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...restricted, ...hints]));
         decoder.setWords(true);
         const fragments = new Fragments();
+        const hold = !handsFree && !clarifying();
+        let held: SpeechOutcome | undefined;
         decoder.on('error', () => end({ error: 'decoder' }));
         // Age the spoken phrase, not the silence before it. Partials never play.
         let began: number | undefined;
@@ -108,6 +113,12 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
           const scores = msg.result.result?.map(w => w.conf) ?? [];
           const confidence = scores.length ? [Math.min(...scores)] : [];
           const weak = confidence[0] < 0.78;
+          const words = msg.result.result;
+          const coordinates = ranks.includes(words?.at(-1)?.word ?? '') ? {
+            squareMs: words.length === 2 ? Math.round((words[1].end - words[0].start) * 1000) : undefined,
+            rankConfidence: words.at(-1)?.conf,
+            fileConfidence: files.includes(words.at(-2)?.word ?? '') ? words.at(-2)?.conf : undefined,
+          } : {};
           const now = performance.now();
           const recognitionMs = began === undefined ? undefined : now - began;
           const fresh = began === undefined || now - began < 15000;
@@ -116,21 +127,36 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
           if (!phrase && !stopping) return;
           const text = phrase?.text;
+          const outcome = text ? { final: [text], confidence, ...coordinates, recognitionMs, uncertain: phrase?.uncertain } : undefined;
           if (handsFree && !stopping) {
-            if (text) finish({ final: [text], ongoing: true, confidence, recognitionMs, uncertain: phrase?.uncertain });
+            if (outcome) finish({ ...outcome, ongoing: true });
             return;
           }
-          if (text || stopping) end(text ? { final: [text], confidence, recognitionMs, uncertain: phrase?.uncertain } : { error: 'no-speech' });
+          // Space defines the utterance boundary. Do not play the first half
+          // of a correction just because Vosk detected a pause.
+          if (hold && outcome) {
+            if (!held) held = outcome;
+            else if ('final' in held && held.final[0] !== text) held = { error: 'multiple' };
+            if (!stopping) return;
+          }
+          if (outcome || stopping) end(held ?? outcome ?? { error: 'no-speech' });
         });
         node = new AudioWorkletNode(context, 'voice-input');
+        let streaming = false;
         node.port.onmessage = e => {
           if (done) return;
           if (e.data === 'flushed') decoder.retrieveFinalResult();
-          else decoder.acceptWaveformFloat(e.data, context.sampleRate);
+          else {
+            decoder.acceptWaveformFloat(e.data, context.sampleRate);
+            // The audio graph can be connected before it delivers any frames.
+            if (!streaming && !stopping) {
+              streaming = true;
+              ready();
+            }
+          }
         };
         context.createMediaStreamSource(stream).connect(node).connect(context.destination);
         if (!handsFree) timer = window.setTimeout(stop, 10000);
-        ready();
       }).catch(error => end({ error: error.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture' }));
       return { stop, abort: () => end() };
     },

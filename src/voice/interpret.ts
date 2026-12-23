@@ -7,7 +7,6 @@ export interface Candidate {
   to: Move['to'];
   promotion?: 'q' | 'r' | 'b' | 'n';
   san: string;
-  review?: boolean;
   score: number;
   alternative: number;
 }
@@ -20,7 +19,7 @@ export type Result =
   | { kind: 'ambiguous'; ask: 'source' | 'promotion' | 'choice'; candidates: Candidate[] }
   | { kind: Rejection };
 
-function matches(m: Move, intent: Intent) {
+export function matches(m: Move, intent: Intent) {
   const { piece, source, destination, capture, promotion, check, castle, ep } = intent;
   if (castle) {
     if (castle === 'short' && !m.isKingsideCastle()) return false;

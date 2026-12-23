@@ -36,7 +36,7 @@ test('spoken B/D confusion preserves legal readings and limits king recovery to 
   const checked = new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
   for (const text of ['b8', 'b eight', 'king b eight', 'king to b8']) {
     assert.equal(say(checked, text).move.san, 'Kd8');
-    assert.equal(say(checked, text).move.review, true);
+    assert.equal(say(checked, text).move.alternative, 1);
   }
   assert.equal(say(checked, 'b8', false, ['king f eight']).kind, 'invalid');
   assert.equal(say(checked, 'rook b8').kind, 'invalid');
@@ -70,6 +70,49 @@ test('missing file requires a unique legal pawn capture or a destination choice'
   for (const text of ['knight f3', 'knight to f3', 'knight f three', 'knight to f three']) {
     assert.equal(interpret(new Chess(), text).move.san, 'Nf3');
   }
+});
+
+test('weighted matching respects target confidence, source and capture evidence', () => {
+  const send = (text, fields = {}) => setup('open').send(text, {
+    uncertain: true, fileConfidence: 0.52, rankConfidence: 1, ...fields,
+  });
+  assert.equal(label(send('bishop to d five')), 'f1b5');
+  assert.equal(label(send('knight takes on d five')), 'f3e5');
+  assert.equal(label(send('knight takes c five')), 'f3e5');
+  assert.equal(label(send('knight takes c five', {fileConfidence: 0.99})), '-');
+  for (const text of ['bishop to delta five', 'knight takes charlie five',
+    'knight takes bishop on c five', 'knight from b one takes c five',
+    'bishop captures d five', 'knight takes c five check', 'do not move bishop to d five',
+    'knight takes [unk] five', 'knight takes', 'knight takes c']) {
+    assert.equal(label(send(text)), '-', text);
+  }
+  assert.equal(label(send('knight takes e five', {rankConfidence: 0.1})), '-');
+  assert.equal(label(send('bishop to d five', {alternatives:['bishop b five']})), '-');
+  assert.equal(label(setup('start').send('knight to f three', {uncertain:true, fileConfidence:1})), 'g1f3');
+  assert.equal(label(setup('start').send('b four', {uncertain:true, fileConfidence: 0.99})), 'b2b4');
+  const trial = setup('start');
+  const choices = trial.send('b four', {uncertain:true,fileConfidence:0.5});
+  assert.equal(choices.kind, 'ambiguous');
+  assert.ok(choices.candidates.some(m => m.to === 'd4'));
+  assert.equal(label(trial.send('delta four')), 'd2d4');
+  const clipped = { squareMs: 570, fileConfidence: 1 };
+  assert.equal(label(setup('start').send('d three', clipped)), 'b2b3 d2d3');
+  assert.equal(label(setup('start').send('delta three', clipped)), 'd2d3');
+  assert.equal(label(setup('start').send('g two to d four')), 'd2d4 g2g4');
+  assert.equal(label(setup('start').send('golf two to delta four')), '-');
+  const pawn = setup('start');
+  pawn.current.chess.move('d4');
+  pawn.current.chess.move('e5');
+  assert.equal(label(pawn.send('d takes d five', {fileConfidence: 0.65})), 'd4e5');
+  assert.equal(label(pawn.send('d takes d five', {fileConfidence: 1})), '-');
+});
+
+test('wake word, source, and target can arrive in separate finals', () => {
+  const f = new Fragments();
+  for (const [i, part] of ['wizard','knight','from g','one','to f'].entries()) {
+    assert.equal(f.read(part, false, i * 1100), undefined);
+  }
+  assert.equal(f.read('f three', false, 5500).text, 'wizard knight from g one to f three');
 });
 
 test('offline endpoints preserve captures, uncertainty and phrase boundaries', () => {

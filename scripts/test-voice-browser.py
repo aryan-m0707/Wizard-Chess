@@ -56,11 +56,20 @@ def check(browser):
     for _ in range(5):
         ev("mic.end()")
         wait('!mic.ended && g.audio.microphoneActive')
+    for code in ['aborted','multiple']:
+        ev("code=>{mic.onerror({error:code});mic.end()}",code)
+        wait('!mic.ended && g.audio.microphoneActive')
+    ev("mic.finish('cancel')")
+    wait('!mic.ended && g.audio.microphoneActive')
     ev("mic.finish('I will see you at four')")
     wait('!mic.ended')
     assert ev('!g.chess.history().length')
-    ev("mic.finish('Knight to F three')")
+    ev("mic.finish('Knight')")
+    wait('!mic.ended')
+    ev("mic.finish('to F three')")
     wait("!g.isAnimating && g.chess.history().join()==='Nf3'")
+    wait('!mic.ended && g.audio.microphoneActive')
+    assert page.is_hidden('#voice-confirm')
     click('#voice-auto')
     click('#btn-undo')
     folder = Path(gettempdir()) / 'wizard-voice'

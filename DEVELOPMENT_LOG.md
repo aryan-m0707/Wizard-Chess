@@ -317,3 +317,7 @@ Production build, 48 tests and Edge browser regression passed. The 351 text case
 ### 2026-12-23 — Smart Auto-Move checkpoint
 
 Baseline f8fb119 already uses Indian English Vosk WASM and position phrases. Measure the effect of changing confidence decisions and vocabulary before selecting defaults.
+
+### 2026-12-23 — Smart Auto-Move
+
+Restricted the existing offline Vosk grammar to favor current position phrases. Weighted single-file errors use word confidence, duration, capture constraints and the gap to the next legal route. Retained strict review as a preference. Extended pause handling and hands-free recovery, delayed the listening indicator until input frames arrive and held Space results until release. The production build, 50 Node tests, Edge controls and six viewports passed. Brave replayed Nf3 by Space and hands-free and kept one stream through 46 seconds of silence, a rejection and Nxe5. Medium idle measured 59.3 FPS, 16.8 ms p95 and 252 draws in Edge.

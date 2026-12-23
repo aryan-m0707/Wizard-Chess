@@ -298,7 +298,7 @@ export class VoicePanel {
       : (this.automatic
       ? (voiceWake ? 'Start each phrase with “Wizard”. ' : 'Say a move directly. Avoid background speech. ')
       : 'Hold Space, say “Knight to F three”, then release. ') +
-      (voiceConfirm ? 'Confirm or cancel the preview.' : 'Clear moves play immediately.');
+      (voiceConfirm ? 'Confirm or cancel the preview.' : 'Smart Auto-Move plays clear moves.');
     const notice = offline ? 'Indian English · Audio stays on this device.' : this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
     element('privacy').textContent = this.panel.hasAttribute('data-compact')
       ? notice : notice + ' Game audio mutes while listening.';
@@ -330,7 +330,7 @@ export class VoicePanel {
     if (!restarting) this.game.silence(false);
   }
 
-  private schedule(delay = this.useNative ? 450 : 160) {
+  private schedule(delay = this.useNative ? 300 : 0) {
     clearTimeout(this.retry);
     if (!this.capture && (this.automatic || (this.pending && !this.pending.move)) && this.game.position().canMove) {
       this.retry = window.setTimeout(() => this.listen(), delay);
@@ -421,9 +421,11 @@ export class VoicePanel {
         this.render('Restarting without browser speech hints…');
         return this.schedule();
       }
-      if (result.error === 'no-speech' && (this.automatic || this.pending)) {
-        this.render('No speech heard. Listening again…');
-        return this.schedule(800);
+      if ((result.error === 'no-speech' || result.error === 'multiple' || result.error === 'aborted') &&
+          (this.automatic || (this.pending && !this.pending.move))) {
+        this.fragments = new Fragments();
+        this.render(result.error === 'multiple' ? errors.multiple : 'Listening again…');
+        return this.schedule(450);
       }
       return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
     }
@@ -466,11 +468,11 @@ export class VoicePanel {
       this.render('Processing…');
       const answer = this.session.receive(this.game.position(), {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
-        uncertain: result.uncertain,
+        uncertain: result.uncertain, fileConfidence: result.fileConfidence,
+        rankConfidence: result.rankConfidence, squareMs: result.squareMs,
       });
       this.trace('Parser', { ms: performance.now() - time, answer });
       if ('move' in answer) {
-        answer.move.review ||= result.uncertain;
         this.preview(key, answer.move);
         if (!this.pending) return;
       }
@@ -494,7 +496,7 @@ export class VoicePanel {
   }
 
   private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
-    if (move && !move.review && !this.game.settings().voiceConfirm) {
+    if (move && !this.game.settings().voiceConfirm) {
       if (!this.valid(key)) return this.fail('Position changed or move expired.');
       this.reset(this.automatic);
       this.execute(move);
