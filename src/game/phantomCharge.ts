@@ -3,8 +3,8 @@ import { attackTiming } from './attackTiming';
 import { squareToWorld, type PieceRig } from './types';
 import type { InkPortraits } from './inkPortraits';
 
-import { attacks, strike } from './inkStrikes';
-import { ink, cream, sun, palette, noise, stroke, spike, type Brush, wordmark } from './inkBrush';
+import { attackVariants, strike } from './inkStrikes';
+import { cracks, ink, cream, sun, palette, noise, stroke, spike, type Brush, wordmark, halftone } from './inkBrush';
 
 const { smoothstep: ease, clamp } = T.MathUtils;
 
@@ -62,7 +62,8 @@ export class InkCapture {
 
   constructor(private readonly source: HTMLCanvasElement, private readonly portraits: InkPortraits,
     private readonly attacker: PieceRig, private readonly victim: PieceRig,
-    private readonly low: boolean, readonly reduced: boolean, private readonly online: boolean, private readonly variant: number, pace: number) {
+    private readonly low: boolean, readonly reduced: boolean, private readonly online: boolean,
+    private readonly variant: number, pace: number, readonly styleIndex = 0) {
     this.origin = squareToWorld(attacker.square);
     this.target = squareToWorld(victim.square);
     this.hit = attackTiming(attacker.type,this.origin.distanceTo(this.target)).impact;
@@ -72,14 +73,7 @@ export class InkCapture {
     canvas.setAttribute('aria-hidden','true');
     canvas.className = attacker.type === 'n' ? 'knight-ink' : 'manhwa-ink';
     this.source.after(canvas);
-    const stamp = document.createElement('canvas');
-    stamp.width = stamp.height = 6;
-    const dot = stamp.getContext('2d')!;
-    dot.fillStyle = '#09041b59';
-    dot.beginPath();
-    dot.arc(3,3,1.35,0,Math.PI*2);
-    dot.fill();
-    this.dots = this.c.createPattern(stamp,'repeat');
+    this.dots = halftone(this.c);
     if (!reduced) {
       portraits.prepare(attacker.color,attacker.type,true,0,low);
       portraits.prepare(victim.color,victim.type,false,0,low);
@@ -253,7 +247,10 @@ export class InkCapture {
       p.project(camera);
       c.save();
       c.translate(x,y);
-      strike(c,this.attacker.type,colors,d,unit,(1+p.x)*w*.5-x,(1-p.y)*h*.5-y,this.variant);
+      strike(c,this.attacker.type,colors,d,unit,(1+p.x)*w*.5-x,(1-p.y)*h*.5-y,this.variant,this.styleIndex);
+      if (d > -0.02 && d < 0.34 && (this.attacker.type === 'r' || this.styleIndex === 1)) {
+        cracks(c,0,0,unit*.16,8,ease(d,-0.02,0.22),colors,this.variant*11+this.styleIndex);
+      }
       c.restore();
     }
     if (d < 0) return;
@@ -289,13 +286,14 @@ export class InkCapture {
     }
     const sz = unit*(this.reduced ? .00124 : .0018+.00043*(1-ease(d,.05,.16)));
     c.translate(clamp(x,sz*108,w-sz*108)-x,clamp(y-unit*.21,sz*56,h-sz*62)-y);
-    if (this.attacker.type==='n') {
+    if (this.attacker.type==='n' && this.styleIndex === 0) {
       c.rotate(-.165);
       c.transform(sz,0,-sz*.12,sz,0,0);
       c.translate(-91,-30);
       lettering(c,colors);
     } else {
-      wordmark(c,attacks[this.attacker.type][2],sz*182,colors,this.variant%2 ? -.19 : -.085);
+      const meta = attackVariants[this.attacker.type][((this.styleIndex % 3) + 3) % 3];
+      wordmark(c,meta.word,sz*182,colors,this.variant%2 ? -.19 : -.085);
     }
     c.restore();
   }

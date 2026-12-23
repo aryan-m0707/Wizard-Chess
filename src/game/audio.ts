@@ -892,4 +892,68 @@ export class WizardAudio {
       osc.stop(now + idx * 0.06 + 0.58);
     });
   }
+
+  /** Lightweight procedural Manhwa movement swish/knock scaled to piece weight. */
+  public playManhwaMove(type: PieceType): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const heavy = type === 'r' || type === 'k';
+    const dur = heavy ? 0.16 : 0.11;
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, dur);
+    const filter = ctx.createBiquadFilter();
+    filter.type = heavy ? 'lowpass' : 'bandpass';
+    filter.Q.value = heavy ? 1.2 : 2.8;
+    filter.frequency.setValueAtTime(heavy ? 480 : 1200, now);
+    filter.frequency.exponentialRampToValueAtTime(heavy ? 140 : 2800, now + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(heavy ? 0.14 : 0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(filter).connect(g).connect(this.sfxTarget);
+    noise.start(now);
+  }
+
+  /** Lightweight procedural Manhwa promotion awakening chord. */
+  public playManhwaPromotion(piece: 'q' | 'r' | 'b' | 'n'): void {
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const chords: Record<'q' | 'r' | 'b' | 'n', number[]> = {
+      q: [293.66, 440, 587.33, 880],
+      r: [146.83, 220, 293.66, 440],
+      b: [329.63, 493.88, 659.25, 987.77],
+      n: [220, 329.63, 440, 659.25],
+    };
+    chords[piece].forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f * 0.96, now + idx * 0.06);
+      osc.frequency.exponentialRampToValueAtTime(f, now + idx * 0.06 + 0.35);
+      g.gain.setValueAtTime(0.065 / (idx * 0.3 + 1), now + idx * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      osc.connect(g).connect(this.sfxTarget);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + 0.88);
+    });
+  }
+
+  /** Heavy sub-bass & comic-panel slam for Manhwa checkmate reveal. */
+  public playManhwaCheckmate(): void {
+    if (this.playCombatCue('manhwa_check_banner', { gain: 0.96, rate: 0.86, channel: 'manhwa_checkmate', cooldownMs: 400 })) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const sg = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.6);
+    sg.gain.setValueAtTime(0.32, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+    sub.connect(sg).connect(this.sfxTarget);
+    sub.start(now);
+    sub.stop(now + 0.68);
+  }
 }

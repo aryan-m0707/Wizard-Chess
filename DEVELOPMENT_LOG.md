@@ -377,3 +377,28 @@ The local Knight face-off still holds both portraits for over one second. Online
 All 42 targeted combat, speech, voice, clock, room and online tests passed. The combat fixture exercised both colors and reduced motion for every attacker with no Classic effects, one contact event and one victim removal per capture. The Edge suite covered saved settings, drag, skip, lock, undo, reduced motion, all six showcases and both check warnings at desktop and phone viewport sizes. Three more Knight previews held at 226 geometries and 31 textures. With the local room worker, `python scripts/test-manhwa.py --rooms` verified a locked Manhwa host and Classic guest through 1. e4 d5 2. exd5 Qxd5 3. Bb5+, including the server position and clock balances after every move.
 
 Headless Edge on Intel Iris Xe at a 1280×720 viewport measured three seconds idle and one Nxd5 per style and preset. First-run Medium at native resolution had variable performance in both styles. Manhwa measured 22.11 FPS idle and 30.56 FPS during capture, Classic 30.00 and 24.15 FPS. High and Low at 1088×612 measured 58.15–60.01 FPS. On a full rerun all six combinations measured 60.00–60.01 FPS, with Manhwa capture p95 frame times of 16.80 ms. No physical mobile hardware was tested.
+
+### 2026-12-23 — Phase 9F.2 Cinematic Evolution (Checkmate, Promotions, 18 Attacks, All Arenas & Showcase)
+
+Checkpoint before Phase 9F.2: `3749a23` (`main_theme`, `match_victory`/`defeat`/`draw`, initial Manhwa SFX). Branch: `feature/manhwa-edition` (no merge to `master`, no Cloudflare deploy).
+
+- **9F.2A — Cinematic Checkmate & Royal Defeat (`src/game/inkScenes.ts`, `src/game/WizardChessGame.ts`)**:
+  - 5-stage Manhwa checkmate sequence: environmental darkening + pressure lines (Stage A), defeated King portrait realization with opposite-faction rim light and fractured border (Stage B), split-panel final composition displaying the actual checking piece(s) from `chess.attackers()` including discovered checkmates and double checks (Stage C), staggered animated `CHECKMATE!` hand-cut vector wordmark with extrusion/shake (Stage D), and temporary board-level radial ink cracks + drifting shards around the fallen King (Stage E).
+  - Respects standard (`3.8s`), short (`2.1s`), reduced-motion (`1.2s` stable panel), Camera Lock, and Skip controls.
+- **9F.2B — Animated Pawn Promotion & Endgame Artwork (`src/game/inkScenes.ts`)**:
+  - Unique panel compositions and custom illustrated titles for all four promotions: **Queen — Sovereign Ascension**, **Rook — Fortress Awakening**, **Bishop — Divine Ascension**, **Knight — Phantom Rebirth** (non-blocking, preserves manual selection and server authority).
+  - Dedicated illustrated endgame overlays for **Victory** (heroic winning King + flanking Queen/Knight silhouettes), **Defeat** (shadowed King + fractured frame), and **Draw** (balanced dual-King split panel), covering checkmate, resignation, timeout, stalemate, repetition, and insufficient material without triggering checkmate animation on non-checkmate endings.
+- **9F.2C — Expanded Combat Variations (`src/game/inkStrikes.ts`, `src/game/phantomCharge.ts`)**:
+  - Expanded all 6 pieces to 3 distinct vector attack compositions each (**18 total**): Pawn (`Twin Fang`, `Crosscut Rush`, `Silent Execution`), Knight (`Phantom Charge`, `Skybreaker`, `Midnight Cavalry`), Rook (`Bastion Break`, `Iron Avalanche`, `Fortress Collapse`), Bishop (`Prism Lance`, `Sacred Severance`, `Judgment Line`), Queen (`Eclipse Waltz`, `Crimson Dominion`, `Sovereign Tempest`), King (`Crownfall`, `Royal Execution`, `Last Sovereign`), with non-repeating cycling in gameplay while preserving the full `>= 1.0s` Knight face-off.
+- **9F.2D — Movement & Double Check (`src/game/inkMotion.ts`)**:
+  - Piece-specific movement word banks (`TAK!`, `SHHK!`, `KLIK!`, `WHOOSH!`, `FSSHT!`, `SWISH!`, `THUD!`), movement weights, subtle trailing ink afterimage echoes, and a distinct **`DOUBLE CHECK!`** warning with dual diagonal threat slashes.
+- **9F.2E — All-Arena Manhwa Art Direction (`src/game/manhwa.ts`, `src/game/WizardChessGame.ts`)**:
+  - Extended stylized shadow banding, halftone glazing, glass tinting, and atmosphere tuning to all 4 arenas (`A` Royal Cathedral, `B` Celestial Sanctum, `C` Forgotten Wizard's Chamber, and `legacy` Cathedral) while keeping Classic 3D isolated.
+- **9F.2F — Full Vector Typography, Audio & Showcase (`src/game/inkBrush.ts`, `src/game/audio.ts`, `src/game/WizardChessGame.ts`)**:
+  - Completed `A–Z`, `!`, `-` custom vector glyph atlas with reusable `titleBanner()`, `cracks()`, and shared cached `halftone()` pattern.
+  - Added lightweight procedural Manhwa audio helpers (`playManhwaMove`, `playManhwaPromotion`, `playManhwaCheckmate`) leaving Classic 3D sound behavior untouched.
+  - Added Manhwa-only Attack Showcase controls: Variant selector (`I` / `II` / `III`) and direct preview triggers for `Check`, `Double Check`, `Checkmate`, `Promo Q/R/B/N`, `Victory`, `Defeat`, and `Draw`.
+- **Verification**:
+  - `npm run build` (`tsc && vite build`): exit `0` in `3.61s`; `index-*.js` grew only `285.86 kB → 294.18 kB` gzip (`+8.32 kB`, `+2.9%`), zero new GLBs/videos/fonts.
+  - `node --test` (combat-score, match-clock, online, rooms, speech, voice): **42/42 passed** (`351/351` transcript corpus, `1538` SAN/LAN round trips, `0` failures).
+  - Note: automated live browser visual screenshot pass (`scripts/test-manhwa.py`), multi-viewport visual capture, and physical mobile device testing were not executed in this turn and remain recommended before merging to `master`.

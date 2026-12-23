@@ -12,7 +12,7 @@ export class InkOutput extends OutputPass {
   private readonly texel = new T.Vector2();
 
   override setSize(width: number, height: number) {
-    this.texel.set(1/width,1/height);
+    this.texel.set(1 / width, 1 / height);
   }
 
   configure(composer: EffectComposer, enabled: boolean) {
@@ -22,7 +22,7 @@ export class InkOutput extends OutputPass {
     // the same buffer between frames, including when bloom is bypassed.
     this.needsSwap = false;
     buffer.dispose();
-    buffer.depthTexture = enabled ? new T.DepthTexture(buffer.width,buffer.height) : null;
+    buffer.depthTexture = enabled ? new T.DepthTexture(buffer.width, buffer.height) : null;
     this.material.uniforms.sceneDepth = { value: buffer.depthTexture };
     this.material.uniforms.texel = { value: this.texel };
     this.material.fragmentShader = enabled ? this.classic
@@ -103,52 +103,71 @@ const tile = printScreen + `
   outgoingLight = mix(outgoingLight,inkMid,line*.56*(1.-smoothstep(.015,.05,pixel)));
 `;
 
-const cathedralStone = printScreen + `
+// Parameterized stylized shadow banding & halftone glazing for all 4 playable arenas.
+const arenaStone = printScreen + `
   float washLight = dot(outgoingLight,vec3(.3,.6,.1));
   float facet = smoothstep(.036,.049,washLight);
   float windowLight = smoothstep(.105,.14,washLight);
-  vec3 violet = vec3(.009,.006,.024);
-  vec3 claret = vec3(.039,.007,.017);
-  vec3 glaze = mix(violet,claret,facet);
-  glaze = mix(glaze,vec3(.16,.095,.11),windowLight);
-  outgoingLight = outgoingLight*vec3(.67,.45,.59) + glaze*.51;
-  outgoingLight *= 1.-(.16*hatch+.12*dots)*(1.-windowLight);
+  vec3 glaze = mix(inkShade,inkMid,facet);
+  glaze = mix(glaze,inkLight,windowLight);
+  outgoingLight = outgoingLight*vec3(inkGain*.33+.34,.48,.62) + glaze*.52;
+  outgoingLight *= 1.-(.15*hatch+.11*dots)*(1.-windowLight);
 `;
 
 type Palette = [shadow: number, mid: number, light: number, rim?: number, gain?: number];
-const pearl: Palette = [0x12265a,0x617fbb,0xfce9c4,0x488cff,1.7];
-const obsidian: Palette = [0x35152f,0x41335e,0x555c87,0xf42459,25];
-const gilt: Palette = [0x712500,0xc47817,0xffb331];
-const steel: Palette = [0x1c1734,0x585075,0xa4bde6];
+const pearl: Palette = [0x12265a, 0x617fbb, 0xfce9c4, 0x488cff, 1.7];
+const obsidian: Palette = [0x35152f, 0x41335e, 0x555c87, 0xf42459, 25];
+const gilt: Palette = [0x712500, 0xc47817, 0xffb331];
+const steel: Palette = [0x1c1734, 0x585075, 0xa4bde6];
+
+// Arena-specific Manhwa palettes preserving each hall's unique identity.
+const ARENA_STONE_PALETTES: Record<Arena['id'], Palette> = {
+  A: [0x09061a, 0x390717, 0x5c363e, 0, 1.0],       // Royal Cathedral: deep violet & claret
+  B: [0x081331, 0x163161, 0x4679a8, 0, 0.92],      // Celestial Sanctum: starlight indigo-cyan
+  C: [0x120a1f, 0x3d1c2f, 0x734935, 0, 1.08],      // Forgotten Chamber: plum-obsidian & amber
+  legacy: [0x0b0f1e, 0x2a2538, 0x594d58, 0, 0.95], // Legacy Cathedral: slate-indigo & parchment
+};
+
+const ARENA_GLASS_TINTS: Record<Arena['id'], string> = {
+  A: 'mix(vec3(1.62,.59,.87),vec3(1.52,1.15,.93),smoothstep(.19,.32,max(outgoingLight.g,outgoingLight.b)))',
+  B: 'mix(vec3(.65,1.25,1.72),vec3(1.22,1.42,1.68),smoothstep(.18,.34,max(outgoingLight.g,outgoingLight.b)))',
+  C: 'mix(vec3(1.38,.66,1.45),vec3(1.62,1.18,.68),smoothstep(.18,.34,max(outgoingLight.g,outgoingLight.b)))',
+  legacy: 'mix(vec3(.88,1.12,1.48),vec3(1.42,1.16,.88),smoothstep(.18,.34,max(outgoingLight.g,outgoingLight.b)))',
+};
 
 export class ManhwaFinish {
   private readonly undo = new Map<T.Material, () => void>();
 
   constructor(m: WizardMaterials, arena: Arena) {
-    for (const material of pieceAssets.materials()) this.piece(material,material.name);
-    for (const name of ['whiteStone','whiteBrick','whiteTrim','whiteAccentGlow',
-      'blackStone','blackBrick','blackTrim','blackAccentGlow'] as const) this.piece(m[name],name);
+    for (const material of pieceAssets.materials()) this.piece(material, material.name);
+    for (const name of ['whiteStone', 'whiteBrick', 'whiteTrim', 'whiteAccentGlow',
+      'blackStone', 'blackBrick', 'blackTrim', 'blackAccentGlow'] as const) this.piece(m[name], name);
 
-    this.apply(m.lightTile,'tile',tile,[0x645576,0x573448,0xdeac77,0,2]);
-    this.apply(m.darkTile,'tile',tile,[0x15152e,0xd69b47,0x25335b,0,50]);
-    this.apply(m.boardFrame,'frame','outgoingLight = outgoingLight*vec3(.55,.46,.99)+vec3(.01,.003,.018);');
+    this.apply(m.lightTile, 'tile', tile, [0x645576, 0x573448, 0xdeac77, 0, 2]);
+    this.apply(m.darkTile, 'tile', tile, [0x15152e, 0xd69b47, 0x25335b, 0, 50]);
+    this.apply(m.boardFrame, 'frame', 'outgoingLight = outgoingLight*vec3(.55,.46,.99)+vec3(.01,.003,.018);');
 
-    if (arena.id !== 'A') return;
+    const stonePalette = ARENA_STONE_PALETTES[arena.id];
+    const glassExpr = ARENA_GLASS_TINTS[arena.id];
+    const stoneKey = `masonry-${arena.id}`;
+    const glassKey = `glass-${arena.id}`;
+
     arena.group.traverse(node => {
       if (!(node instanceof T.Mesh)) return;
       for (const mat of [node.material].flat()) {
-        switch (mat.name) {
-          case 'floor': case 'limestone': case 'wall': case 'recess':
-            this.apply(mat,'masonry',cathedralStone);
-            break;
-          case 'velvet':
-            this.apply(mat,'velvet','outgoingLight *= vec3(1.6,.58,.8);');
-            break;
-          case 'glass': case 'rose':
-            this.apply(mat,'glass',`
-              outgoingLight *= mix(vec3(1.62,.59,.87),vec3(1.52,1.15,.93),
-                smoothstep(.19,.32,max(outgoingLight.g,outgoingLight.b)));
-            `);
+        const name = (mat.name || '').toLowerCase();
+        if (name === 'floor' || name === 'limestone' || name === 'wall' || name === 'recess'
+          || name === 'cathedral_ashlar' || name === 'cathedral_masonry' || name === 'cathedral_floor'
+          || name === 'cathedral_slate' || name === 'cathedral_marbledark' || name === 'cathedral_marblepale') {
+          this.apply(mat, stoneKey, arenaStone, stonePalette);
+        } else if (name === 'velvet' || name === 'cathedral_banner') {
+          this.apply(mat, `velvet-${arena.id}`, arena.id === 'B'
+            ? 'outgoingLight *= vec3(.72,1.08,1.58);'
+            : 'outgoingLight *= vec3(1.55,.58,.8);');
+        } else if (name === 'glass' || name === 'rose' || name === 'cathedral_stainedglass') {
+          this.apply(mat, glassKey, `outgoingLight *= ${glassExpr};`);
+        } else if (name === 'bronze' || name === 'cathedral_gold') {
+          this.apply(mat, `gilt-${arena.id}`, 'outgoingLight *= vec3(1.16,1.04,.82);');
         }
       }
     });
@@ -156,11 +175,11 @@ export class ManhwaFinish {
 
   private piece(mat: T.Material, name: string) {
     const white = /^white/i.test(name);
-    if (/Stone|Brick/.test(name)) this.apply(mat,'armor',armor,white ? pearl : obsidian);
-    else if (/Trim|Blade/.test(name)) this.apply(mat,'metal',metal,white && !name.includes('Blade') ? gilt : steel);
-    else if (/Glow|Celestial/.test(name)) this.apply(mat,'magic',`
+    if (/Stone|Brick/.test(name)) this.apply(mat, 'armor', armor, white ? pearl : obsidian);
+    else if (/Trim|Blade/.test(name)) this.apply(mat, 'metal', metal, white && !name.includes('Blade') ? gilt : steel);
+    else if (/Glow|Celestial/.test(name)) this.apply(mat, 'magic', `
       outgoingLight = inkLight * clamp(.7+length(outgoingLight)*.5,1.,3.5);
-    `,[0,0,white ? 0xffb72d : 0xff104a]);
+    `, [0, 0, white ? 0xffb72d : 0xff104a]);
   }
 
   private apply(mat: T.Material, key: string, body: string, palette?: Palette) {
@@ -172,9 +191,9 @@ export class ManhwaFinish {
     // programs. Constants avoid stale faction colors after a Classic round trip.
     mat.customProgramCacheKey = () => previous + '/manhwa/' + key + '/' + (palette?.join('-') ?? '');
     mat.onBeforeCompile = (shader, renderer) => {
-      compile.call(mat,shader,renderer);
+      compile.call(mat, shader, renderer);
       if (palette) {
-        const [shadow,mid,light,rim = 0,gain = 1] = palette;
+        const [shadow, mid, light, rim = 0, gain = 1] = palette;
         const rgb = (hex: number) => 'vec3(' + new T.Color(hex).toArray().map(n => n.toFixed(6)).join(',') + ')';
         shader.fragmentShader = `
           const vec3 inkShade = ${rgb(shadow)}, inkMid = ${rgb(mid)};

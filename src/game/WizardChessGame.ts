@@ -21,7 +21,8 @@ import { createWizardMaterials, WizardMaterials } from './materials';
 import { InkOutput, ManhwaFinish } from './manhwa';
 import { InkPortraits } from './inkPortraits';
 import { InkMotion } from './inkMotion';
-import { attacks } from './inkStrikes';
+import { InkScenes } from './inkScenes';
+import { attacks, attackVariants } from './inkStrikes';
 import { InkCapture } from './phantomCharge';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
@@ -196,7 +197,10 @@ export class WizardChessGame {
   private portraits?: InkPortraits;
   private charge?: InkCapture;
   private inkMotion?: InkMotion;
+  private inkScenes?: InkScenes;
   private composition = 0;
+  private showcaseVariant = 0;
+  private readonly lastStyleByPiece = new Map<PieceType, number>();
   private readonly board: WizardBoard;
   private cathedral?: Arena;
   private arenaRequest = 0;
@@ -776,17 +780,47 @@ export class WizardChessGame {
         this.moonLight.intensity = 2.12;
         this.warmRim.color.set(0xffa05c);
         this.coolRim.intensity = 0.48;
+      } else if (arena.id === 'B') {
+        this.scene.fog = new THREE.FogExp2(0x0c1a3a, 0.013);
+        this.hemi.groundColor.set(0x162d57);
+        this.moonLight.color.set(0x9be2ff);
+        this.moonLight.intensity = 2.08;
+        this.warmRim.color.set(0xe9c46a);
+        this.coolRim.intensity = 0.62;
+      } else if (arena.id === 'C') {
+        this.scene.fog = new THREE.FogExp2(0x1b1029, 0.0135);
+        this.hemi.groundColor.set(0x3d1c33);
+        this.moonLight.color.set(0xd7b8ff);
+        this.moonLight.intensity = 1.98;
+        this.warmRim.color.set(0xff9b4d);
+        this.coolRim.intensity = 0.44;
+      } else {
+        this.scene.fog = new THREE.FogExp2(0x121526, 0.0135);
+        this.hemi.groundColor.set(0x2d2438);
+        this.moonLight.color.set(0xbfd4ff);
+        this.moonLight.intensity = 1.88;
+        this.warmRim.color.set(0xffab62);
+        this.coolRim.intensity = 0.52;
       }
     }
     if (this.finish) {
       this.portraits ??= new InkPortraits(this.renderer);
-      this.inkMotion ??= new InkMotion(this.canvas,this.portraits);
+      this.inkMotion ??= new InkMotion(this.canvas, this.portraits);
+      this.inkScenes ??= new InkScenes(this.canvas, this.portraits);
     } else if (this.portraits) {
       this.inkMotion?.cancel();
       this.inkMotion = undefined;
+      this.inkScenes?.cancel();
+      this.inkScenes = undefined;
       this.portraits.dispose();
       this.portraits = undefined;
     }
+    this.syncShowcaseLabels();
+    this.resizeRenderer(this.effectiveQuality);
+    this.shadowDirty = true;
+  }
+
+  private syncShowcaseLabels() {
     document.querySelectorAll<HTMLElement>('.showcase-btn[data-attack]').forEach(button => {
       const type = button.dataset.attack as PieceType;
       const meta = button.closest('.showcase-card')!.querySelector('.showcase-meta')!;
@@ -794,11 +828,12 @@ export class WizardChessGame {
       const caption = meta.querySelector('span')!;
       title.dataset.classic ??= title.textContent!;
       caption.dataset.classic ??= caption.textContent!;
-      title.textContent = this.finish ? title.dataset.classic.split(' — ')[0]+' — '+attacks[type][0] : title.dataset.classic;
-      caption.textContent = this.finish ? attacks[type][1] : caption.dataset.classic;
+      const v = attackVariants[type][this.showcaseVariant] ?? { name: attacks[type][0], description: attacks[type][1] };
+      title.textContent = this.finish ? title.dataset.classic.split(' — ')[0] + ' — ' + v.name : title.dataset.classic;
+      caption.textContent = this.finish ? v.description : caption.dataset.classic;
     });
-    this.resizeRenderer(this.effectiveQuality);
-    this.shadowDirty = true;
+    const extra = document.getElementById('manhwa-showcase-extra');
+    if (extra) extra.classList.toggle('hidden', !this.finish);
   }
 
   private applyAtmosphere(id: Environment) {
@@ -1307,6 +1342,7 @@ export class WizardChessGame {
 
   private openMainMenu(playSound = true): void {
     this.inkMotion?.cancel();
+    this.inkScenes?.cancel();
     this.aiGeneration++;
     this.engine.cancelSearch();
     if (this.aiTimerId !== null) {
@@ -1985,9 +2021,10 @@ export class WizardChessGame {
         lastAttack = btn;
         replay.textContent = 'Replay ' + btn.getAttribute('aria-label')!.split(' ')[1];
         replay.classList.remove('hidden');
-        void this.previewAttack(piece);
+        void this.previewAttack(piece, this.showcaseSide, this.finish ? this.showcaseVariant : undefined);
       });
     });
+    this.mountManhwaShowcaseControls();
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => {
@@ -2491,16 +2528,25 @@ export class WizardChessGame {
   private async movePiece(rig: PieceRig, from: string, to: string, turnTime: number) {
     if (this.inkMotion) {
       const reduced = this.inkReduced;
-      this.inkMotion.begin(rig,to,this.effectiveQuality === 'low',reduced);
-      await this.animator.dash(rig,squareToWorld(to),this.inkMotion,reduced);
+      this.inkMotion.begin(rig, to, this.effectiveQuality === 'low', reduced);
+      if (!reduced) this.audio.playManhwaMove(rig.type);
+      await this.animator.dash(rig, squareToWorld(to), this.inkMotion, reduced);
     } else {
-      await this.animator.walkTo(rig,squareToWorld(from),squareToWorld(to),false);
-      await this.animator.rotateTowards(rig,rig.color === 'w' ? Math.PI : 0,turnTime);
+      await this.animator.walkTo(rig, squareToWorld(from), squareToWorld(to), false);
+      await this.animator.rotateTowards(rig, rig.color === 'w' ? Math.PI : 0, turnTime);
     }
   }
 
+  private pickAttackVariant(type: PieceType, override?: number): number {
+    if (typeof override === 'number') return ((override % 3) + 3) % 3;
+    const prev = this.lastStyleByPiece.get(type) ?? -1;
+    const next = (prev + 1) % 3;
+    this.lastStyleByPiece.set(type, next);
+    return next;
+  }
+
   private async presentCapture(
-    attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void
+    attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void, overrideVariant?: number
   ): Promise<void> {
     const enabled = this.controls.enabled;
     const illustrated = !!this.portraits;
@@ -2526,8 +2572,10 @@ export class WizardChessGame {
     this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${illustrated ? attacks[attacker.type][0] : ATTACK_TITLES[attacker.type]}`);
     try {
       if (illustrated && this.portraits) {
-        this.charge = new InkCapture(this.canvas,this.portraits,attacker,victim,
-          this.effectiveQuality === 'low',reduced,this.gameMode === 'online',this.composition++,this.animator.speedMultiplier);
+        const styleIdx = this.pickAttackVariant(attacker.type, overrideVariant);
+        this.charge = new InkCapture(this.canvas, this.portraits, attacker, victim,
+          this.effectiveQuality === 'low', reduced, this.gameMode === 'online',
+          this.composition++, this.animator.speedMultiplier, styleIdx);
         if (!reduced) {
           this.audio.playCombatCue('manhwa_panel_cutin', { gain: 0.78, channel: 'manhwa_panel', cooldownMs: 250 });
         }
@@ -2703,6 +2751,10 @@ export class WizardChessGame {
         if (!this.finish) {
           this.vfx.spawnShockwave(pos, 0xffd982, 2.2, 0.5);
           this.vfx.spawnSparks(pos.clone().setY(0.8), 0xffd982, 18, 3.2);
+        } else {
+          const pType = move.promotion as 'q' | 'r' | 'b' | 'n';
+          this.inkScenes?.playPromotion(move.color, pType, this.effectiveQuality === 'low', this.inkReduced);
+          this.audio.playManhwaPromotion(pType);
         }
       } else {
         attacker.square = toSq;
@@ -2733,10 +2785,12 @@ export class WizardChessGame {
 
     if (this.chess.inCheck() && !this.chess.isCheckmate()) {
       if (this.inkMotion) {
-        if (!this.audio.playCombatCue('manhwa_check_banner', { gain: 0.88, channel: 'manhwa_check', cooldownMs: 300 })) this.audio.playCheck();
         const square = this.findKingSquare(this.chess.turn());
+        const opp: PieceColor = this.chess.turn() === 'w' ? 'b' : 'w';
+        const doubleCheck = square ? this.chess.attackers(square as Square, opp).length >= 2 : false;
+        if (!this.audio.playCombatCue('manhwa_check_banner', { gain: 0.88, rate: doubleCheck ? 1.12 : 1.0, channel: 'manhwa_check', cooldownMs: 300 })) this.audio.playCheck();
         const king = square && this.pieceRigs.get(square);
-        if (king) this.inkMotion.check(king,this.effectiveQuality === 'low',this.inkReduced);
+        if (king) this.inkMotion.check(king, this.effectiveQuality === 'low', this.inkReduced, doubleCheck);
       } else {
         this.audio.playCheck();
       }
@@ -3129,6 +3183,7 @@ export class WizardChessGame {
     this.endingSkipped = true;
     this.camTween = null;
     this.vfx.clearCombat();
+    this.inkScenes?.cancel();
     this.animator.abortCinematic();
     this.skipCinematicBtnEl.classList.add('hidden');
   }
@@ -3201,6 +3256,18 @@ export class WizardChessGame {
 
         if (defeatedKing && defeatedSq) {
           setPieceInstancedMode(defeatedKing, false);
+          if (this.inkScenes) {
+            const checkers = this.chess.attackers(defeatedSq as Square, details.winner)
+              .map(sq => this.pieceRigs.get(sq))
+              .filter((rig): rig is PieceRig => Boolean(rig))
+              .map(rig => ({ color: rig.color, type: rig.type }));
+            const mateMs = this.inkReduced ? 1200 : mode === 'short' ? 2100 : 3800;
+            this.inkScenes.playCheckmate(
+              details.winner, details.loser, checkers, defeatedSq, mateMs,
+              this.effectiveQuality === 'low', this.inkReduced
+            );
+            this.audio.playManhwaCheckmate();
+          }
           // 0.8–2.0s Smoothly frame the defeated king at low three-quarter perspective
           const kPos = squareToWorld(defeatedSq);
           const dirToCam = this.camera.position.clone().sub(this.controls.target);
@@ -3209,7 +3276,7 @@ export class WizardChessGame {
           dirToCam.normalize();
           const closePos = kPos.clone().addScaledVector(dirToCam, 5.4);
           closePos.y = 2.65;
-          if (!this.endingSkipped) this.tweenCameraTo(closePos, kPos.clone().setY(0.82), 0.72 * scale);
+          if (!this.endingSkipped && !this.viewLocked) this.tweenCameraTo(closePos, kPos.clone().setY(0.82), 0.72 * scale);
 
           await this.sleepCinematic(620 * scale);
           // 2.0–4.5s Royal Disarmament & King Collapse opposite the fallen sword
@@ -3347,6 +3414,12 @@ export class WizardChessGame {
     const reviewBtn = document.getElementById('btn-review-battle')!;
     reviewBtn.classList.toggle('hidden', this.reviewSans.length === 0);
 
+    if (this.inkScenes) {
+      this.inkScenes.playEndgame(
+        details.outcome, details.winner, details.loser,
+        this.effectiveQuality === 'low', this.inkReduced, 2800
+      );
+    }
     this.setClockModalVisible(this.gameOverModalEl, true);
   }
 
@@ -3441,6 +3514,7 @@ export class WizardChessGame {
 
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
     this.inkMotion?.cancel();
+    this.inkScenes?.cancel();
     this.vfx.clearCombat();
     this.piecesGroup.clear();
     this.pieceRigs.clear();
@@ -3699,6 +3773,7 @@ export class WizardChessGame {
       }
       this.charge?.draw(this.camera);
       this.inkMotion?.draw(this.camera);
+      this.inkScenes?.draw(this.camera);
     };
 
     if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion &&
@@ -3840,7 +3915,97 @@ export class WizardChessGame {
     });
   }
 
-  private async previewAttack(type: PieceType, color = this.showcaseSide): Promise<void> {
+  private mountManhwaShowcaseControls(): void {
+    const panel = this.settingsModalEl.querySelector('.tab-panel[data-panel="showcase"] .rpg-group');
+    if (!panel || document.getElementById('manhwa-showcase-extra')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'manhwa-showcase-extra';
+    wrap.className = this.finish ? '' : 'hidden';
+    wrap.style.marginTop = '12px';
+    wrap.style.display = 'flex';
+    wrap.style.flexDirection = 'column';
+    wrap.style.gap = '8px';
+
+    const varRow = document.createElement('div');
+    varRow.style.display = 'flex';
+    varRow.style.alignItems = 'center';
+    varRow.style.justifyContent = 'space-between';
+    varRow.innerHTML = `<span class="rpg-group-title" style="font-size:0.75rem">Manhwa Variant</span>
+      <div class="seg-group" id="showcase-variant" role="group" aria-label="Attack variation">
+        <button type="button" class="seg-btn active" data-variant="0" aria-pressed="true">I</button>
+        <button type="button" class="seg-btn" data-variant="1" aria-pressed="false">II</button>
+        <button type="button" class="seg-btn" data-variant="2" aria-pressed="false">III</button>
+      </div>`;
+    wrap.appendChild(varRow);
+
+    const sceneRow = document.createElement('div');
+    sceneRow.style.display = 'flex';
+    sceneRow.style.flexWrap = 'wrap';
+    sceneRow.style.gap = '6px';
+    const items: Array<[string, string]> = [
+      ['check', 'Check'], ['double-check', 'Double Check'], ['checkmate', 'Checkmate'],
+      ['promo-q', 'Promo Q'], ['promo-r', 'Promo R'], ['promo-b', 'Promo B'], ['promo-n', 'Promo N'],
+      ['victory', 'Victory'], ['defeat', 'Defeat'], ['draw', 'Draw'],
+    ];
+    for (const [id, label] of items) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'showcase-preview-btn';
+      b.textContent = label;
+      b.dataset.scene = id;
+      b.addEventListener('click', () => {
+        if (!this.inkScenes || !this.inkMotion) return;
+        this.audio.playUiConfirm();
+        this.setClockModalVisible(this.settingsModalEl, false);
+        const side = this.showcaseSide;
+        const opp: PieceColor = side === 'w' ? 'b' : 'w';
+        const low = this.effectiveQuality === 'low';
+        const red = this.inkReduced;
+        const kSq = this.findKingSquare(opp) ?? (opp === 'w' ? 'e1' : 'e8');
+        const kRig = this.pieceRigs.get(kSq);
+        if (id === 'check' && kRig) {
+          this.audio.playCombatCue('manhwa_check_banner', { gain: 0.88, channel: 'manhwa_check', cooldownMs: 250 });
+          this.inkMotion.check(kRig, low, red, false);
+        } else if (id === 'double-check' && kRig) {
+          this.audio.playCombatCue('manhwa_check_banner', { gain: 0.92, rate: 1.12, channel: 'manhwa_check', cooldownMs: 250 });
+          this.inkMotion.check(kRig, low, red, true);
+        } else if (id === 'checkmate') {
+          this.audio.playManhwaCheckmate();
+          this.inkScenes.playCheckmate(side, opp, [{ color: side, type: 'q' }, { color: side, type: 'n' }], kSq, red ? 1200 : 3400, low, red);
+        } else if (id.startsWith('promo-')) {
+          const p = id.slice(6) as 'q' | 'r' | 'b' | 'n';
+          this.audio.playManhwaPromotion(p);
+          this.inkScenes.playPromotion(side, p, low, red);
+        } else if (id === 'victory') {
+          this.audio.playGameOver(true);
+          this.inkScenes.playEndgame('victory', side, opp, low, red, 2600);
+        } else if (id === 'defeat') {
+          this.audio.playGameOver(false);
+          this.inkScenes.playEndgame('defeat', opp, side, low, red, 2600);
+        } else if (id === 'draw') {
+          this.audio.playDrawChime();
+          this.inkScenes.playEndgame('draw', null, null, low, red, 2600);
+        }
+      });
+      sceneRow.appendChild(b);
+    }
+    wrap.appendChild(sceneRow);
+    panel.appendChild(wrap);
+
+    varRow.querySelectorAll<HTMLButtonElement>('[data-variant]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.showcaseVariant = Number(btn.dataset.variant) || 0;
+        varRow.querySelectorAll<HTMLButtonElement>('[data-variant]').forEach(el => {
+          const active = el === btn;
+          el.classList.toggle('active', active);
+          el.setAttribute('aria-pressed', String(active));
+        });
+        this.syncShowcaseLabels();
+      });
+    });
+  }
+
+  private async previewAttack(type: PieceType, color = this.showcaseSide, variant?: number): Promise<void> {
     if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion || this.isDraggingPiece) return;
     const alreadyExpired = this.clockExpired;
     this.updateMatchClock();
@@ -3878,7 +4043,7 @@ export class WizardChessGame {
     this.piecesGroup.visible = false;
     this.scene.add(group);
     try {
-      await this.presentCapture(attacker, victim, from, to, () => group.remove(victim.root));
+      await this.presentCapture(attacker, victim, from, to, () => group.remove(victim.root), variant);
     } finally {
       this.vfx.clearCombat();
       this.scene.remove(group);
