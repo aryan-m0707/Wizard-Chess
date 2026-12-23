@@ -287,3 +287,7 @@ At 05c6a27 each offline endpoint is interpreted independently. A pause after a f
 ### 2026-12-23 — Split captures and castling
 
 Offline speech retains incomplete prefixes for 3.2 seconds. Low-confidence B/D/E/Q and inferred captures request confirmation. Added castling variants. Production build and 45 tests passed including 351 transcript cases. Brave decoded synthetic D4, B4, e2 to e4, both castle orders and split gxf2. Verified the dropped verb preview and confirmation in game. Live accent accuracy remains unmeasured.
+
+### 2026-12-23 — Pawn capture checkpoint
+
+At 0ebd2e4 the parser rejects captures when the destination file drops out. Preserve explicit squares and verify unique and competing captures.
