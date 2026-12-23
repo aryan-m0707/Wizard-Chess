@@ -40,8 +40,8 @@ function foundation(h: Hall, concept: Concept, expanded: boolean) {
     h.drum('iron', [0, -3.66, 0], 7.94, 3.75, 16, 1.23);
     for (let i = 0; i < 4; i++)
       h.local([0, 0, 0], (i * pi) / 2, () => {
-        h.box('floor', [0, -2, -14], [4.9, 0.5, 10]);
-        for (const side of signs) h.box('bronze', [side * 2.25, -1.727, -14], [0.055, 0.05, 10]);
+        h.box('floor', [0, -2, -14.8], [4.9, 0.5, 11.6]);
+        for (const side of signs) h.box('bronze', [side * 2.25, -1.727, -14.8], [0.055, 0.05, 11.6]);
       });
   }
 }
@@ -246,14 +246,15 @@ function royal(h: Hall, grand: boolean) {
 }
 
 function observatory(h: Hall) {
-  const radius = 15.8;
+  const radius = 17.4;
+  const span = radius / 15.8;
   for (let i = 0; i < 12; i++)
     h.local([0, 0, 0], (tau * i) / 12, () => {
       h.section = 'Open ambulatory';
       const half = radius * Math.tan(pi / 12);
-      h.box('floor', [0, -2.26, -radius], [8.96, 1, 4.75]);
+      h.box('floor', [0, -2.26, -radius], [8.96 * span, 1, 4.75]);
       h.model('cathedral_pillar', [-half, -1.76, -radius], [1.6, 1.47, 1.6]);
-      h.model('gothic_arch', [0, -1.75, -radius], [2.13, 2.51, 1.65]);
+      h.model('gothic_arch', [0, -1.75, -radius], [2.13 * span, 2.51, 1.65]);
       h.model('spur', [-half, -1.8, -radius - 2.1], [0.69, 1.2, 0.85], [0, -pi / 2, 0]);
       h.lamp([-half, -1.76, -radius + 1.64], 1.36);
       if (i % 3 !== 0) {
@@ -261,25 +262,25 @@ function observatory(h: Hall) {
         h.box('bronze', [0, -0.82, -radius - 1.16], [6.39, 0.09, 1.39]);
         light(h, 0, -0.72, -radius - 1.16, 0.94);
       }
-      h.box('bronze', [0, -1.74, -radius + 2.24], [8.3, 0.075, 0.18]);
-      h.box('limestone', [0, -2.82, -radius + 2.23], [8.81, 1.96, 0.34]);
+      h.box('bronze', [0, -1.74, -radius + 2.24], [8.3 * span, 0.075, 0.18]);
+      h.box('limestone', [0, -2.82, -radius + 2.23], [8.81 * span, 1.96, 0.34]);
       h.section = 'Star canopy';
       const path: XYZ[] = [];
       for (let j = 0; j <= 16; j++) {
         const theta = (j * pi) / 32;
         path.push([
           -half * (1 - 0.64 * Math.sin(theta)),
-          8.43 + 10.61 * Math.sin(theta),
-          -5.47 - 10.33 * Math.cos(theta),
+          8.43 + 12.11 * Math.sin(theta),
+          -5.47 - (radius - 5.47) * Math.cos(theta),
         ]);
       }
       h.rib('canopy', path, 0.22);
       h.rib('canopy edge', path, 0.055, 'bronze', [0, -0.195, 0.12]);
     });
-  h.model('meridian', [0, 19, 0], [1.72, 1.72, 1.72]);
-  h.ring('astral', [0, 18.97, 0], 5.24, 0.045, flat);
+  h.model('meridian', [0, 20.5, 0], [1.72, 1.72, 1.72]);
+  h.ring('astral', [0, 20.47, 0], 5.24, 0.045, flat);
   h.section = 'Armillary';
-  h.local([0, 6.44, -12.92], 0, () => {
+  h.local([0, 6.44, -14.52], 0, () => {
     h.model('meridian', [0, 0, 0], [1.32, 1.32, 1.32], upright);
     h.model('meridian', [0, 0, 0], [1.13, 1.13, 1.13], [0.59, 0.29, 0.36]);
     h.model('meridian', [0, 0, 0], [0.93, 0.93, 0.93], [1.26, 1.12, -0.88]);
