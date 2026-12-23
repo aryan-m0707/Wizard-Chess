@@ -224,7 +224,7 @@ export class PieceAnimator {
 
   public async executeCapture(
     attacker: PieceRig, victim: PieceRig, fromSq: string, toSq: string,
-    remove: () => void, camera: (weight: number) => void, height: number
+    remove: () => void, camera: (weight: number, seconds: number) => void, height: number
   ): Promise<void> {
     const capture = new Capture(attacker, victim, fromSq, toSq, this.vfx, this.audio, this.cueRate(),
       this.speedMultiplier, remove, this.attackEvents, height);
@@ -238,7 +238,7 @@ export class PieceAnimator {
         const t = fraction*capture.duration;
         const weight = THREE.MathUtils.smoothstep(t, 0, 0.44)
           * THREE.MathUtils.smoothstep(capture.duration-t, 0, 0.46);
-        camera(weight);
+        camera(weight,t);
         capture.frame(t);
       });
       complete = !this.captureSkipped;

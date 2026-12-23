@@ -6,6 +6,7 @@
   --ink-secondary: #c1c6d0;
 }
 #app { min-height: 100vh; min-height: 100dvh; }
+.knight-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .hud-bar {
   padding-top: max(0px, env(safe-area-inset-top, 0px));
   padding-left: max(0px, env(safe-area-inset-left, 0px));

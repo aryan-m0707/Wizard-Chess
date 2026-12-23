@@ -345,3 +345,7 @@ Branched from the verified Phase 9E remote tip `13547f5`. The video cuts from an
 ### 2026-12-23 — Illustrated materials and Hall A
 
 Added a locally saved Visual Style in Graphics, with Classic 3D as the default. Manhwa uses shaded stone, pearl and obsidian ramps, metallic glints, printed shadows, tile inlays and burgundy cathedral lighting. Medium and High reuse scene depth in the output shader on compatible devices. Low uses material contours. The renderer retains the existing pixel budgets. Verified the production build, style round trips across all three tiers and Edge layouts at 1440×900, 1280×720, 820×720 and 390×844. Fixed stale faction colors when returning from Classic by including palette constants in the program key.
+
+### 2026-12-23 — Knight Phantom Charge
+
+Hooked the cut-in, speed lines, color reversal, impact lettering and ink burst into the existing Knight capture clock. Portraits are cached stills of the loaded GLBs. The board scene continues running through the brief impact hold. Low omits the second panel and frame hold. Reduced motion keeps the lettering. Verified a locked Knight capture with zero camera drift, skip cleanup and both armies in Attack Showcase. No new chess or server state. TypeScript and the production build passed with the Vite chunk-size warning.

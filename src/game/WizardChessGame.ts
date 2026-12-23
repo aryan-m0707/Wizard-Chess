@@ -19,6 +19,8 @@ import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
 import { InkOutput, ManhwaFinish } from './manhwa';
+import { InkPortraits } from './inkPortraits';
+import { PhantomCharge } from './phantomCharge';
 import { PieceInstancePool } from './pieceInstances';
 import { createWizardPiece, setPieceInstancedMode } from './pieces';
 import {
@@ -189,6 +191,8 @@ export class WizardChessGame {
 
   private readonly mats: WizardMaterials;
   private finish?: ManhwaFinish;
+  private portraits?: InkPortraits;
+  private charge?: PhantomCharge;
   private readonly board: WizardBoard;
   private cathedral?: Arena;
   private arenaRequest = 0;
@@ -770,6 +774,10 @@ export class WizardChessGame {
         this.coolRim.intensity = 0.48;
       }
     }
+    if (this.finish) this.portraits ??= new InkPortraits(this.renderer);
+    else this.portraits = undefined;
+    document.getElementById('knight-showcase-title')!.textContent =
+      this.finish ? 'Knight — Phantom Charge' : 'Knight — Skyfall';
     this.resizeRenderer(this.effectiveQuality);
     this.shadowDirty = true;
   }
@@ -2460,12 +2468,15 @@ export class WizardChessGame {
     attacker: PieceRig, victim: PieceRig, from: string, to: string, remove: () => void
   ): Promise<void> {
     const enabled = this.controls.enabled;
-    const moveCamera = !this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion;
+    const illustrated = !!this.portraits && attacker.type === 'n';
+    const reduced = this.prefs.reducedMotion || (illustrated && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const moveCamera = !this.viewLocked && this.prefs.cinematicCam && !reduced;
     const position = this.camera.position.clone();
     const target = this.controls.target.clone();
     const pose = this.computeCinematicCapturePose(from, to, position, target, attacker.type);
     const pending = this.camTween;
-    const frame = (weight: number) => {
+    const frame = (weight: number, seconds = 0) => {
+      if (this.charge) this.charge.time = seconds;
       if (!moveCamera) return;
       this.camera.position.lerpVectors(position, pose.pos, weight);
       this.controls.target.lerpVectors(target, pose.target, weight);
@@ -2473,15 +2484,26 @@ export class WizardChessGame {
     this.controls.enabled = false;
     // A preview can start while a preset is still easing home. Pause that
     // movement too when a spell is viewed with camera motion disabled.
-    if (moveCamera || attacker.type === 'b' || attacker.type === 'k' || attacker.type === 'q') this.camTween = null;
+    if (moveCamera || illustrated || attacker.type === 'b' || attacker.type === 'k' || attacker.type === 'q') this.camTween = null;
     this.skipCinematicBtnEl.classList.remove('hidden');
-    this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${ATTACK_TITLES[attacker.type]}`);
+    this.setCinematicHudActive(true, `${PIECE_NAMES[attacker.type]} · ${illustrated ? 'Phantom Charge' : ATTACK_TITLES[attacker.type]}`);
     try {
+      if (illustrated && this.portraits) {
+        this.charge = new PhantomCharge(this.canvas,this.portraits,attacker,victim,this.effectiveQuality === 'low',reduced);
+        if (moveCamera) {
+          const push = THREE.MathUtils.smoothstep(this.camera.aspect,.65,1.45);
+          pose.pos.lerp(pose.target,.21*push);
+          pose.pos.y = Math.max(pose.pos.y,3.35);
+          pose.target.lerp(squareToWorld(to).setY(1.18),.28*push);
+        }
+      }
       // Keep the celestial source suspended inside the clear central nave.
       // The open sanctum has extra headroom. No ray extends into a ceiling.
       const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 4.25 }[this.cathedral?.id ?? 'legacy'];
       await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height);
     } finally {
+      this.charge?.close();
+      this.charge = undefined;
       frame(0);
       this.camTween = pending;
       if (moveCamera) {
@@ -3626,9 +3648,11 @@ export class WizardChessGame {
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+      this.charge?.draw(this.camera);
     };
 
-    if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion && this.vfx.shakeIntensity > 0.001) {
+    if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion &&
+        !this.charge?.reduced && this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
       this._shakeOffset.set(
         (Math.random() - 0.5) * s,
