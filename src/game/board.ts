@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { WizardMaterials } from './materials';
 import { BOARD_SIZE, SQUARE_SIZE, indicesToSquare, squareToWorld } from './types';
 
-export type HighlightKind = 'selected' | 'move' | 'capture' | 'check' | 'last';
+export type HighlightKind = 'selected' | 'move' | 'capture' | 'check' | 'last' | 'premove';
 
 interface TorchItem {
   light: THREE.PointLight;
@@ -32,6 +32,7 @@ export class WizardBoard {
       capture: new THREE.MeshBasicMaterial({ color: 0xff4242, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false }),
       check: new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
       last: new THREE.MeshBasicMaterial({ color: 0x7ca2ff, transparent: true, opacity: 0.36, side: THREE.DoubleSide, depthWrite: false }),
+      premove: new THREE.MeshBasicMaterial({ color: 0xd7a4ff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
     };
     this.buildCathedralHall();
     this.buildBoardBase();
@@ -305,6 +306,9 @@ export class WizardBoard {
         break;
       case 'last':
         mesh.scale.setScalar(0.95);
+        break;
+      case 'premove':
+        mesh.scale.setScalar(0.88);
         break;
     }
   }

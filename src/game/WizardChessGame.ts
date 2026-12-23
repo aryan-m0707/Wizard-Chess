@@ -95,6 +95,8 @@ export type OrbitFeel = 'smooth' | 'snappy';
 export type EndingCinematicMode = 'full' | 'short' | 'off';
 
 type GraphicsOverride = 'shadowQuality' | 'particleQuality' | 'renderScale' | 'bloomIntensity';
+type Promotion = 'q' | 'r' | 'b' | 'n';
+type MoveIntent = { from: string; to: string; promotion?: Promotion };
 
 interface PersistedPreferences {
   visualStyle: 'classic' | 'manhwa';
@@ -118,6 +120,7 @@ interface PersistedPreferences {
   orbitFeel: OrbitFeel;
   autoHideHud: boolean;
   boardHints: boolean;
+  premove: boolean;
   voiceConfirm: boolean;
   voiceWake: boolean;
   reducedMotion: boolean;
@@ -224,7 +227,7 @@ export class WizardChessGame {
     this.appEl.toggleAttribute('data-locked', lock);
     this.controls.cancelWheelZoom();
     this.camTween = null;
-    this.controls.enabled = !lock && !this.mainMenuOpen && !this.isDraggingPiece && !this.animator.capturing;
+    this.controls.enabled = !lock && !this.mainMenuOpen && !this.dragOriginSquare && !this.animator.capturing;
     const button = document.getElementById('btn-lock')!;
     button.setAttribute('aria-pressed', String(lock));
     button.title = lock ? 'Restore HUD and unlock camera (L)' : 'Lock camera and hide HUD (L)';
@@ -282,6 +285,7 @@ export class WizardChessGame {
     orbitFeel: 'smooth',
     autoHideHud: true,
     boardHints: true,
+    premove: false,
     voiceConfirm: false,
     voiceWake: false,
     reducedMotion: false,
@@ -326,7 +330,9 @@ export class WizardChessGame {
       (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches)) ||
       (navigator.hardwareConcurrency || 0) > 0 && navigator.hardwareConcurrency <= 4);
 
-  private pendingPromotion: { from: string; to: string } | null = null;
+  private pendingPromotion: (MoveIntent & { premove?: boolean }) | null = null;
+  private premove?: MoveIntent;
+  private animationSide?: PieceColor;
   private pointerDownPos = new THREE.Vector2();
   private raycaster = new THREE.Raycaster();
   private clock = new THREE.Clock();
@@ -335,6 +341,8 @@ export class WizardChessGame {
   // Drag-and-drop with ghost shadow piece preview
   private dragOriginSquare: string | null = null;
   private isDraggingPiece = false;
+  private heldPointer: number | null = null;
+  private restoreCaptureCamera?: () => void;
   private dragHoverSquare: string | null = null;
   private ghostGroup = new THREE.Group();
   private ghostRig: PieceRig | null = null;
@@ -621,6 +629,7 @@ export class WizardChessGame {
       const parsed = JSON.parse(raw) as Partial<PersistedPreferences>;
       this.prefs = { ...this.prefs, ...parsed };
       this.prefs.visualStyle = parsed.visualStyle === 'manhwa' ? 'manhwa' : 'classic';
+      this.prefs.premove = parsed.premove === true;
       this.prefs.environment = environmentId(this.prefs.environment);
       this.prefs.aiElo = clampElo(this.prefs.aiElo ?? ELO_DEFAULT);
     } catch {
@@ -1315,6 +1324,7 @@ export class WizardChessGame {
     this.setSwitchState('toggle-invert', this.controls.invertVertical);
     this.setSwitchState('toggle-cinematic-hud', this.prefs.autoHideHud);
     this.setSwitchState('toggle-board-hints', this.prefs.boardHints);
+    this.setSwitchState('toggle-premove', this.prefs.premove);
     for (const key of ['voiceConfirm', 'voiceWake'] as const) this.setSwitchState('toggle-' + key, this.prefs[key]);
     this.setSwitchState('toggle-reduced-motion', this.prefs.reducedMotion);
   }
@@ -1341,6 +1351,8 @@ export class WizardChessGame {
   }
 
   private openMainMenu(playSound = true): void {
+    this.clearPremove();
+    this.clearDragState();
     this.inkMotion?.cancel();
     this.inkScenes?.cancel();
     this.aiGeneration++;
@@ -1474,18 +1486,18 @@ export class WizardChessGame {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
+        if (e.button !== 0 || this.heldPointer !== null || this.mainMenuOpen || this.reviewActive) return;
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
 
-        if (!this.isAnimating && !this.isEndingCinematic && this.isHumanTurn() && !this.pendingPromotion) {
+        const color = this.boardInputColor();
+        if (color) {
           const sq = this.pickSquare(e);
           const rig = sq ? this.pieceRigs.get(sq) : undefined;
-          if (sq && rig && rig.color === this.chess.turn()) {
+          if (sq && rig && rig.color === color && this.chess.get(sq as Square)?.color === color) {
             this.voice?.moving();
-            this.dragOriginSquare = sq;
-            this.controls.enabled = false;
+            this.holdPiece(sq, e.pointerId);
           }
         }
       },
@@ -1493,7 +1505,9 @@ export class WizardChessGame {
     );
 
     this.canvas.addEventListener('pointermove', (e) => {
-      if (this.isAnimating || this.isEndingCinematic || this.mainMenuOpen || this.reviewActive) {
+      if (this.heldPointer !== null && e.pointerId !== this.heldPointer) return;
+      const color = this.boardInputColor();
+      if (!color && !this.dragOriginSquare) {
         this.canvas.classList.remove('pointer');
         return;
       }
@@ -1513,58 +1527,55 @@ export class WizardChessGame {
       const sq = this.pickSquare(e);
       const isSelectable =
         sq !== null &&
-        ((this.pieceRigs.get(sq)?.color === this.chess.turn() && this.isHumanTurn()) ||
+        ((color && this.chess.get(sq as Square)?.color === color) ||
           this.legalMovesForSelected.some((m) => m.to === sq));
       this.canvas.classList.toggle('pointer', isSelectable);
     });
 
     const endPointer = (e: PointerEvent, isCancel = false) => {
-      this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       if (this.isDraggingPiece) {
         const fromSq = this.dragOriginSquare;
         const targetSq = isCancel ? null : (this.pickBoardTileOnly(e) ?? this.dragHoverSquare);
         this.clearDragState();
 
-        if (fromSq && targetSq) {
-          const moveMatch = this.legalMovesForSelected.filter((m) => m.to === targetSq);
-          if (moveMatch.length > 0) {
-            const needsPromotion = moveMatch.some((m) => m.promotion);
-            if (needsPromotion) {
-              this.pendingPromotion = { from: fromSq, to: targetSq };
-              this.setClockModalVisible(this.promoModalEl, true);
-            } else {
-              void this.performMove(fromSq, targetSq);
-            }
-            return;
-          }
-        }
+        if (fromSq && targetSq && this.chooseBoardMove(fromSq, targetSq)) return;
         this.clearSelection();
         return;
       }
 
-      this.dragOriginSquare = null;
-      if (isCancel || e.button !== 0 || this.mainMenuOpen || this.reviewActive) return;
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-      if (dist > 6) return;
-      this.handleBoardClick(e);
+      const click = !isCancel && e.button === 0 && dist <= 6;
+      const square = click ? this.pickSquare(e) : null;
+      this.clearDragState();
+      if (click) this.handleBoardClick(square);
     };
 
     window.addEventListener('pointerup', (e) => {
+      if (this.heldPointer !== null && e.pointerId !== this.heldPointer) return;
       if (this.dragOriginSquare || this.isDraggingPiece) {
         endPointer(e, false);
         this.voice?.resume();
       } else if (e.target === this.canvas) {
         endPointer(e, false);
       }
+      this.playPremove();
     });
     window.addEventListener('pointercancel', (e) => {
+      if (this.heldPointer !== null && e.pointerId !== this.heldPointer) return;
       const held = !!this.dragOriginSquare || this.isDraggingPiece;
       endPointer(e, true);
       if (held) this.voice?.resume();
+      this.playPremove();
     });
     window.addEventListener('blur', () => {
-      this.controls.enabled = !this.mainMenuOpen && !this.viewLocked;
       this.clearDragState();
+      this.playPremove();
+    });
+    this.canvas.addEventListener('contextmenu', (e) => {
+      if (!this.premove && !this.pendingPromotion?.premove) return;
+      e.preventDefault();
+      this.clearPremove();
+      this.clearSelection();
     });
 
     // Main Menu Actions
@@ -1789,10 +1800,13 @@ export class WizardChessGame {
         this.audio.playUiConfirm();
         const piece = (btn as HTMLElement).dataset.piece as 'q' | 'r' | 'b' | 'n';
         if (this.pendingPromotion) {
-          const { from, to } = this.pendingPromotion;
+          const { from, to, premove } = this.pendingPromotion;
           this.pendingPromotion = null;
           this.setClockModalVisible(this.promoModalEl, false);
-          void this.performMove(from, to, piece);
+          if (premove) {
+            this.queuePremove({ from, to, promotion: piece });
+            this.playPremove();
+          } else void this.performMove(from, to, piece);
         }
       });
     });
@@ -1994,6 +2008,16 @@ export class WizardChessGame {
       this.hudHintEl.classList.toggle('hidden', !this.prefs.boardHints);
       this.savePreferences();
     });
+    document.getElementById('toggle-premove')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      this.prefs.premove = !this.prefs.premove;
+      if (!this.prefs.premove) {
+        this.clearPremove();
+        this.clearSelection();
+      }
+      this.setSwitchState('toggle-premove', this.prefs.premove);
+      this.savePreferences();
+    });
     document.getElementById('toggle-reduced-motion')!.addEventListener('click', () => {
       this.audio.playUiSelect();
       this.prefs.reducedMotion = !this.prefs.reducedMotion;
@@ -2096,6 +2120,9 @@ export class WizardChessGame {
           this.setClockModalVisible(this.settingsModalEl, false);
         } else if (!this.gameOverModalEl.classList.contains('hidden')) {
           this.setClockModalVisible(this.gameOverModalEl, false);
+        } else if (this.premove || this.pendingPromotion?.premove) {
+          this.clearPremove();
+          this.clearSelection();
         }
         return;
       }
@@ -2129,6 +2156,11 @@ export class WizardChessGame {
 
   private online = new Online(state => this.applyRoom(state), () => this.exitRoom(), connected => {
     if (this.gameMode !== 'online') return;
+    if (!connected) {
+      this.clearPremove();
+      this.clearDragState();
+      this.clearSelection();
+    }
     if (connected && this.isHumanTurn()) this.voice?.resume();
     else this.voice?.moving();
   });
@@ -2180,6 +2212,7 @@ export class WizardChessGame {
     this.updateMatchClock();
     this.syncClockVisuals();
     if (!r.result) {
+      if (this.playPremove()) return;
       if (r.phase === 'play' && this.isHumanTurn()) this.voice?.resume();
       else if (r.phase !== 'play') this.voice?.close();
       else this.voice?.moving();
@@ -2286,7 +2319,7 @@ export class WizardChessGame {
   }
 
   private setCameraPreset(index: number): void {
-    if (this.viewLocked) return;
+    if (this.viewLocked || this.dragOriginSquare) return;
     const presets = this.getCameraPresets();
     this.cameraPresetIndex = ((index % presets.length) + presets.length) % presets.length;
     const p = presets[this.cameraPresetIndex];
@@ -2347,6 +2380,45 @@ export class WizardChessGame {
     return this.chess.turn() === this.humanColor;
   }
 
+  private boardInputColor(): PieceColor | null {
+    if (this.pendingPromotion || this.isEndingCinematic || this.matchEnded || this.clockExpired ||
+        this.mainMenuOpen || this.reviewActive || this.chess.isGameOver()) return null;
+    if (!this.isAnimating && this.isHumanTurn()) return this.chess.turn();
+    if (!this.prefs.premove || !this.matchStarted || this.gameMode === 'local') return null;
+    if (this.gameMode === 'online' && (!this.online.connected || this.online.state?.phase !== 'play' ||
+        this.online.pending)) return null;
+    // During the opponent's animation chess.js may already show our turn.
+    if (this.isAnimating && this.chess.turn() === this.humanColor && this.animationSide === this.humanColor) return null;
+    return this.humanColor;
+  }
+
+  private queuePremove(move: MoveIntent): void {
+    this.premove = move;
+    this.clearSelection();
+  }
+
+  private clearPremove(): void {
+    if (this.pendingPromotion?.premove) {
+      this.pendingPromotion = null;
+      this.setClockModalVisible(this.promoModalEl, false);
+    }
+    if (!this.premove) return;
+    this.premove = undefined;
+    this.refreshHighlights();
+  }
+
+  private playPremove(): boolean {
+    if (!this.premove || this.isAnimating || this.dragOriginSquare || this.pendingPromotion ||
+        !this.isHumanTurn()) return false;
+    const { from, to, promotion } = this.premove;
+    this.clearPremove();
+    // Check the real position, including checks, pins and special moves.
+    if (!this.chess.moves({ square: from as Square, verbose: true })
+        .some(move => move.to === to && move.promotion === promotion)) return false;
+    void this.performMove(from, to, promotion);
+    return true;
+  }
+
   private pickBoardTileOnly(e: PointerEvent): string | null {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(
@@ -2386,6 +2458,13 @@ export class WizardChessGame {
     this.dragHoverSquare = sq;
   }
 
+  private holdPiece(square: string, pointerId: number): void {
+    this.heldPointer = pointerId;
+    this.dragOriginSquare = square;
+    this.controls.enabled = false;
+    this.controls.cancelWheelZoom();
+  }
+
   private updatePieceDrag(e: PointerEvent): void {
     if (!this.ghostRig) return;
     const hoverSq = this.pickBoardTileOnly(e);
@@ -2422,11 +2501,17 @@ export class WizardChessGame {
   }
 
   private clearDragState(): void {
+    const held = this.heldPointer !== null;
+    this.heldPointer = null;
     this.dragOriginSquare = null;
     this.isDraggingPiece = false;
     this.dragHoverSquare = null;
     this.ghostGroup.clear();
     this.ghostRig = null;
+    this.restoreCaptureCamera?.();
+    this.restoreCaptureCamera = undefined;
+    if (held) this.controls.enabled = !this.mainMenuOpen && !this.viewLocked &&
+      !this.animator.capturing && !this.isEndingCinematic;
   }
 
   private pickSquare(e: PointerEvent): string | null {
@@ -2455,35 +2540,71 @@ export class WizardChessGame {
     return null;
   }
 
-  private handleBoardClick(e: PointerEvent): void {
-    if (this.isAnimating || this.isEndingCinematic || !this.isHumanTurn() || this.pendingPromotion) return;
-
-    const sq = this.pickSquare(e);
+  private handleBoardClick(sq: string | null): void {
+    const color = this.boardInputColor();
+    if (!color) return;
     if (!sq) {
       this.clearSelection();
       return;
     }
 
-    const moveMatch = this.legalMovesForSelected.filter((m) => m.to === sq);
-    if (this.selectedSquare && moveMatch.length > 0) {
-      const needsPromotion = moveMatch.some((m) => m.promotion);
-      if (needsPromotion) {
-        this.pendingPromotion = { from: this.selectedSquare, to: sq };
-        this.setClockModalVisible(this.promoModalEl, true);
-      } else {
-        void this.performMove(this.selectedSquare, sq);
-      }
-      return;
-    }
+    if (this.selectedSquare && this.chooseBoardMove(this.selectedSquare, sq)) return;
 
-    const rig = this.pieceRigs.get(sq);
-    if (rig && rig.color === this.chess.turn()) {
+    if (this.chess.get(sq as Square)?.color === color) {
       this.selectedSquare = sq;
       this.legalMovesForSelected = this.chess.moves({ square: sq as Square, verbose: true });
       this.audio.playSelect();
       this.refreshHighlights();
     } else {
       this.clearSelection();
+    }
+  }
+
+  private chooseBoardMove(from: string, to: string): boolean {
+    const color = this.boardInputColor();
+    const piece = this.chess.get(from as Square);
+    if (!piece || piece.color !== color || from === to) return false;
+    const premove = this.isAnimating || !this.isHumanTurn();
+    const legal = premove
+      ? this.canQueueMove(from, to, piece)
+      : this.chess.moves({ square: from as Square, verbose: true }).some(move => move.to === to);
+    if (!legal) return false;
+    if (piece.type === 'p' && to[1] === (piece.color === 'w' ? '8' : '1')) {
+      this.pendingPromotion = { from, to, premove };
+      this.setClockModalVisible(this.promoModalEl, true);
+    } else if (premove) {
+      this.queuePremove({ from, to });
+    } else {
+      this.clearPremove();
+      void this.performMove(from, to);
+    }
+    return true;
+  }
+
+  private canQueueMove(from: string, to: string, piece: { color: PieceColor; type: PieceType }): boolean {
+    if (this.chess.get(to as Square)?.color === piece.color) return false;
+    const file = to.charCodeAt(0) - from.charCodeAt(0);
+    const rank = Number(to[1]) - Number(from[1]);
+    const x = Math.abs(file);
+    const y = Math.abs(rank);
+    switch (piece.type) {
+      case 'p': {
+        const forward = piece.color === 'w' ? 1 : -1;
+        // A diagonal target can become a capture or en passant after the reply.
+        return (x <= 1 && rank === forward) ||
+          (x === 0 && rank === 2 * forward && from[1] === (piece.color === 'w' ? '2' : '7'));
+      }
+      case 'k':
+        return (x <= 1 && y <= 1) || (y === 0 && x === 2 && from === (piece.color === 'w' ? 'e1' : 'e8') &&
+          this.chess.getCastlingRights(piece.color)[file > 0 ? 'k' : 'q']);
+      case 'n':
+        return x * y === 2;
+      case 'b':
+        return x === y;
+      case 'r':
+        return x === 0 || y === 0;
+      case 'q':
+        return x === y || x === 0 || y === 0;
     }
   }
 
@@ -2499,6 +2620,11 @@ export class WizardChessGame {
     if (this.lastMoveSquares) {
       this.board.setHighlight(this.lastMoveSquares[0], 'last');
       this.board.setHighlight(this.lastMoveSquares[1], 'last');
+    }
+
+    if (this.premove) {
+      this.board.setHighlight(this.premove.from, 'premove');
+      this.board.setHighlight(this.premove.to, 'premove');
     }
 
     if (!this.reviewActive && this.chess.inCheck()) {
@@ -2552,14 +2678,14 @@ export class WizardChessGame {
     const illustrated = !!this.portraits;
     this.inkMotion?.cancel();
     const reduced = illustrated ? this.inkReduced : this.prefs.reducedMotion;
-    const moveCamera = !this.viewLocked && this.prefs.cinematicCam && !reduced;
+    const moveCamera = !this.dragOriginSquare && !this.viewLocked && this.prefs.cinematicCam && !reduced;
     const position = this.camera.position.clone();
     const target = this.controls.target.clone();
     const pose = this.computeCinematicCapturePose(from, to, position, target, attacker.type);
     const pending = this.camTween;
     const frame = (weight: number, seconds = 0) => {
       if (this.charge) this.charge.time = seconds;
-      if (!moveCamera) return;
+      if (!moveCamera || this.dragOriginSquare) return;
       this.camera.position.lerpVectors(position, pose.pos, weight);
       if (this.charge) this.camera.position.y += this.charge.recoil;
       this.controls.target.lerpVectors(target, pose.target, weight);
@@ -2593,13 +2719,17 @@ export class WizardChessGame {
     } finally {
       this.charge?.close();
       this.charge = undefined;
-      frame(0);
-      this.camTween = pending;
-      if (moveCamera) {
-        this.previousDistance = this.controls.getDistance();
-        this.camera.lookAt(target);
-      }
-      this.controls.enabled = !this.viewLocked && (enabled || !this.mainMenuOpen);
+      const restore = () => {
+        frame(0);
+        this.camTween = pending;
+        if (moveCamera) {
+          this.previousDistance = this.controls.getDistance();
+          this.camera.lookAt(target);
+        }
+      };
+      if (moveCamera && this.dragOriginSquare) this.restoreCaptureCamera = restore;
+      else restore();
+      this.controls.enabled = !this.dragOriginSquare && !this.viewLocked && (enabled || !this.mainMenuOpen);
       this.skipCinematicBtnEl.classList.add('hidden');
       this.setCinematicHudActive(false);
     }
@@ -2683,9 +2813,10 @@ export class WizardChessGame {
     this.voiceRevision++;
     this.voice?.moving();
     const move = this.chess.move({ from: fromSq, to: toSq, promotion });
+    this.animationSide = move.color;
     this.clockOwner = null;
     this.isAnimating = true;
-    this.clearSelection();
+    if (!this.prefs.premove || move.color === this.humanColor || this.gameMode === 'local') this.clearSelection();
     this.clockSnapshots.push(prevClocks);
     if (!approved && this.prefs.timeControlSec > 0 && this.prefs.timeIncrementSec > 0) {
       const incMs = this.prefs.timeIncrementSec * 1000;
@@ -2698,6 +2829,7 @@ export class WizardChessGame {
     if (!attacker) {
       this.syncBoardFromChess();
       this.isAnimating = false;
+      this.animationSide = undefined;
       this.updateMatchClock();
       return;
     }
@@ -2775,6 +2907,7 @@ export class WizardChessGame {
       this.recomputeCapturedFromBoard();
     } finally {
       this.isAnimating = false;
+      this.animationSide = undefined;
       this.updateMatchClock();
       this.syncClockVisuals();
     }
@@ -2802,6 +2935,7 @@ export class WizardChessGame {
       return;
     }
 
+    if (this.playPremove()) return;
     this.voice?.resume();
     if (this.gameMode === 'ai' && this.chess.turn() !== this.humanColor && !this.mainMenuOpen) {
       this.scheduleAIMove();
@@ -3193,6 +3327,8 @@ export class WizardChessGame {
    */
   private async runUnifiedMatchEnding(details: MatchEndingDetails): Promise<void> {
     if (this.matchEnded) return;
+    this.clearPremove();
+    this.clearDragState();
     this.matchEnded = true;
     this.lastEndingDetails = details;
     this.matchDurationSec = Math.max(1, Math.round((performance.now() - this.matchStartTimeMs) / 1000));
@@ -3513,6 +3649,8 @@ export class WizardChessGame {
   }
 
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
+    this.clearPremove();
+    this.clearDragState();
     this.inkMotion?.cancel();
     this.inkScenes?.cancel();
     this.vfx.clearCombat();
@@ -3656,7 +3794,7 @@ export class WizardChessGame {
       const radius = 12.2;
       this.camera.position.set(Math.sin(angle) * radius, 7.6 + Math.sin(elapsed * 0.18) * 0.45, Math.cos(angle) * radius);
       this.controls.target.set(-1.4, 0.75, 0);
-    } else if (this.camTween && this.camTween.active) {
+    } else if (!this.dragOriginSquare && this.camTween?.active) {
       this.camTween.progress += dt / this.camTween.duration;
       const t = Math.min(1, this.camTween.progress);
       const ease = 1 - Math.pow(1 - t, 3);
@@ -3687,7 +3825,7 @@ export class WizardChessGame {
       this.controls.cancelWheelZoom();
     }
     const distance = this.controls.getDistance();
-    if (this.cathedral?.id === 'A' || this.cathedral?.id === 'C') {
+    if (!this.dragOriginSquare && (this.cathedral?.id === 'A' || this.cathedral?.id === 'C')) {
       if (this.mainMenuOpen || this.cameraPresetIndex === 2 || this.camTween?.active && this.camTween.orbit) {
         this.appliedGalleryAngle = 0;
       } else if (!this.camTween?.active && !this.isAnimating && !this.isEndingCinematic &&
@@ -3713,10 +3851,10 @@ export class WizardChessGame {
         }
       } else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
-    if (!this.viewLocked) this.controls.update();
+    if (!this.viewLocked && !this.dragOriginSquare) this.controls.update();
     this.previousDistance = this.controls.getDistance();
 
-    if (this.cathedral) {
+    if (this.cathedral && !this.dragOriginSquare) {
       const eye = this.camera.position, aim = this.controls.target;
       const free = !this.mainMenuOpen && !this.camTween?.active && !this.animator.capturing && !this.isEndingCinematic;
       if (free && this.cathedral.id === 'legacy') {
@@ -3776,7 +3914,7 @@ export class WizardChessGame {
       this.inkScenes?.draw(this.camera);
     };
 
-    if (!this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion &&
+    if (!this.dragOriginSquare && !this.viewLocked && this.prefs.cinematicCam && !this.prefs.reducedMotion &&
         !this.charge && this.vfx.shakeIntensity > 0.001) {
       const s = this.vfx.shakeIntensity;
       this._shakeOffset.set(
