@@ -299,3 +299,7 @@ Match pawn file plus explicit capture and rank against legal moves. Both knight 
 ### 2026-12-23 — Confirmation checkpoint
 
 At e74aa52 uncertain transcripts can force a preview even with confirmation disabled. Preserve distinct legal choices.
+
+### 2026-12-23 — Optional confirmation and king escapes
+
+Only the confirmation preference triggers previews. Single-reading B/D speech can recover a same-rank king escape in check. Ambiguous readings retain numbered choices. Production build and 47 tests passed. Edge simulated three Kd8 paths including both settings and competing escapes. Brave played gxf2 directly from synthetic split audio.

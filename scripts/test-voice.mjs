@@ -7,6 +7,25 @@ import { CommandSession, positionKey } from '../src/voice/session.ts';
 import { positions, rows } from './voice-corpus.mjs';
 import { Fragments } from '../src/voice/fragments.ts';
 
+test('spoken B/D confusion preserves legal readings and limits king recovery to check', () => {
+  function say(chess, text, uncertain = false, alternatives = []) {
+    const pos = { chess, matchId: 'check', revision: 0, canMove: true };
+    return new CommandSession().receive(pos, { text, uncertain, alternatives, sequence: 1, position: positionKey(pos) });
+  }
+  const checked = new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
+  for (const text of ['b8', 'b eight', 'king b eight', 'king to b8']) {
+    assert.equal(say(checked, text).move.san, 'Kd8');
+  }
+  assert.equal(say(checked, 'b8', false, ['king f eight']).kind, 'invalid');
+  assert.equal(say(checked, 'rook b8').kind, 'invalid');
+  assert.equal(say(new Chess('4k3/8/8/8/8/8/8/K6R b - - 0 1'), 'b8').kind, 'invalid');
+  const both = new Chess('2k5/8/8/8/8/8/8/K1R5 b - - 0 1');
+  assert.equal(say(both, 'king b8').move.san, 'Kb8');
+  assert.equal(say(both, 'b8').kind, 'ambiguous');
+  assert.equal(say(new Chess(), 'b four').move.san, 'b4');
+  assert.equal(say(new Chess(), 'b four', true).kind, 'ambiguous');
+});
+
 test('missing file requires a unique legal pawn capture or a destination choice', () => {
   const setup = rank => new Chess('7k/8/8/8/8/' + rank + '/1P6/7K w - - 0 1');
   const one = setup('p7');

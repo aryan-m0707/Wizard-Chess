@@ -404,9 +404,10 @@ export class VoicePanel {
     } else {
       const answer = this.session.receive(this.game.position(), {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
+        uncertain: result.uncertain,
       });
       if ('move' in answer) {
-        this.preview(key, answer.move, [], result.uncertain);
+        this.preview(key, answer.move);
         if (!this.pending) return;
       }
       else if (answer.kind === 'ambiguous') {
@@ -428,8 +429,9 @@ export class VoicePanel {
     this.schedule();
   }
 
-  private preview(key: string, move?: Candidate, choices: Candidate[] = [], uncertain = false) {
-    if (move && !uncertain && !this.game.settings().voiceConfirm && this.valid(key)) {
+  private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
+    if (move && !this.game.settings().voiceConfirm) {
+      if (!this.valid(key)) return this.fail('Position changed or move expired.');
       this.reset(this.automatic);
       this.game.play(move);
       return;

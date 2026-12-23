@@ -24,7 +24,7 @@ export class Fragments {
       this.held = { text, until: now + 3200, uncertain };
       return;
     }
-    // A dropped verb is never enough evidence to execute a capture.
+    // Preserve the source file so only a legal pawn capture can match.
     const pair = missingVerb.exec(text);
     if (pair && pair[2] !== 'b' && pair[2] !== pair[3].split(' ')[0]) {
       return { text: text.replace(missingVerb, '$1$2 takes $3'), uncertain: true };

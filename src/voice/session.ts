@@ -21,6 +21,31 @@ export interface Transcript {
   position: string;
   text: string;
   alternatives?: readonly string[];
+  uncertain?: boolean;
+}
+
+// Restrict sound-alike recovery to live speech, never typed notation or
+// replies to a pending choice. Keep the spoken rank and any explicit piece.
+function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
+  const result = interpret(chess, event.text, event.alternatives, dict);
+  const match = /^(king (?:to )?)?([bd]) ?([1-8]|one|two|three|four|five|six|seven|eight)$/i.exec(normalize(event.text));
+  if (!match || event.alternatives?.length) return result;
+  const [, king, file, rank] = match;
+  const other = (file.toLowerCase() === 'b' ? 'd' : 'b') + ' ' + rank;
+  if ('move' in result) {
+    if (!event.uncertain) return result;
+    const second = interpret(chess, (king ?? '') + other, [], dict);
+    return 'move' in second ? resolve([result.move, second.move]) : result;
+  }
+  if (result.kind !== 'invalid' || !chess.inCheck()) return result;
+  const heard = square([file.toLowerCase(), rank.toLowerCase()], dict);
+  if (!heard) return result;
+  const exact = chess.moves({ verbose: true }).filter(m => m.to === heard);
+  if (exact.length) {
+    if (king || exact.some(m => m.piece !== 'k')) return result;
+    return interpret(chess, 'king ' + heard, ['king ' + other], dict);
+  }
+  return interpret(chess, 'king ' + other, [], dict);
 }
 
 function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexicon): Result {
@@ -86,7 +111,7 @@ export class CommandSession {
         if (JSON.stringify(result) !== JSON.stringify(other)) return { kind: 'insufficient' };
       }
     } else {
-      result = interpret(current.chess, event.text, event.alternatives, this.dict);
+      result = spokenMove(current.chess, event, this.dict);
     }
     if (result.kind === 'ambiguous') {
       this.pending = { position, until: pending?.until ?? now + 15_000,
