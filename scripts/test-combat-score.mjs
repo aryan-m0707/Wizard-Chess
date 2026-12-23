@@ -46,7 +46,7 @@ test('only lightning travel extends with distance, while celestial invocation st
 });
 
 // Render all branches into the actual dynamic attributes, without a GPU.
-function fixture(type, detail, color='w', from='d4', to=type==='k'?'d5':'h8') {
+function fixture(type, detail, color='w', from='d4', to=type==='k'?'d5':'h8', inkReduced) {
   const rig = (type, color, square) => ({
     type, color, square, root: {position:new Vector3(),rotation:{y:0}},
     body: {getWorldPosition: v=>v.set(0,1.7,0),scale:new Vector3()},
@@ -58,12 +58,32 @@ function fixture(type, detail, color='w', from='d4', to=type==='k'?'d5':'h8') {
   const events = new AttackEvents(), log = [];
   events.subscribe(e=>log.push(e));
   const nop = ()=>{};
-  const vfx = new Proxy({combat},{get:(target,key)=>target[key]??nop});
+  const calls = [];
+  const vfx = new Proxy({combat},{get:(target,key)=>target[key]??(()=>calls.push(key))});
   const audio = new Proxy({},{get:()=>nop});
   const a = rig(type,color,from), v = rig('p',color==='w'?'b':'w',to);
-  const capture = new Capture(a, v, a.square, v.square, vfx, audio, 1, 1.75, nop, events, 4.2);
-  return {capture, combat, log, v};
+  let removed = 0;
+  const ink = inkReduced === undefined ? undefined : {reduced: inkReduced};
+  const capture = new Capture(a, v, a.square, v.square, vfx, audio, 1, 1.75, ()=>removed++, events, 4.2, ink);
+  return {capture, combat, log, v, calls, removed:()=>removed};
 }
+
+test('Manhwa uses the match score without calling Classic effects or removing a victim twice', () => {
+  for (const type of 'pnbrqk') for (const side of 'wb') for (const reduced of [true,false]) {
+    const {capture,combat,log,calls,removed} = fixture(type,2,side,'c3','d5',reduced);
+    for (let t=.01;t<capture.duration;t+=.035) {
+      capture.frame(t);
+      assert.equal(combat.activeCount,0);
+      assert.equal(removed(),Number(t>=capture.timing.defeat));
+    }
+    capture.frame(capture.duration);
+    capture.finish(false);
+    assert.deepEqual(calls,[]);
+    assert.equal(removed(),1);
+    assert.equal(log.filter(e=>e.phase==='impact').length,1);
+    assert.equal(capture.art,undefined);
+  }
+});
 
 test('both factions and all tiers emit once, land on contact, and stay within the stroke pool', () => {
   for (const type of 'kqb') for (const color of 'wb') for (const tier of [0,1,2]) {
