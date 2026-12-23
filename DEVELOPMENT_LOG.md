@@ -257,3 +257,4 @@ Voice input checkpoint at b80eded. Vosk already caches extracted files in Indexe
 ### 2026-12-23 — Offline voice by default
 
 Added hold-Space input, explicit browser fallback and byte progress from the pinned Vosk worker. Brave completed a synthetic hands-free move, then produced a Space-held preview after reload with model requests blocked. Development progress reached 100%. A separate synthetic transcription misheard “to” as “three”. Retained explicit confirmation. Production build, 43 Node tests and Edge keyboard, touch, AI and clock checks passed. Medium idle measured 60 FPS at 1280 × 720.
+Voice preferences checkpoint at c2d2637. Confirmation and the hands-free prefix were mandatory.
