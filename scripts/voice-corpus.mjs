@@ -125,7 +125,8 @@ export const rows = {
   fool: [['d8h4', 'Qh4#', 'queen to h4 check mate'], ['-', 'queen takes h4 mate']],
   check: [['c4f7', 'Bxf7+', 'bishop takes f7 check', 'bishop captures pawn at f7 check'], ['-', 'bishop takes f7 checkmate']],
   checkResponse: [['e8f7', 'Kxf7', 'king captures f7'], ['-', 'a6', 'knight to f6']],
-  whiteCastle: [['e1g1', 'O-O', '0-0', 'castle kingside', 'short castle', 'castle king side'], ['-', 'long castle']],
+  whiteCastle: [['e1g1', 'O-O', '0-0', 'castle kingside', 'short castle', 'castle king side',
+    'castell kings side', 'king side castell', 'king’s side castle'], ['-', 'long castle']],
   blackCastle: [['e8g8', 'castle short', 'e8g8'], ['-', 'O-O-O']],
   both: [
     ['e1c1 e1g1', 'castle'], ['e1c1', 'O-O-O', 'long castle', 'castle queenside'],

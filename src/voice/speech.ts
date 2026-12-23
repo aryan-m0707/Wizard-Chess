@@ -1,4 +1,4 @@
-export type SpeechOutcome = { final: string[]; ongoing?: boolean } | { error: string };
+export type SpeechOutcome = { final: string[]; ongoing?: boolean; uncertain?: boolean } | { error: string };
 export interface Capture {
   stop(): void;
   abort(): void;
@@ -9,7 +9,7 @@ export interface SpeechProvider {
   local: boolean;
   localStatus?(lang: string): Promise<string>;
   install?(lang: string): Promise<boolean>;
-  listen(options: { lang: string; local: boolean; handsFree: boolean }, ready: () => void,
+  listen(options: { lang: string; local: boolean; handsFree: boolean; clarifying: () => boolean }, ready: () => void,
          finish: (result: SpeechOutcome) => void): Capture;
 }
 

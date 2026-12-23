@@ -328,7 +328,8 @@ export class VoicePanel {
     this.game.silence(true);
     try {
       const continuous = this.automatic && this.provider === this.offline;
-      this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked, handsFree: this.automatic }, () => {
+      this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked,
+        handsFree: this.automatic, clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;
         if (continuous) clearTimeout(this.watchdog);
         this.panel.setAttribute('data-listening', '');
@@ -405,7 +406,7 @@ export class VoicePanel {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
       });
       if ('move' in answer) {
-        this.preview(key, answer.move);
+        this.preview(key, answer.move, [], result.uncertain);
         if (!this.pending) return;
       }
       else if (answer.kind === 'ambiguous') {
@@ -425,8 +426,8 @@ export class VoicePanel {
     this.schedule();
   }
 
-  private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
-    if (move && !this.game.settings().voiceConfirm && this.valid(key)) {
+  private preview(key: string, move?: Candidate, choices: Candidate[] = [], uncertain = false) {
+    if (move && !uncertain && !this.game.settings().voiceConfirm && this.valid(key)) {
       this.reset(this.automatic);
       this.game.play(move);
       return;

@@ -78,6 +78,8 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   // Some dictation engines join or hyphenate the file and rank, or
   // lowercase SAN. Avoid changing the ambiguous pawn file "b".
   const command = tokens.join(' ').replace(/\b([a-h])-([1-8])\b/gi, '$1$2')
+    .replace(/\bcastell\b/gi, 'castle')
+    .replace(/\b(king|queen)(?:['’]?s)?[ -]+side\b/gi, '$1side')
     .replace(/^castle (?:on |to )?(?:the )?(king|queen)[ -]?side$/i, 'castle $1side')
     .replace(/\bto (take|capture) /i, '$1 ')
     .replace(/\b(takes?|captures?|x)([a-h][1-8])\b/i, '$1 $2')

@@ -283,3 +283,7 @@ Offline hands-free now retains the microphone through silence and retries. Camer
 ### 2026-12-23 — Split speech checkpoint
 
 At 05c6a27 each offline endpoint is interpreted independently. A pause after a file can leave the destination isolated.
+
+### 2026-12-23 — Split captures and castling
+
+Offline speech retains incomplete prefixes for 3.2 seconds. Low-confidence B/D/E/Q and inferred captures request confirmation. Added castling variants. Production build and 45 tests passed including 351 transcript cases. Brave decoded synthetic D4, B4, e2 to e4, both castle orders and split gxf2. Verified the dropped verb preview and confirmation in game. Live accent accuracy remains unmeasured.

@@ -5,6 +5,27 @@ import { interpret } from '../src/voice/interpret.ts';
 import { english } from '../src/voice/lexicon.ts';
 import { CommandSession, positionKey } from '../src/voice/session.ts';
 import { positions, rows } from './voice-corpus.mjs';
+import { Fragments } from '../src/voice/fragments.ts';
+
+test('offline endpoints preserve captures, uncertainty and phrase boundaries', () => {
+  const f = new Fragments();
+  const chess = new Chess('7k/8/8/8/8/6p1/5P2/K7 b - - 0 1');
+  for (const parts of [['g take','f two'], ['g','takes','f two'], ['g','f two']]) {
+    let result;
+    parts.forEach((part, i) => { result = f.read(part, false, i * 900); });
+    assert.equal(interpret(chess, result.text).move.san, 'gxf2');
+    assert.equal(result.uncertain, parts.join(' ') === 'g f two');
+  }
+  assert.equal(f.read('d', true, 0), undefined);
+  assert.deepEqual(f.read('four', false, 900), {text:'d four', uncertain:true});
+  f.read('g', false, 0);
+  assert.equal(f.read('f two', false, 4000).text, 'f two');
+  f.read('g', false, 0);
+  assert.equal(f.read('cancel', false, 700).text, 'cancel');
+  assert.equal(f.read('e four', false, 800).text, 'e four');
+  f.read('knight', false, 900);
+  assert.equal(f.read('knight takes on e five', false, 2800).text, 'knight takes on e five');
+});
 
 function board(id) {
   const setup = positions[id];

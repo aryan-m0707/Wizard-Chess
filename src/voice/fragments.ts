@@ -1,0 +1,34 @@
+// Vosk may finalize a short prefix during a pause. Only retain incomplete
+// chess phrases within one capture, never join two complete commands.
+const file = '(?:[a-h]|alpha|bravo|charlie|delta|echo|foxtrot|golf|hotel)';
+const rank = '(?:one|two|three|four|five|six|seven|eight|[1-8])';
+const piece = '(?:knight|bishop|king|queen|rook|pawn|horse|n|r|q|k)';
+const verb = '(?:takes?|captures?|x|into|to)';
+const prefix = new RegExp('^(?:wizard )?(?:' + file + '|' + piece + '(?: ' + file + ')?|(?:' +
+  piece + '|' + file + ') ' + verb + '(?: on)?(?: ' + file + ')?|(?:king|queen)s? side)$');
+const missingVerb = new RegExp('^(wizard )?(' + file + ') (' + file + ' ' + rank + ')$');
+const continuation = new RegExp('^(?:' + file + '|' + rank + '|' + verb + '|on|castle)(?: |$)');
+const newMove = new RegExp('^' + file + ' ' + verb + ' ');
+
+export class Fragments {
+  private held?: { text: string; until: number; uncertain: boolean };
+
+  read(text: string, uncertain: boolean, now: number) {
+    const previous = this.held;
+    this.held = undefined;
+    if (previous && now < previous.until && continuation.test(text) && !newMove.test(text)) {
+      text = previous.text + ' ' + text;
+      uncertain ||= previous.uncertain;
+    }
+    if (prefix.test(text)) {
+      this.held = { text, until: now + 3200, uncertain };
+      return;
+    }
+    // A dropped verb is never enough evidence to execute a capture.
+    const pair = missingVerb.exec(text);
+    if (pair && pair[2] !== 'b' && pair[2] !== pair[3].split(' ')[0]) {
+      return { text: text.replace(missingVerb, '$1$2 takes $3'), uncertain: true };
+    }
+    return { text, uncertain };
+  }
+}
