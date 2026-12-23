@@ -4,6 +4,7 @@ import { normalize } from './lexicon.ts';
 import { browserSpeech, type Capture, type SpeechOutcome, type SpeechProvider } from './speech.ts';
 
 interface GameInput {
+  settings(): { voiceConfirm: boolean; voiceWake: boolean };
   position(): Position;
   silence(active: boolean): void;
   play(move: Candidate): void;
@@ -261,9 +262,11 @@ export class VoicePanel {
       ? message ?? (this.capable ? 'Indian English · Download once to recognize speech on this device.' : 'Offline voice unavailable. Use HTTPS or play by touch or mouse.')
       : this.packNotice || (message ?? (this.pending ? this.prompt() : this.capture ? 'Listening…' :
         available ? 'Ready for a move' : 'Waiting for your turn…'));
-    element('hint').textContent = this.automatic
-      ? 'Start each phrase with “Wizard”. Say “Wizard confirm” or “Wizard cancel” after the preview.'
-      : 'Hold Space or press and hold the talk control. Say “Knight to F three”, then release.';
+    const { voiceWake, voiceConfirm } = this.game.settings();
+    element('hint').textContent = (this.automatic
+      ? (voiceWake ? 'Start each phrase with “Wizard”. ' : 'Say a move directly. Avoid background speech. ')
+      : 'Hold Space, say “Knight to F three”, then release. ') +
+      (voiceConfirm ? 'Confirm or cancel the preview.' : 'Clear moves play immediately.');
     const notice = offline ? 'Indian English · Audio stays on this device.' : this.local.checked ? 'On-device recognition only.' : 'Browser may process audio remotely.';
     element('privacy').textContent = this.panel.hasAttribute('data-compact')
       ? notice : notice + ' Game audio mutes while listening.';
@@ -329,7 +332,7 @@ export class VoicePanel {
         if (id !== this.generation) return;
         this.panel.setAttribute('data-listening', '');
         this.trigger.setAttribute('data-listening', '');
-        this.render(this.pending ? this.prompt() + ' · Listening' : this.automatic ? 'Listening · Say “Wizard, e four”' : 'Listening…');
+        this.render(this.pending ? this.prompt() + ' · Listening' : this.automatic && this.game.settings().voiceWake ? 'Listening · Say “Wizard, e four”' : 'Listening…');
       }, result => {
         if (id !== this.generation) return;
         this.generation++;
@@ -346,7 +349,7 @@ export class VoicePanel {
 
   private prompt() {
     const move = this.pending?.move;
-    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic ? ' · “Wizard confirm”' : '') : 'Choose a move below';
+    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic && this.game.settings().voiceWake ? ' · “Wizard confirm”' : '') : 'Choose a move below';
   }
 
   private valid(key: string) {
@@ -368,7 +371,8 @@ export class VoicePanel {
     this.silenceCount = 0;
     const phrases = result.final.map(t => normalize(t).toLowerCase());
     const wake = /^wizard[,\s]+/i;
-    if (this.automatic && !wake.test(phrases[0])) {
+    const requireWake = this.automatic && this.game.settings().voiceWake;
+    if (requireWake && !wake.test(phrases[0])) {
       this.render('Say “Wizard” before each command.');
       return this.schedule();
     }
@@ -380,7 +384,7 @@ export class VoicePanel {
       this.reset(this.automatic);
       this.render('Move cancelled.');
     } else if (this.pending?.move) {
-      if (lower.every(t => t === 'confirm') && (!this.automatic || phrases.every(t => wake.test(t)))) {
+      if (lower.every(t => t === 'confirm') && (!requireWake || phrases.every(t => wake.test(t)))) {
         return this.confirm(this.pending);
       }
       this.render(this.prompt());
@@ -388,7 +392,10 @@ export class VoicePanel {
       const answer = this.session.receive(this.game.position(), {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
       });
-      if ('move' in answer) this.preview(key, answer.move);
+      if ('move' in answer) {
+        this.preview(key, answer.move);
+        if (!this.pending) return;
+      }
       else if (answer.kind === 'ambiguous') {
         this.preview(key, undefined, answer.candidates);
         this.render(answer.ask === 'source' ? 'Which starting square?' :
@@ -402,6 +409,11 @@ export class VoicePanel {
   }
 
   private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
+    if (move && !this.game.settings().voiceConfirm && this.valid(key)) {
+      this.reset(this.automatic);
+      this.game.play(move);
+      return;
+    }
     const deadline = this.pending?.deadline ?? performance.now() + 15000;
     const pending = { key, move, deadline };
     this.pending = pending;
@@ -422,7 +434,7 @@ export class VoicePanel {
       add(choice.from + ' · ' + choice.san, () => {
         this.reset(this.automatic);
         this.preview(key, choice);
-        this.schedule();
+        if (this.pending) this.schedule();
       });
     }
     if (move) add('Confirm', () => this.confirm(pending)).id = 'voice-confirm';

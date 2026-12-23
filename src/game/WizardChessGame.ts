@@ -112,6 +112,8 @@ interface PersistedPreferences {
   orbitFeel: OrbitFeel;
   autoHideHud: boolean;
   boardHints: boolean;
+  voiceConfirm: boolean;
+  voiceWake: boolean;
   reducedMotion: boolean;
   timeControlSec: number;
   timeIncrementSec: number;
@@ -247,6 +249,8 @@ export class WizardChessGame {
     orbitFeel: 'smooth',
     autoHideHud: true,
     boardHints: true,
+    voiceConfirm: false,
+    voiceWake: false,
     reducedMotion: false,
     timeControlSec: 300,
     timeIncrementSec: 0,
@@ -1200,6 +1204,7 @@ export class WizardChessGame {
     this.setSwitchState('toggle-invert', this.controls.invertVertical);
     this.setSwitchState('toggle-cinematic-hud', this.prefs.autoHideHud);
     this.setSwitchState('toggle-board-hints', this.prefs.boardHints);
+    for (const key of ['voiceConfirm', 'voiceWake'] as const) this.setSwitchState('toggle-' + key, this.prefs[key]);
     this.setSwitchState('toggle-reduced-motion', this.prefs.reducedMotion);
   }
 
@@ -1551,6 +1556,7 @@ export class WizardChessGame {
       if (!this.matchStarted || this.mainMenuOpen || this.gameMode === 'online' || this.matchEnded ||
           this.reviewActive || document.querySelector('.modal-backdrop:not(.hidden)')) return;
       this.voice ??= new VoicePanel({
+        settings: () => this.prefs,
         position: () => ({
           chess: this.chess, matchId: String(this.voiceMatch), revision: this.voiceRevision,
           canMove: this.matchStarted && this.gameMode !== 'online' && !this.appEl.inert && !document.hidden &&
@@ -1829,6 +1835,13 @@ export class WizardChessGame {
       this.setSwitchState('toggle-cinematic-hud', this.prefs.autoHideHud);
       this.savePreferences();
     });
+    for (const key of ['voiceConfirm', 'voiceWake'] as const) {
+      document.getElementById('toggle-' + key)!.onclick = () => {
+        this.prefs[key] = !this.prefs[key];
+        this.setSwitchState('toggle-' + key, this.prefs[key]);
+        this.savePreferences();
+      };
+    }
     document.getElementById('toggle-board-hints')!.addEventListener('click', () => {
       this.audio.playUiSelect();
       this.prefs.boardHints = !this.prefs.boardHints;

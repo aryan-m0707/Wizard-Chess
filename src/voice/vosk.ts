@@ -3,11 +3,17 @@ import type { SpeechProvider, SpeechOutcome } from './speech.ts';
 
 // Restrict the acoustic decoder to commands, never to the current legal moves.
 // Unknown speech must remain rejectable, including during confirmation.
+const files = 'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel'.split(' ');
+const ranks = 'one two three four five six seven eight'.split(' ');
+const pieces = 'pawn knight horse bishop rook queen king n r q k'.split(' ');
 const vocabulary = JSON.stringify([
-  'wizard confirm cancel first second third fourth one two three four five six seven eight',
-  'pawn knight night bishop rook queen king castle short long side',
-  'move play please from to takes capture captures check checkmate promote',
-  'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel', '[unk]',
+  '[unk]', 'wizard confirm', 'wizard cancel', 'first one', 'second one', 'third one', 'fourth one',
+  'short castle', 'long castle', 'castle king side', 'castle queen side', 'check', 'checkmate',
+  'do not', 'no', 'stop', 'what if', 'i will see you at', 'please play', 'move from',
+  ...pieces.flatMap(p => ['wizard ' + p, 'move ' + p, 'my ' + p, 'promote to ' + p,
+    ...['to', 'from', 'takes', 'captures', 'moves to', 'goes to'].map(j => p + ' ' + j)]),
+  ...files.flatMap(f => [...ranks.map(r => f + ' ' + r), 'to ' + f, 'from ' + f,
+    'takes ' + f, 'captures ' + f, ...pieces.map(p => p + ' ' + f)]),
 ]);
 
 export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
@@ -32,7 +38,10 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
     supported: true, local: false,
     dispose: () => model.terminate(),
     listen(_options, ready, finish) {
-      const context = new AudioContext();
+      // Feed the model at its training rate across 44.1 and 48 kHz devices.
+      let context: AudioContext;
+      try { context = new AudioContext({ sampleRate: 16000 }); }
+      catch { context = new AudioContext(); }
       let stream: MediaStream | undefined;
       let node: AudioWorkletNode | undefined;
       let recognizer: KaldiRecognizer | undefined;
@@ -57,7 +66,9 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
         recognizer.retrieveFinalResult();
       }
       const input = navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+        // The game mutes its output during capture. Speech enhancement can
+        // suppress consonants in short file names and isolated rank numbers.
+        audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       }).then(audio => {
         if (done) audio.getTracks().forEach(track => track.stop());
         else stream = audio;

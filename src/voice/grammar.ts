@@ -75,7 +75,11 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   if (tokens.at(-1)?.toLowerCase() === 'please') tokens.pop();
   while (tokens.length && dict.prefixes.includes(tokens[0].toLowerCase())) tokens.shift();
   if (!tokens.length) return 'insufficient';
-  const command = tokens.join(' ');
+  // Some dictation engines join or hyphenate the file and rank, or
+  // lowercase SAN. Avoid changing the ambiguous pawn file "b".
+  const command = tokens.join(' ').replace(/\b([a-h])-([1-8])\b/gi, '$1$2')
+    .replace(/^([nrqk])(?=x?[a-h][1-8][+#]?$)/i, p => p.toUpperCase())
+    .replace(/^en (?=(?:to )?[a-h](?: |[1-8]))/i, 'knight ');
   const direct = notation(command);
   if (direct) return direct;
   const words = command.toLowerCase().replace(/([+#=])/g, ' $1 ').trim().split(/\s+/);
@@ -115,6 +119,11 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
     intent.cost += 2;
   }
   words.splice(-width);
+  // "E to E four" is the common split rendering of "E two, E four".
+  if (words.length === 2 && words[1] === 'to' && words[0] !== 'b' &&
+      lookup(dict.files, words[0]) === target[0]) {
+    return { ...intent, source: target[0] + '2' };
+  }
   const captureIndex = words.findIndex(word => dict.captures.includes(word));
   if (captureIndex !== -1) {
     intent.capture = true;

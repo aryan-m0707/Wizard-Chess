@@ -2,7 +2,7 @@
 class VoiceInput extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.samples = new Float32Array(2048);
+    this.samples = new Float32Array(512);
     this.offset = 0;
   }
   process(inputs) {
@@ -12,7 +12,7 @@ class VoiceInput extends AudioWorkletProcessor {
       this.samples[this.offset++] = sample;
       if (this.offset === this.samples.length) {
         this.port.postMessage(this.samples, [this.samples.buffer]);
-        this.samples = new Float32Array(2048);
+        this.samples = new Float32Array(512);
         this.offset = 0;
       }
     }

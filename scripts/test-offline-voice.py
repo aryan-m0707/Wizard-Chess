@@ -1,5 +1,5 @@
 """Production preview on 4185, Chromium browser path and synthetic WAV as arguments.
-The WAV should say "Wizard move pawn to E four", with silence before and after.
+The WAV should say "Knight to F three", with silence before and after.
 Only simulated audio devices are used.
 """
 from pathlib import Path
@@ -30,11 +30,7 @@ with sync_playwright() as p:
         page.wait_for_function("document.querySelector('#voice-privacy').textContent.includes('Indian English')")
         assert page.evaluate('window.progressSeen')
         page.click('#voice-auto')
-        page.wait_for_selector('#voice-confirm', timeout=14000)
-        assert 'e4' in page.inner_text('#voice-status')
-        assert page.evaluate('g.chess.history().length===0')
-        page.click('#voice-confirm')
-        page.wait_for_function("g.chess.history().join()==='e4' && !g.isAnimating")
+        page.wait_for_function("g.chess.history().join()==='Nf3' && !g.isAnimating",timeout=14000)
         page.click('#voice-close')
         assert page.evaluate('!g.audio.microphoneActive')
         page.route('**/india04.tar.gz', lambda route: route.abort())
@@ -48,9 +44,8 @@ with sync_playwright() as p:
         page.wait_for_selector('#voice-panel[data-listening]')
         page.wait_for_timeout(3000)
         page.keyboard.up('Space')
-        page.wait_for_selector('#voice-confirm')
-        assert 'e4' in page.inner_text('#voice-status')
+        page.wait_for_function("g.chess.history().join()==='Nf3' && !g.isAnimating",timeout=14000)
         assert not errors,errors
-        print('Synthetic WAV passed through local WASM, preview, confirmation and legal move.')
+        print('Knight to F three played directly via hands-free and Space.')
     finally:
         browser.close()
