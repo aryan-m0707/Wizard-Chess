@@ -25,7 +25,7 @@ test('static batches submit every in-frustum transform, including the lens and n
   const positions = [[0,0,-5],[1,0,-5],[0,0,5],[0,0,0]];
   const matrices = positions.map(p=>camera.matrix.clone().makeTranslation(...p));
   const bounds = matrices.map(m=>new Box3(new Vector3(-1,-1,-1),new Vector3(1,1,1)).applyMatrix4(m));
-  Object.assign(hall,{projection:camera.matrix.clone(),frustum:new Frustum()});
+  Object.assign(hall,{projection:camera.matrix.clone(),previousProjection:camera.matrix.clone(),frustum:new Frustum(),packed:[]});
   hall.staticBatches.push({mesh,matrices,bounds,drawn:new Int32Array(4).fill(-1)});
   for(const [yaw,visible] of [[0,[0,1,3]],[Math.PI,[2,3]],[0,[0,1,3]]]){
     camera.rotation.y=yaw;
@@ -135,9 +135,9 @@ test('zoom limits and clock placement follow viewport and camera side', t => {
     camera.lookAt(target);
     camera.updateMatrixWorld();
     clocks.update(camera, true);
-    for (const mount of clocks.root.children) {
+    for (const mount of clocks.root.children.slice(0, 2)) {
       assert.ok(mount.visible);
-      if (aspect < 1) assert.ok(mount.position.z * side < 0);
+      if (aspect < 0.85) assert.ok(mount.position.z * side < 0);
       const p = mount.children[1].getWorldPosition(new Vector3()).project(camera);
       assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1);
     }

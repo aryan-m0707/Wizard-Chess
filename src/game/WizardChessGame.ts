@@ -1467,6 +1467,8 @@ export class WizardChessGame {
       e.preventDefault();
       this.contextLost = true;
       this.voice?.close();
+      this.inkMotion?.cancel();
+      this.inkScenes?.cancel();
       this.animator.skipCapture();
       this.skipFrameSample = true;
       this.frameIntervals.length = 0;
@@ -1478,6 +1480,14 @@ export class WizardChessGame {
       this.warmedVariant = '';
       this.shadowDirty = true;
       this.skipFrameSample = true;
+      if (this.portraits) {
+        this.inkMotion?.cancel();
+        this.inkScenes?.cancel();
+        this.portraits.dispose();
+        this.portraits = new InkPortraits(this.renderer);
+        this.inkMotion = new InkMotion(this.canvas, this.portraits);
+        this.inkScenes = new InkScenes(this.canvas, this.portraits);
+      }
       this.applyGraphicsSettings(true);
       this.controls.update();
       this.syncClockVisuals();
