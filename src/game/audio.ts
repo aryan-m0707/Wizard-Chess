@@ -18,7 +18,16 @@ export type CombatCueKey =
   | 'queen_cast'
   | 'queen_beam'
   | 'queen_full'
-  | 'king_cleave';
+  | 'king_cleave'
+  | 'match_victory'
+  | 'match_defeat'
+  | 'match_draw'
+  | 'manhwa_panel_cutin'
+  | 'manhwa_hitstop_flash'
+  | 'manhwa_check_banner'
+  | 'manhwa_king_windup'
+  | 'manhwa_king_clash'
+  | 'manhwa_queen_sweep';
 
 const COMBAT_CUE_BASES: Record<CombatCueKey, string> = {
   pawn_draw: '/assets/audio/pawn_draw',
@@ -31,6 +40,15 @@ const COMBAT_CUE_BASES: Record<CombatCueKey, string> = {
   queen_beam: '/assets/audio/bishop_strike',
   queen_full: '/assets/audio/queen_full',
   king_cleave: '/assets/audio/king_cleave',
+  match_victory: '/assets/audio/match_victory',
+  match_defeat: '/assets/audio/match_defeat',
+  match_draw: '/assets/audio/match_draw',
+  manhwa_panel_cutin: '/assets/audio/manhwa_panel_cutin',
+  manhwa_hitstop_flash: '/assets/audio/manhwa_hitstop_flash',
+  manhwa_check_banner: '/assets/audio/manhwa_check_banner',
+  manhwa_king_windup: '/assets/audio/manhwa_king_windup',
+  manhwa_king_clash: '/assets/audio/manhwa_king_clash',
+  manhwa_queen_sweep: '/assets/audio/manhwa_queen_sweep',
 };
 
 type AudioExt = '.ogg' | '.m4a';
@@ -247,7 +265,7 @@ export class WizardAudio {
       { base: '/assets/audio/cathedral_wind', bus: 'ambient', gain: 0.28 },
       { base: '/assets/audio/hearth_crackle', bus: 'ambient', gain: 0.22 },
       { base: '/assets/audio/arcane_hum', bus: 'music', gain: 0.26 },
-      { base: '/assets/audio/cathedral_theme', bus: 'music', gain: 0.85 },
+      { base: '/assets/audio/main_theme', bus: 'music', gain: 0.85 },
     ];
 
     // Resolve codec capability once before downloading the larger music/ambience loops.
@@ -736,6 +754,8 @@ export class WizardAudio {
   }
 
   public playGameOver(victory: boolean): void {
+    const key = victory ? 'match_victory' : 'match_defeat';
+    if (this.playCombatCue(key, { gain: 0.9, channel: 'match_end', cooldownMs: 500 })) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -754,6 +774,7 @@ export class WizardAudio {
   }
 
   public playDrawChime(): void {
+    if (this.playCombatCue('match_draw', { gain: 0.9, channel: 'match_end', cooldownMs: 500 })) return;
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;

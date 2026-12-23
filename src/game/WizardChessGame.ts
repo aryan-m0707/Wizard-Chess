@@ -2528,6 +2528,9 @@ export class WizardChessGame {
       if (illustrated && this.portraits) {
         this.charge = new InkCapture(this.canvas,this.portraits,attacker,victim,
           this.effectiveQuality === 'low',reduced,this.gameMode === 'online',this.composition++,this.animator.speedMultiplier);
+        if (!reduced) {
+          this.audio.playCombatCue('manhwa_panel_cutin', { gain: 0.78, channel: 'manhwa_panel', cooldownMs: 250 });
+        }
         if (moveCamera) {
           const push = THREE.MathUtils.smoothstep(this.camera.aspect,.65,1.45);
           pose.pos.lerp(pose.target,(attacker.type === 'n' ? .21 : .11)*push);
@@ -2729,11 +2732,13 @@ export class WizardChessGame {
     this.updateHUD();
 
     if (this.chess.inCheck() && !this.chess.isCheckmate()) {
-      this.audio.playCheck();
       if (this.inkMotion) {
+        if (!this.audio.playCombatCue('manhwa_check_banner', { gain: 0.88, channel: 'manhwa_check', cooldownMs: 300 })) this.audio.playCheck();
         const square = this.findKingSquare(this.chess.turn());
         const king = square && this.pieceRigs.get(square);
         if (king) this.inkMotion.check(king,this.effectiveQuality === 'low',this.inkReduced);
+      } else {
+        this.audio.playCheck();
       }
     }
 

@@ -407,7 +407,16 @@ export class Capture {
     const rest = smooth(d,.06,.45);
     const brace = wind-strike, drive = strike-rest;
     this.move(t,d);
-    if (this.crosses(t,this.timing.charge)) this.audio.playSwordDraw();
+    if (this.crosses(t,this.timing.charge)) {
+      if (a.type === 'k') {
+        if (!this.audio.playCombatCue('manhwa_king_windup', { rate: this.rate, gain: 0.85, channel: 'combat_charge' })) this.audio.playSwordDraw();
+      } else {
+        this.audio.playSwordDraw();
+      }
+    }
+    if (a.type === 'q' && this.crosses(t,this.timing.release)) {
+      this.audio.playCombatCue('manhwa_queen_sweep', { rate: this.rate, gain: 0.9, channel: 'combat_strike' });
+    }
     switch (a.type) {
       case 'p': {
         const cut = smooth(t,.28,.48)-strike;
@@ -452,6 +461,8 @@ export class Capture {
     if (d<0 || this.shattered) return;
     if (this.previous<this.hit) {
       v.animState = 'hit';
+      if (a.type === 'n') this.audio.playCombatCue('manhwa_hitstop_flash', { rate: this.rate, gain: 0.88, channel: 'manhwa_hitstop' });
+      else if (a.type === 'k') this.audio.playCombatCue('manhwa_king_clash', { rate: this.rate, gain: 0.92, channel: 'combat_strike' });
       this.audio.playShatter();
     }
     const recoil = this.ink?.reduced ? 0 : smooth(d,0,.13);
