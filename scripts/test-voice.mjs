@@ -3,9 +3,30 @@ import assert from 'node:assert/strict';
 import { Chess, validateFen } from 'chess.js';
 import { interpret } from '../src/voice/interpret.ts';
 import { english } from '../src/voice/lexicon.ts';
-import { CommandSession, positionKey } from '../src/voice/session.ts';
+import { CommandSession, positionKey, hints } from '../src/voice/session.ts';
 import { positions, rows } from './voice-corpus.mjs';
 import { Fragments } from '../src/voice/fragments.ts';
+
+test('position hints, unseen phonetic routes and overlapping endpoints', () => {
+  const chess = new Chess();
+  assert.ok(hints(chess).includes('g one to f three'));
+  assert.ok(!hints(chess).includes('knight to f six'));
+  for (const phrase of ['from golf one to foxtrot tree', 'night to foxtrot free', 'knight g one to f three']) {
+    assert.equal(interpret(chess, phrase).move.san, 'Nf3', phrase);
+  }
+  chess.move('Nf3');
+  assert.ok(hints(chess).includes('knight to f six'));
+  assert.equal(interpret(chess, 'golf eight to foxtrot sic').move.san, 'Nf6');
+  const f = new Fragments();
+  assert.equal(f.read('knight', false, 0), undefined);
+  assert.equal(f.read('knight to f', false, 1200), undefined);
+  assert.equal(f.read('f three', false, 2800).text, 'knight to f three');
+  assert.equal(f.read('g one to', false, 4000), undefined);
+  assert.equal(f.read('to f three', false, 5200).text, 'g one to f three');
+  const check = new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
+  assert.equal(interpret(check, 'king delta eight').move.san, 'Kd8');
+  assert.equal(interpret(check, 'king bravo eight').kind, 'invalid');
+});
 
 test('spoken B/D confusion preserves legal readings and limits king recovery to check', () => {
   function say(chess, text, uncertain = false, alternatives = []) {
@@ -15,6 +36,7 @@ test('spoken B/D confusion preserves legal readings and limits king recovery to 
   const checked = new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
   for (const text of ['b8', 'b eight', 'king b eight', 'king to b8']) {
     assert.equal(say(checked, text).move.san, 'Kd8');
+    assert.equal(say(checked, text).move.review, true);
   }
   assert.equal(say(checked, 'b8', false, ['king f eight']).kind, 'invalid');
   assert.equal(say(checked, 'rook b8').kind, 'invalid');

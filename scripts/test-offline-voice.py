@@ -31,8 +31,28 @@ with sync_playwright() as p:
         page.click('#voice-engine')
         page.wait_for_function("document.querySelector('#voice-privacy').textContent.includes('Indian English')")
         assert page.evaluate('window.progressSeen')
+        page.evaluate("""() => {
+          const button = document.querySelector('#voice-auto')
+          const panel = document.querySelector('#voice-panel')
+          const move = g.chess.move.bind(g.chess)
+          const times = window.voiceTimes = {}
+          button.addEventListener('click', () => times.start = performance.now(), {capture:true})
+          new MutationObserver(() => {
+            if (panel.hasAttribute('data-listening')) times.ready ??= performance.now() - times.start
+          }).observe(panel,{attributes:true,attributeFilter:['data-listening']})
+          g.chess.move = (...args) => {
+            const before = performance.now()
+            const result = move(...args)
+            times.board = performance.now() - times.start
+            times.apply = performance.now() - before
+            return result
+          }
+        }""")
         page.click('#voice-auto')
         page.wait_for_function("g.chess.history().join()==='Nf3' && !g.isAnimating",timeout=14000)
+        print('Synthetic Nf3 milliseconds', page.evaluate("""() => ({
+          ...voiceTimes, animated: performance.now()-voiceTimes.start
+        })"""))
         page.click('#voice-close')
         assert page.evaluate('!g.audio.microphoneActive')
         page.route('**/india04.tar.gz', lambda route: route.abort())

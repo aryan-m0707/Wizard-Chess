@@ -74,6 +74,9 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   const tokens = text.split(' ');
   if (tokens.length > 18) return 'unsupported';
   if (tokens.at(-1)?.toLowerCase() === 'please') tokens.pop();
+  if (tokens[0]?.toLowerCase() === 'from' &&
+      (square(tokens.slice(1, 2).map(t => t.toLowerCase()), dict) ||
+       square(tokens.slice(1, 3).map(t => t.toLowerCase()), dict)) && tokens.length >= 4) tokens.shift();
   while (tokens.length && dict.prefixes.includes(tokens[0].toLowerCase())) tokens.shift();
   if (!tokens.length) return 'insufficient';
   // Some dictation engines join or hyphenate the file and rank, or

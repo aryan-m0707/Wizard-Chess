@@ -24,28 +24,50 @@ export interface Transcript {
   uncertain?: boolean;
 }
 
-// Restrict sound-alike recovery to live speech, never typed notation or
-// replies to a pending choice. Keep the spoken rank and any explicit piece.
+const ranks = 'one two three four five six seven eight'.split(' ');
+const pieces = { p:'pawn', n:'knight', b:'bishop', r:'rook', q:'queen', k:'king' };
+const spoken = (sq: string) => sq[0] + ' ' + ranks[Number(sq[1])-1];
+
+export function hints(chess: Chess) {
+  const phrases = new Set<string>();
+  for (const m of chess.moves({verbose:true})) {
+    const target = spoken(m.to);
+    const join = m.captured ? ' takes ' : ' to ';
+    phrases.add((m.piece === 'p' && m.captured ? m.from[0] : pieces[m.piece]) + join + target);
+    phrases.add(spoken(m.from) + join + target);
+    if (m.isKingsideCastle() || m.isQueensideCastle()) phrases.add(m.isKingsideCastle() ? 'castle king side' : 'castle queen side');
+  }
+  return [...phrases].slice(0, 128);
+}
+
+// One acoustic ambiguity at a time. Do not rewrite source, capture,
+// promotion, or check constraints. NATO files are explicit.
+const groups = ['bd', 'ceg', 'bg', 'de', 'ah'];
 function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
   const result = interpret(chess, event.text, event.alternatives, dict);
-  const match = /^(king (?:to )?)?([bd]) ?([1-8]|one|two|three|four|five|six|seven|eight)$/i.exec(normalize(event.text));
-  if (!match || event.alternatives?.length) return result;
-  const [, king, file, rank] = match;
-  const other = (file.toLowerCase() === 'b' ? 'd' : 'b') + ' ' + rank;
-  if ('move' in result) {
-    if (!event.uncertain) return result;
-    const second = interpret(chess, (king ?? '') + other, [], dict);
-    return 'move' in second ? resolve([result.move, second.move]) : result;
-  }
-  if (result.kind !== 'invalid' || !chess.inCheck()) return result;
+  if (result.kind === 'ambiguous' || event.alternatives?.length || result.kind !== 'invalid' && !('move' in result)) return result;
+  const match = /^(?:(pawn|king|queen|rook|knight|night|horse|bishop) (?:to )?)?([a-h]) ?([1-8]|one|two|three|four|five|six|seven|eight)$/i.exec(normalize(event.text));
+  if (!match) return result;
+  const [, name, file, rank] = match;
   const heard = square([file.toLowerCase(), rank.toLowerCase()], dict);
   if (!heard) return result;
-  const exact = chess.moves({ verbose: true }).filter(m => m.to === heard);
-  if (exact.length) {
-    if (king || exact.some(m => m.piece !== 'k')) return result;
-    return interpret(chess, 'king ' + heard, ['king ' + other], dict);
+  const recovery = !('move' in result);
+  if (recovery && (!chess.inCheck() || name && name.toLowerCase() !== 'king')) return result;
+  if (!recovery && !event.uncertain) return result;
+  const legal = chess.moves({verbose:true});
+  if (recovery && legal.some(m => m.to === heard && m.piece !== 'k')) return result;
+  const piece = 'move' in result ? legal.find(m => m.san === result.move.san)?.piece : 'k';
+  const candidates = new Map<string,Candidate>();
+  if ('move' in result) candidates.set(result.move.san,result.move);
+  for (const m of legal) {
+    if (m.piece !== piece || m.promotion || !name && !recovery && m.captured) continue;
+    const similarFile = m.to[1] === heard[1] && groups.some(group => group.includes(heard[0]) && group.includes(m.to[0]));
+    if (m.to !== heard && !similarFile) continue;
+    candidates.set(m.san, {from:m.from,to:m.to,san:m.san,score:40,alternative:1});
   }
-  return interpret(chess, 'king ' + other, [], dict);
+  const decision = resolve([...candidates.values()]);
+  if ('move' in decision && recovery) decision.move.review = true;
+  return decision;
 }
 
 function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexicon): Result {

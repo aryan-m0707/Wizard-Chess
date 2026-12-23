@@ -2,7 +2,7 @@ import { Model, type KaldiRecognizer } from 'vosk-browser';
 import { Fragments } from './fragments.ts';
 import type { SpeechProvider, SpeechOutcome } from './speech.ts';
 
-// Restrict the acoustic decoder to commands, never to the current legal moves.
+// Keep the full command vocabulary alongside position hints.
 // Unknown speech must remain rejectable, including during confirmation.
 const files = 'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel'.split(' ');
 const ranks = 'one two three four five six seven eight'.split(' ');
@@ -10,7 +10,7 @@ const pieces = 'pawn knight horse bishop rook queen king n r k'.split(' ');
 // Bias "take" after a source file. Giving it equal weight before every
 // file encourages the decoder to split "takes E" into "take C".
 const captures = ['takes', 'captures', 'capture', 'x', 'into'];
-const vocabulary = JSON.stringify([
+const vocabulary = [
   '[unk]', 'wizard confirm', 'wizard cancel', 'first one', 'second one', 'third one', 'fourth one',
   'short castle', 'long castle', 'castle king side', 'castle queen side', 'check', 'checkmate',
   'castle kings side', 'kings side castle', 'castle queens side', 'queens side castle',
@@ -27,7 +27,7 @@ const vocabulary = JSON.stringify([
   ...files.flatMap(f => [...ranks.map(r => f + ' ' + r), 'to ' + f, 'from ' + f,
     'on ' + f, ...[...captures, ...pieces].map(p => p + ' ' + f)]),
   ...ranks.flatMap(r => [r + ' captures', r + ' to']),
-]);
+];
 
 export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
   const model = new Model('/voice/india04.tar.gz', -1);
@@ -50,7 +50,7 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
   return {
     supported: true, local: false,
     dispose: () => model.terminate(),
-    listen({ handsFree, clarifying }, ready, finish) {
+    listen({ handsFree, clarifying, hints = [] }, ready, finish) {
       // Feed the model at its training rate across 44.1 and 48 kHz devices.
       let context: AudioContext;
       try { context = new AudioContext({ sampleRate: 16000 }); }
@@ -61,10 +61,12 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
       let done = false;
       let stopping = false;
       let timer = 0;
+      let flushTimer = 0;
       function end(outcome?: SpeechOutcome) {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        clearTimeout(flushTimer);
         stream?.getTracks().forEach(track => track.stop());
         node?.port.close();
         node?.disconnect();
@@ -77,7 +79,8 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
         stopping = true;
         if (!recognizer) return queueMicrotask(() => end({ error: 'no-speech' }));
         // Drain the last partial worklet block before finalizing a short rank.
-        node!.port.postMessage('flush');
+        // Allow the input pipeline to deliver the last consonant on keyup.
+        flushTimer = window.setTimeout(() => node?.port.postMessage('flush'), 120);
       }
       const input = navigator.mediaDevices.getUserMedia({
         // The game mutes its output during capture. Speech enhancement can
@@ -90,31 +93,34 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
       Promise.all([input, context.resume(), context.audioWorklet.addModule('/voice/input.js')]).then(() => {
         if (done || !stream) return;
         stream.getAudioTracks()[0].onended = () => end({ error: 'audio-capture' });
-        const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, vocabulary);
+        const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...vocabulary, ...hints]));
         decoder.setWords(true);
         const fragments = new Fragments();
         decoder.on('error', () => end({ error: 'decoder' }));
         // Age the spoken phrase, not the silence before it. Partials never play.
         let began: number | undefined;
-        if (handsFree) decoder.on('partialresult', msg => {
+        decoder.on('partialresult', msg => {
           if (msg.event === 'partialresult' && msg.result.partial) began ??= performance.now();
         });
         decoder.on('result', msg => {
           if (done || msg.event !== 'result') return;
           const raw = msg.result.text.trim();
-          const weak = msg.result.result?.some(w => /^[bdeq]$/.test(w.word) && w.conf < 0.85) ?? false;
+          const scores = msg.result.result?.map(w => w.conf) ?? [];
+          const confidence = scores.length ? [Math.min(...scores)] : [];
+          const weak = confidence[0] < 0.78;
           const now = performance.now();
+          const recognitionMs = began === undefined ? undefined : now - began;
           const fresh = began === undefined || now - began < 15000;
           began = undefined;
-          if (!fresh) return;
+          if (!fresh) { if (stopping) end({ error: 'no-speech' }); return; }
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
           if (!phrase && !stopping) return;
           const text = phrase?.text;
           if (handsFree && !stopping) {
-            if (text) finish({ final: [text], ongoing: true, uncertain: phrase?.uncertain });
+            if (text) finish({ final: [text], ongoing: true, confidence, recognitionMs, uncertain: phrase?.uncertain });
             return;
           }
-          if (text || stopping) end(text ? { final: [text], uncertain: phrase?.uncertain } : { error: 'no-speech' });
+          if (text || stopping) end(text ? { final: [text], confidence, recognitionMs, uncertain: phrase?.uncertain } : { error: 'no-speech' });
         });
         node = new AudioWorkletNode(context, 'voice-input');
         node.port.onmessage = e => {

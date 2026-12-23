@@ -307,3 +307,9 @@ Only the confirmation preference triggers previews. Single-reading B/D speech ca
 ### 2026-12-23 — Phase 9C checkpoint
 
 Baseline 245c1ce uses static speech hints, a B/D exception and independent browser sessions. Preserve the prior voice controls and position guards.
+
+### 2026-12-23 — Phase 9C speech accuracy
+
+Position-scoped phrases supplement offline grammar and browser hints. Phonetic candidates keep legal constraints. Uncertain readings request review and ambiguous routes require a choice. Added overlap handling, hands-free duplicate suppression, a short release drain and local development diagnostics via ?voiceDebug=1.
+
+Production build, 48 tests and Edge browser regression passed. The 351 text cases matched expected outcomes with median 4.2 ms and p95 15.9 ms. Simulated Brave Indian English Vosk decoded 5/5 clean commands both with and without test hints. With hints the median first partial to final was 1.69 s. Speed, reduced volume and pink noise yielded 4/5 with processing on or off. Hazel and Zira samples yielded 9/10 including all four NATO targets. D four became G four at low confidence. Edge lacked local packs and returned no speech on the en-IN retry without hints. One synthetic Nf3 run measured 247 ms to ready, 3633 ms from click to board including recorded silence and 4777 ms through animation. Space replay passed. These small synthetic samples cannot estimate live speaker accuracy.

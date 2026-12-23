@@ -1,4 +1,5 @@
-import { CommandSession, positionKey, type Position } from './session.ts';
+import { Fragments } from './fragments.ts';
+import { CommandSession, hints, positionKey, type Position } from './session.ts';
 import type { Candidate } from './interpret.ts';
 import { normalize } from './lexicon.ts';
 import { browserSpeech, type Capture, type SpeechOutcome, type SpeechProvider } from './speech.ts';
@@ -56,7 +57,35 @@ export class VoicePanel {
   private capture?: Capture;
   private released = false;
   private packNotice = '';
+  private diagnostic?: HTMLElement;
+  private fragments = new Fragments();
+  private lastFinal?: { key: string; text: string; time: number };
+  private hintKey = '';
+  private phrases: string[] = [];
   private generation = 0;
+
+  private trace(stage: string, data: unknown) {
+    if (!import.meta.env.DEV || !location.search.includes('voiceDebug')) return;
+    if (!this.diagnostic) {
+      const box = document.createElement('pre');
+      box.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:9999;background:#12131bf5;color:#ffe7b5;padding:10px;max-width:min(410px,90vw);max-height:32vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.4 monospace';
+      this.diagnostic = document.body.appendChild(box);
+    }
+    const lines = this.diagnostic.textContent?.split('\n').slice(0, 7) ?? [];
+    this.diagnostic.textContent = [stage + ' ' + JSON.stringify(data), ...lines].join('\n');
+  }
+
+  private execute(move: Candidate) {
+    const start = performance.now();
+    try {
+      this.game.play(move);
+      if (this.game.position().chess.history().at(-1) !== move.san) throw Error();
+      this.trace('Executed', { san: move.san, dispatchMs: performance.now() - start });
+    } catch {
+      this.trace('Execution failed', move.san);
+      this.fail('Move could not be played. Check the position.');
+    }
+  }
   private sequence = 0;
   private automatic = false;
   private retry = 0;
@@ -216,6 +245,9 @@ export class VoicePanel {
     if (this.panel.hidden) return;
     const returnFocus = this.panel.contains(document.activeElement);
     this.reset();
+    this.diagnostic?.remove();
+    this.diagnostic = undefined;
+    this.lastFinal = undefined;
     this.panel.hidden = true;
     this.releaseLater();
     this.trigger.setAttribute('aria-expanded', 'false');
@@ -273,12 +305,14 @@ export class VoicePanel {
   }
 
   private reset(keepHandsFree = false) {
+    this.lastFinal = undefined;
     this.spaceDown = false;
     this.generation++;
     clearTimeout(this.retry);
     clearTimeout(this.watchdog);
     clearTimeout(this.expiry);
     this.pending = undefined;
+    this.fragments = new Fragments();
     this.session = new CommandSession();
     this.actions.replaceChildren();
     this.automatic = keepHandsFree;
@@ -296,7 +330,7 @@ export class VoicePanel {
     if (!restarting) this.game.silence(false);
   }
 
-  private schedule(delay = 450) {
+  private schedule(delay = this.useNative ? 450 : 160) {
     clearTimeout(this.retry);
     if (!this.capture && (this.automatic || (this.pending && !this.pending.move)) && this.game.position().canMove) {
       this.retry = window.setTimeout(() => this.listen(), delay);
@@ -307,6 +341,7 @@ export class VoicePanel {
     if (!this.capture || this.automatic || this.released) return;
     this.released = true;
     this.talk.textContent = 'Processing…';
+    this.status.textContent = 'Processing…';
     this.capture.stop();
     clearTimeout(this.watchdog);
     this.watchdog = window.setTimeout(() => this.fail('Speech timed out. Please retry.'), 4000);
@@ -327,10 +362,15 @@ export class VoicePanel {
     const started = performance.now();
     this.game.silence(true);
     try {
+      if (this.hintKey !== key) {
+        this.phrases = hints(current.chess);
+        this.hintKey = key;
+      }
       const continuous = this.automatic && this.provider === this.offline;
       this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked,
-        handsFree: this.automatic, clarifying: () => !!this.pending }, () => {
+        handsFree: this.automatic, hints: this.phrases, clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;
+        this.trace('Listening', { startupMs: performance.now() - started, phrases: this.phrases.length });
         if (continuous) clearTimeout(this.watchdog);
         this.panel.setAttribute('data-listening', '');
         this.trigger.setAttribute('data-listening', '');
@@ -374,14 +414,29 @@ export class VoicePanel {
 
   private handle(key: string, result: SpeechOutcome) {
     if (!this.valid(key)) return this.fail('Position changed or move expired.');
+    this.trace('error' in result ? 'Recognition failed' : 'Recognition', result);
     if ('error' in result) {
       if (result.error === 'network' || result.error === 'service-not-allowed') this.panel.setAttribute('data-recovery', '');
+      if (result.error === 'phrases-not-supported' && this.automatic) {
+        this.render('Restarting without browser speech hints…');
+        return this.schedule();
+      }
       if (result.error === 'no-speech' && (this.automatic || this.pending)) {
         this.render('No speech heard. Listening again…');
         return this.schedule(800);
       }
       return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
     }
+    if (this.useNative && this.automatic && !this.pending && result.final.length === 1) {
+      const raw = normalize(result.final[0]);
+      const phrase = this.fragments.read(raw.toLowerCase(), !!result.uncertain, performance.now());
+      if (!phrase) {
+        this.render('Listening for the rest…');
+        return this.schedule(160);
+      }
+      if (phrase.text !== raw.toLowerCase()) result.final[0] = phrase.text;
+      result.uncertain = phrase.uncertain;
+    } else this.fragments = new Fragments();
     const phrases = result.final.map(t => normalize(t).toLowerCase());
     const wake = /^wizard[,\s]+/i;
     const requireWake = this.automatic && this.game.settings().voiceWake;
@@ -397,16 +452,25 @@ export class VoicePanel {
       this.reset(this.automatic);
       this.render('Move cancelled.');
     } else if (this.pending?.move) {
-      if (lower.every(t => t === 'confirm') && (!requireWake || phrases.every(t => wake.test(t)))) {
+      if (!result.uncertain && lower.every(t => t === 'confirm') && (!requireWake || phrases.every(t => wake.test(t)))) {
         return this.confirm(this.pending);
       }
       this.render(this.prompt());
     } else {
+      const time = performance.now();
+      if (this.automatic && this.lastFinal?.key === key && this.lastFinal.text === lower[0] && time - this.lastFinal.time < 900) {
+        this.trace('Rejected', 'duplicate final');
+        return this.schedule();
+      }
+      this.lastFinal = { key, text: lower[0], time };
+      this.render('Processing…');
       const answer = this.session.receive(this.game.position(), {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
         uncertain: result.uncertain,
       });
+      this.trace('Parser', { ms: performance.now() - time, answer });
       if ('move' in answer) {
+        answer.move.review ||= result.uncertain;
         this.preview(key, answer.move);
         if (!this.pending) return;
       }
@@ -430,10 +494,10 @@ export class VoicePanel {
   }
 
   private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
-    if (move && !this.game.settings().voiceConfirm) {
+    if (move && !move.review && !this.game.settings().voiceConfirm) {
       if (!this.valid(key)) return this.fail('Position changed or move expired.');
       this.reset(this.automatic);
-      this.game.play(move);
+      this.execute(move);
       return;
     }
     const deadline = this.pending?.deadline ?? performance.now() + 15000;
@@ -471,6 +535,6 @@ export class VoicePanel {
   private confirm(pending: NonNullable<VoicePanel['pending']>) {
     if (!pending.move || this.pending !== pending || !this.valid(pending.key)) return this.fail('Move expired.');
     this.reset(this.automatic);
-    this.game.play(pending.move);
+    this.execute(pending.move);
   }
 }

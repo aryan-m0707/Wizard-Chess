@@ -7,6 +7,7 @@ export interface Candidate {
   to: Move['to'];
   promotion?: 'q' | 'r' | 'b' | 'n';
   san: string;
+  review?: boolean;
   score: number;
   alternative: number;
 }

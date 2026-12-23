@@ -28,13 +28,13 @@ export const english: Lexicon = {
     h: 'h', aitch: 'h', haitch: 'h', hach: 'h', hotel: 'h',
   },
   ranks: {
-    one: '1', won: '1', two: '2', too: '2', to: '2', three: '3', tree: '3', threee: '3',
-    four: '4', for: '4', fore: '4', five: '5', faiv: '5', six: '6', siks: '6',
+    one: '1', won: '1', two: '2', too: '2', to: '2', three: '3', tree: '3', free: '3', threee: '3',
+    four: '4', for: '4', fore: '4', five: '5', faiv: '5', six: '6', siks: '6', sic: '6',
     seven: '7', eight: '8', ate: '8',
   },
   pieces: {
-    k: 'k', king: 'k', q: 'q', queen: 'q', r: 'r', rook: 'r',
-    b: 'b', bishop: 'b', n: 'n', knight: 'n', night: 'n', nite: 'n', horse: 'n', p: 'p', pawn: 'p',
+    k: 'k', king: 'k', q: 'q', queen: 'q', r: 'r', rook: 'r', rukh: 'r',
+    b: 'b', bishop: 'b', n: 'n', knight: 'n', night: 'n', nights: 'n', nite: 'n', horse: 'n', p: 'p', pawn: 'p',
   },
   captures: ['takes', 'take', 'capture', 'captures', 'x', 'into'],
   joins: ['to', 'onto', 'goes to', 'moves to', 'move to', 'two', 'too'],

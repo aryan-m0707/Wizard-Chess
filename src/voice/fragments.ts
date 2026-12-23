@@ -6,6 +6,7 @@ const piece = '(?:knight|bishop|king|queen|rook|pawn|horse|n|r|q|k)';
 const verb = '(?:takes?|captures?|x|into|to)';
 const prefix = new RegExp('^(?:wizard )?(?:' + file + '|' + piece + '(?: ' + file + ')?|(?:' +
   piece + '|' + file + ') ' + verb + '(?: on)?(?: ' + file + ')?|(?:king|queen)s? side)$');
+const coordinatePrefix = new RegExp('^(?:wizard )?(?:' + piece + ' )?(?:from )?' + file + ' ' + rank + ' ' + verb + '(?: ' + file + ')?$');
 const missingVerb = new RegExp('^(wizard )?(' + file + ') (' + file + ' ' + rank + ')$');
 const continuation = new RegExp('^(?:' + file + '|' + rank + '|' + verb + '|on|castle)(?: |$)');
 const newMove = new RegExp('^' + file + ' ' + verb + ' ');
@@ -16,11 +17,15 @@ export class Fragments {
   read(text: string, uncertain: boolean, now: number) {
     const previous = this.held;
     this.held = undefined;
-    if (previous && now < previous.until && continuation.test(text) && !newMove.test(text)) {
-      text = previous.text + ' ' + text;
+    if (previous && now < previous.until && (text.startsWith(previous.text + ' ') || continuation.test(text) && !newMove.test(text))) {
+      const before = previous.text.split(' ');
+      const after = text.split(' ');
+      let overlap = Math.min(before.length, after.length);
+      while (overlap && before.slice(-overlap).join(' ') !== after.slice(0, overlap).join(' ')) overlap--;
+      text = [...before, ...after.slice(overlap)].join(' ');
       uncertain ||= previous.uncertain;
     }
-    if (prefix.test(text)) {
+    if (prefix.test(text) || coordinatePrefix.test(text)) {
       this.held = { text, until: now + 3200, uncertain };
       return;
     }

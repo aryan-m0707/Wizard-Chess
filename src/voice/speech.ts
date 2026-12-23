@@ -1,4 +1,4 @@
-export type SpeechOutcome = { final: string[]; ongoing?: boolean; uncertain?: boolean } | { error: string };
+export type SpeechOutcome = { final: string[]; ongoing?: boolean; uncertain?: boolean; confidence?: number[]; recognitionMs?: number } | { error: string };
 export interface Capture {
   stop(): void;
   abort(): void;
@@ -9,7 +9,7 @@ export interface SpeechProvider {
   local: boolean;
   localStatus?(lang: string): Promise<string>;
   install?(lang: string): Promise<boolean>;
-  listen(options: { lang: string; local: boolean; handsFree: boolean; clarifying: () => boolean }, ready: () => void,
+  listen(options: { lang: string; local: boolean; hints?: string[]; handsFree: boolean; clarifying: () => boolean }, ready: () => void,
          finish: (result: SpeechOutcome) => void): Capture;
 }
 
@@ -54,7 +54,7 @@ export function browserSpeech(host: SpeechHost = window): SpeechProvider {
       ? lang => Recognizer.install!({ langs: [lang], processLocally: true }) : undefined,
     localStatus: Recognizer?.available
       ? lang => Recognizer.available!({ langs: [lang], processLocally: true }) : undefined,
-    listen({ lang, local }, ready, finish) {
+    listen({ lang, local, hints = [] }, ready, finish) {
       if (!Recognizer || !this.supported || busy) throw Error('unavailable');
       const mic = new Recognizer();
       mic.lang = lang;
@@ -70,7 +70,7 @@ export function browserSpeech(host: SpeechHost = window): SpeechProvider {
       if (bias && Phrase && 'phrases' in mic) {
         try {
           mic.phrases = ['wizard', 'pawn', 'knight', 'bishop', 'rook', 'queen', 'king',
-            'castle', 'kingside', 'queenside', 'takes', 'take', 'captures', 'promote'].map(word => new Phrase(word, 2));
+            'castle', 'kingside', 'queenside', 'takes', 'take', 'captures', 'promote', ...hints].map(word => new Phrase(word, 2));
         } catch { bias = false; }
       }
 
@@ -88,7 +88,9 @@ export function browserSpeech(host: SpeechHost = window): SpeechProvider {
           if ('final' in outcome && outcome.final.join('\n') !== final.join('\n')) outcome = { error: 'multiple' };
           return;
         }
-        outcome = final[0] ? { final } : { error: 'no-speech' };
+        const confidence = Array.from(results[0], alt => alt.confidence).slice(0, 3);
+        outcome = !final[0] ? { error: 'no-speech' } : Number.isFinite(confidence[0])
+          ? { final, confidence, uncertain: confidence[0] > 0 && confidence[0] < 0.78 } : { final };
       };
       mic.onerror = ({ error }) => {
         if (error === 'phrases-not-supported') bias = false;
