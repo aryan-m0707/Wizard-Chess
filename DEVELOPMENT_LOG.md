@@ -279,3 +279,7 @@ Baseline 59eb0b4 cuts off listening after four silent attempts and closes voice 
 ### 2026-12-23 — Hands-free listening and knight captures
 
 Offline hands-free now retains the microphone through silence and retries. Camera movement leaves voice open. Piece input pauses recognition and Space release drains the last audio block. Expanded capture phrases and added feedback for rejected transcripts. Verified the production build, 44 tests, 348 transcript cases and 1,538 notation round trips. Edge passed six viewport checks and five consecutive empty browser sessions with simulated speech. The Medium idle sample measured 46.8 FPS, 33.5 ms p95 and 253 draws. Brave played Nf3 via Space and hands-free, then in a separate position sustained one stream through 46 seconds of silence and a rejection before Nxe5. Synthetic speech still sometimes lost a rank or confused E with C or G in isolation. “Takes on E five” decoded reliably in these samples. Live speaker accuracy remains unmeasured.
+
+### 2026-12-23 — Split speech checkpoint
+
+At 05c6a27 each offline endpoint is interpreted independently. A pause after a file can leave the destination isolated.
