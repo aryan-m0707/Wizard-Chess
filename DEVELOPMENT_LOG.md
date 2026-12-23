@@ -295,3 +295,7 @@ At 0ebd2e4 the parser rejects captures when the destination file drops out. Pres
 ### 2026-12-23 — Missing destination files
 
 Match pawn file plus explicit capture and rank against legal moves. Both knight formats and capture ambiguity passed in 46 tests. Production build passed. Edge with simulated finals requested a destination for two captures and played bxa3 after A three.
+
+### 2026-12-23 — Confirmation checkpoint
+
+At e74aa52 uncertain transcripts can force a preview even with confirmation disabled. Preserve distinct legal choices.
