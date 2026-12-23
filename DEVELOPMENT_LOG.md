@@ -416,3 +416,7 @@ The White King has a sapphire mantle, pale armor, bright gilding and cyan crown 
 Production build and 23 targeted Node tests passed. Edge verified preference persistence, camera freeze, cancellation, an illegal premove after check, and Knight underpromotion. Two clients played 1. e4 d5 2. exd5 Nf6 with Black holding the Knight through the capture. The camera position, orientation and projection held and the clients agreed on the server's position and clocks.
 
 Reviewed both King portraits and the board at 1440×900, 820×720 and 390×844 in headless Edge. Short Manhwa idle samples at 1280×720 on Intel Iris Xe ranged from 50.72–56.69 FPS before and 52.05–59.67 FPS after. Draw calls were 222/254/267 before and 222/254/266 after on Low/Medium/High. Geometry and texture counts matched on every tier. These single samples do not establish an FPS improvement.
+
+### 2026-12-23 — Sculta asset checkpoint
+
+The branch at 556830a includes the latest combat audio. Stage new art as a separate asset for a one-unit tile, with the existing GLBs and live game bindings preserved. Verify the exported topology and inspect the shape from gameplay and attack cameras.
