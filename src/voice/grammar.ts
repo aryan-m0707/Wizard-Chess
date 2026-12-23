@@ -5,6 +5,7 @@ export interface Intent {
   piece?: PieceSymbol;
   source?: string;
   destination?: string;
+  destinationFile?: string;
   destinationRank?: string;
   capture?: boolean;
   victim?: PieceSymbol;
@@ -120,17 +121,35 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   const width = square(words.slice(-1), dict) ? 1 : 2;
   const target = square(words.slice(-width), dict);
   if (!target) {
-    // "B takes three" supplies a pawn file and rank. Never replace an
-    // explicitly spoken destination or treat a trailing "to" as two.
-    const source = lookup(dict.files, words[0]);
-    const lastWord = words.at(-1)!;
-    const destinationRank = rank(lastWord, dict);
-    if (source && dict.captures.includes(words[1]) && destinationRank && lastWord !== 'to' &&
-        (words.length === 3 || (words.length === 4 && words[2] === 'on'))) {
-      return { ...intent, piece: 'p', source, capture: true, destinationRank };
+    // Support rank-omitted pawn captures such as "D takes E", "D takes on E",
+    // "E captures D", "D pawn takes E", "D4 takes E", and "B takes three".
+    const sq1 = square(words.slice(0, 1), dict);
+    const sq2 = !sq1 && words.length >= 3 ? square(words.slice(0, 2), dict) : undefined;
+    const sourceSq = sq1 ?? sq2;
+    const capIdx = sq1 ? 1 : sq2 ? 2 : words[1] === 'pawn' ? 2 : 1;
+    const hasVerb = dict.captures.includes(words[capIdx] ?? '');
+    if (hasVerb) {
+      const source = sourceSq ?? lookup(dict.files, words[0]);
+      if (source) {
+        const rest = words.slice(capIdx + 1);
+        if (rest[0] === 'on' || rest[0] === 'at') rest.shift();
+        if (rest[0] === 'the') rest.shift();
+        if (rest.length === 2 && rest[1] === 'file') rest.pop();
+        if (rest.length === 1) {
+          const lastWord = rest[0];
+          const destinationRank = rank(lastWord, dict);
+          if (destinationRank && lastWord !== 'to') {
+            return { ...intent, piece: 'p', source, capture: true, destinationRank };
+          }
+          const destinationFile = lookup(dict.files, lastWord);
+          if (destinationFile && (!sourceSq || sourceSq[0] !== destinationFile)) {
+            return { ...intent, piece: 'p', source, capture: true, destinationFile };
+          }
+        }
+      }
     }
     return words.every(w => lookup(dict.files, w) || rank(w, dict) || lookup(dict.pieces, w)
-      || dict.captures.includes(w) || dict.joins.includes(w) || w === 'from' || w === 'promote')
+      || dict.captures.includes(w) || dict.joins.includes(w) || w === 'from' || w === 'promote' || w === 'on' || w === 'at' || w === 'file')
       ? 'insufficient' : 'unsupported';
   }
   intent.destination = target;
@@ -175,12 +194,18 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
     words.shift();
   }
   if (words.length) {
-    if (words[0] === 'from' || words[0] === 'on') words.shift();
-    intent.source = square(words, dict);
-    if (!intent.source && words.length === 1 && intent.piece) {
-      intent.source = lookup(dict.files, words[0]) ?? rank(words[0], dict);
+    const prep = words[0];
+    if (prep === 'from' || prep === 'on' || prep === 'at') words.shift();
+    if (!words.length) {
+      // Allow "knight on f3" / "bishop at c4" without forcing a source square.
+      if (!intent.piece || prep === 'from') return 'unsupported';
+    } else {
+      intent.source = square(words, dict);
+      if (!intent.source && words.length === 1 && intent.piece) {
+        intent.source = lookup(dict.files, words[0]) ?? rank(words[0], dict);
+      }
+      if (!intent.source) return 'unsupported';
     }
-    if (!intent.source) return 'unsupported';
   }
   if (!intent.source && !intent.piece) {
     intent.piece = 'p';

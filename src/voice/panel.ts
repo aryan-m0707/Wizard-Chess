@@ -8,7 +8,7 @@ interface GameInput {
   settings(): { voiceConfirm: boolean; voiceWake: boolean };
   position(): Position;
   silence(active: boolean): void;
-  play(move: Candidate): void;
+  play(move: Candidate): boolean | void;
 }
 
 const errors: Record<string, string> = {
@@ -78,8 +78,8 @@ export class VoicePanel {
   private execute(move: Candidate) {
     const start = performance.now();
     try {
-      this.game.play(move);
-      if (this.game.position().chess.history().at(-1) !== move.san) throw Error();
+      const ok = this.game.play(move);
+      if (ok === false) throw Error('rejected');
       this.trace('Executed', { san: move.san, dispatchMs: performance.now() - start });
     } catch {
       this.trace('Execution failed', move.san);
@@ -488,7 +488,9 @@ export class VoicePanel {
       } else if (this.pending) this.render(this.prompt());
       else {
         const heard = commands[0].slice(0, 60);
-        const retry = /\b(takes?|captures?)\b/i.test(heard) ? 'Try “takes on” before the square.' : 'No match. Try again.';
+        const retry = answer.kind === 'insufficient'
+          ? 'Say the full move, e.g. “Knight to F three” or “D takes E”.'
+          : /\b(takes?|captures?)\b/i.test(heard) ? 'Try “D takes E” or “takes on” before the square.' : 'No match. Try again.';
         this.render(heard ? 'Heard “' + heard + '” · ' + retry : 'No matching move. Please try again.');
       }
     }

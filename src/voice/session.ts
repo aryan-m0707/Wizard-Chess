@@ -28,19 +28,41 @@ export interface Transcript {
 }
 
 const ranks = 'one two three four five six seven eight'.split(' ');
+const nato = { a:'alpha', b:'bravo', c:'charlie', d:'delta', e:'echo', f:'foxtrot', g:'golf', h:'hotel' } as Record<string, string>;
 const pieces = { p:'pawn', n:'knight', b:'bishop', r:'rook', q:'queen', k:'king' };
 const spoken = (sq: string) => sq[0] + ' ' + ranks[Number(sq[1])-1];
 
 export function hints(chess: Chess) {
-  const phrases = new Set<string>();
+  const priority = new Set<string>();
+  const secondary = new Set<string>();
   for (const m of chess.moves({verbose:true})) {
     const target = spoken(m.to);
     const join = m.captured ? ' takes ' : ' to ';
-    phrases.add((m.piece === 'p' && m.captured ? m.from[0] : pieces[m.piece]) + join + target);
-    phrases.add(spoken(m.from) + join + target);
-    if (m.isKingsideCastle() || m.isQueensideCastle()) phrases.add(m.isKingsideCastle() ? 'castle king side' : 'castle queen side');
+    if (m.captured) {
+      if (m.piece === 'p') {
+        priority.add(m.from[0] + ' takes ' + m.to[0]);
+        priority.add(m.from[0] + ' takes on ' + m.to[0]);
+        priority.add(m.from[0] + ' captures ' + m.to[0]);
+        priority.add(m.from[0] + ' takes ' + target);
+        priority.add(m.from[0] + ' takes on ' + target);
+        priority.add(nato[m.from[0]] + ' takes ' + nato[m.to[0]]);
+        priority.add(spoken(m.from) + ' takes ' + target);
+      } else {
+        priority.add(pieces[m.piece] + ' takes ' + target);
+        priority.add(pieces[m.piece] + ' takes on ' + target);
+        secondary.add(pieces[m.piece] + ' captures ' + target);
+      }
+    } else {
+      priority.add((m.piece === 'p' ? target : pieces[m.piece] + ' to ' + target));
+      if (m.piece !== 'p') {
+        priority.add(pieces[m.piece] + ' on ' + target);
+        secondary.add(pieces[m.piece] + ' ' + target);
+      }
+    }
+    if (m.isKingsideCastle() || m.isQueensideCastle()) priority.add(m.isKingsideCastle() ? 'castle king side' : 'castle queen side');
+    secondary.add(spoken(m.from) + join + target);
   }
-  return [...phrases].slice(0, 128);
+  return [...priority, ...secondary].slice(0, 256);
 }
 
 // Relative costs, not probabilities. Compare only one changed sound in the
@@ -61,19 +83,39 @@ function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
   // Never use a secondary reading to rescue an illegal primary.
   if (invalid && event.alternatives?.length) return result;
   const text = normalize(event.text).toLowerCase();
-  const weakFile = event.fileConfidence !== undefined ? event.fileConfidence < (invalid ? 0.86 : 0.78) : event.uncertain;
+  const intent = parseCommand(event.text, dict);
+  const tokens = text.split(' ');
+  const bare = typeof intent !== 'string' && !!intent.destination && square(tokens, dict) === intent.destination;
+  const weakFile = event.fileConfidence !== undefined
+    ? event.fileConfidence < (invalid || bare ? 0.86 : 0.78) : event.uncertain;
   // Very short bare squares can have saturated decoder confidence despite
   // a missing initial consonant. Let the closest legal rival compete.
-  const short = event.squareMs !== undefined && event.squareMs <= 600;
+  const short = event.squareMs !== undefined &&
+    (event.squareMs <= 540 || (event.squareMs <= 600 && (event.fileConfidence === undefined || event.fileConfidence < 0.90)));
   if (!invalid && !weakFile && !event.uncertain && !short) return result;
-  const intent = parseCommand(event.text, dict);
   if (typeof intent === 'string' || !intent.destination || intent.promotion || intent.ep || intent.check) return result;
   const target = intent.destination;
-  const tokens = text.split(' ');
-  const bare = square(tokens, dict) === target;
   const explicitFile = tokens.at(-2) ?? '';
   const phonetic = /^[a-h]$/.test(explicitFile) || /^[a-h][1-8]$/.test(tokens.at(-1)!);
   const escape = invalid && (bare || intent.piece === 'k') && chess.inCheck();
+  // Recover weak-confidence source-file confusion on explicit coordinate pawn
+  // captures (e.g. "g four takes e five" -> dxe5) by asking confirmation only.
+  if (invalid && !intent.piece && !intent.victim && intent.capture && intent.source?.length === 2 &&
+      !intent.notation && phonetic && weakFile) {
+    const rivals = chess.moves({ verbose: true }).filter(m =>
+      m.piece === 'p' && !!m.captured && !m.promotion &&
+      m.from[1] === intent.source![1] && m.to === target &&
+      confusions.has([intent.source![0], m.from[0]].sort().join('')));
+    if (rivals.length) {
+      return {
+        kind: 'ambiguous',
+        ask: rivals.length === 1 ? 'choice' : 'source',
+        candidates: rivals.map(m => ({
+          from: m.from, to: m.to, san: m.san, score: 50, alternative: 1,
+        })),
+      };
+    }
+  }
   // If two spoken files conflict on a straight pawn push, neither file
   // wins automatically. Only offer a choice when both pushes are legal.
   if (invalid && !intent.piece && !intent.capture && intent.source?.length === 2 &&
@@ -94,8 +136,10 @@ function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
   if (invalid && !pawnCapture && legal.some(m => m.to === target && (!bare || m.piece !== 'k'))) return result;
   const constraints = escape && bare ? { ...intent, piece: 'k' as const, capture: undefined } : intent;
   const ranked: { cost: number; move: Candidate }[] = [];
-  const penalty = Math.max(short && bare ? 0.11 : 0,
-    weakFile ? Math.min(0.25, (1 - (event.fileConfidence ?? 0.5)) * 0.46) : 0);
+  const penalty = Math.max(
+    short && bare ? 0.11 : 0,
+    weakFile ? Math.max(bare ? 0.15 : 0, Math.min(0.25, (1 - (event.fileConfidence ?? 0.5)) * 0.46)) : 0,
+  );
   // An explicit attacker and capture narrow the destination independently
   // of the file sound. Only use this evidence for a weak, unmatched file.
   const captureEvidence = invalid && intent.capture && intent.piece && weakFile ? 0.08 : 0;

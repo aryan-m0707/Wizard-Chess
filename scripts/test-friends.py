@@ -41,7 +41,7 @@ def run(browser):
         page.click('#room-ready')
     for page in [a,b]:
         page.wait_for_function("g.online.state?.phase==='play' && !g.camTween?.active && g.matchStarted")
-        assert page.is_hidden('#btn-voice') and page.is_hidden('#voice-panel')
+        assert page.is_visible('#btn-voice') and page.is_hidden('#voice-panel')
         assert not page.is_visible('#friends'), page.inner_text('#room-note')
         page.screenshot(path='node_modules/'+('white' if page==a else 'black')+'.jpg')
     b.set_viewport_size(dict(width=844,height=390))

@@ -1576,18 +1576,33 @@ export class WizardChessGame {
     document.getElementById('btn-lock')!.onclick = () => this.lockView(!this.viewLocked);
     document.getElementById('btn-voice')!.addEventListener('click', async () => {
       const { VoicePanel } = await import('../voice/panel');
-      if (!this.matchStarted || this.mainMenuOpen || this.gameMode === 'online' || this.matchEnded ||
+      if (!this.matchStarted || this.mainMenuOpen || this.matchEnded ||
           this.reviewActive || document.querySelector('.modal-backdrop:not(.hidden)')) return;
       this.voice ??= new VoicePanel({
         settings: () => this.prefs,
-        position: () => ({
-          chess: this.chess, matchId: String(this.voiceMatch), revision: this.voiceRevision,
-          canMove: this.matchStarted && this.gameMode !== 'online' && !this.appEl.inert && !document.hidden &&
-            !this.contextLost && !this.isAnimating && !this.pendingPromotion && !this.isDraggingPiece &&
-            !this.dragOriginSquare && !document.querySelector('.modal-backdrop:not(.hidden)') && this.isHumanTurn(),
-        }),
+        position: () => {
+          const r = this.gameMode === 'online' ? this.online.state : undefined;
+          return {
+            chess: this.chess,
+            matchId: r ? `online:${r.code}:${r.round}` : String(this.voiceMatch),
+            revision: r ? this.voiceRevision * 1000 + r.moves.length : this.voiceRevision,
+            canMove: this.matchStarted && !this.appEl.inert && !document.hidden &&
+              !this.contextLost && !this.isAnimating && !this.pendingPromotion && !this.isDraggingPiece &&
+              !this.dragOriginSquare && !document.querySelector('.modal-backdrop:not(.hidden)') && this.isHumanTurn(),
+          };
+        },
         silence: active => this.audio.setMicrophoneActive(active),
-        play: move => { void this.performMove(move.from, move.to, move.promotion); },
+        play: move => {
+          if (this.gameMode === 'online') {
+            if (!this.isHumanTurn()) return false;
+            this.voiceRevision++;
+            this.voice?.moving();
+            this.online.send({ type: 'move', uci: move.from + move.to + (move.promotion || '') });
+            return this.online.pending;
+          }
+          void this.performMove(move.from, move.to, move.promotion);
+          return this.chess.history().at(-1) === move.san;
+        },
       });
       this.voice.toggle();
     });
@@ -1952,7 +1967,7 @@ export class WizardChessGame {
         return;
       }
 
-      if (e.code === 'Space' && !dialog && this.matchStarted && this.gameMode !== 'online' &&
+      if (e.code === 'Space' && !dialog && this.matchStarted &&
           !this.isAnimating && !this.isDraggingPiece && this.isHumanTurn() &&
           !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
           !(e.target instanceof HTMLElement && (e.target.isContentEditable ||
@@ -2005,7 +2020,11 @@ export class WizardChessGame {
     });
   }
 
-  private online = new Online(state => this.applyRoom(state), () => this.exitRoom());
+  private online = new Online(state => this.applyRoom(state), () => this.exitRoom(), connected => {
+    if (this.gameMode !== 'online') return;
+    if (connected && this.isHumanTurn()) this.voice?.resume();
+    else this.voice?.moving();
+  });
   private roomRound = 0;
 
   private exitRoom(): void {
@@ -2025,6 +2044,8 @@ export class WizardChessGame {
     const fresh = this.roomRound !== r.round;
     if (fresh) {
       this.roomRound = r.round;
+      this.voice?.close();
+      this.voiceMatch++;
       this.setClockModalVisible(this.settingsModalEl, false);
       await this.startConfiguredMatch('online',r.side,r.base,r.inc,r.hall);
       if (this.online.state?.code !== r.code) return this.exitRoom();
@@ -2051,7 +2072,14 @@ export class WizardChessGame {
     }
     this.updateMatchClock();
     this.syncClockVisuals();
-    if (!r.result || this.matchEnded) return;
+    if (!r.result) {
+      if (r.phase === 'play' && this.isHumanTurn()) this.voice?.resume();
+      else if (r.phase !== 'play') this.voice?.close();
+      else this.voice?.moving();
+      return;
+    }
+    this.voice?.close();
+    if (this.matchEnded) return;
     this.pendingPromotion = null;
     this.setClockModalVisible(this.promoModalEl,false);
     this.setClockModalVisible(this.settingsModalEl,false);
@@ -2482,7 +2510,11 @@ export class WizardChessGame {
   private async performMove(fromSq: string, toSq: string, promotion?: 'q' | 'r' | 'b' | 'n', approved = false): Promise<void> {
     if (this.isAnimating) return;
     if (this.gameMode === 'online' && !approved) {
-      if (this.isHumanTurn()) this.online.send({type:'move',uci:fromSq+toSq+(promotion || '')});
+      if (this.isHumanTurn()) {
+        this.voiceRevision++;
+        this.voice?.moving();
+        this.online.send({type:'move',uci:fromSq+toSq+(promotion || '')});
+      }
       return;
     }
     this.updateMatchClock();

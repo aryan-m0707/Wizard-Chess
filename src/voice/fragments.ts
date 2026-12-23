@@ -8,6 +8,11 @@ const prefix = new RegExp('^(?:wizard )?(?:' + file + '|' + piece + '(?: ' + fil
   piece + '|' + file + ') ' + verb + '(?: on)?(?: ' + file + ')?|(?:king|queen)s? side)$');
 const coordinatePrefix = new RegExp('^(?:wizard )?(?:' + piece + ' )?(?:from )?' + file + ' ' + rank + ' ' + verb + '(?: ' + file + ')?$');
 const originPrefix = new RegExp('^(?:wizard )?(?:' + piece + ' )?from(?: ' + file + '(?: ' + rank + ')?)?$');
+const natoFile: Record<string, string> = {
+  alpha: 'a', bravo: 'b', charlie: 'c', delta: 'd', echo: 'e', foxtrot: 'f', golf: 'g', hotel: 'h',
+};
+const fileLetter = (word: string) => natoFile[word] ?? word;
+const pawnFileCapture = new RegExp('^(?:wizard )?(' + file + ') (?:pawn )?(?:takes?|captures?|x|into)(?: on| at)?(?: the)? (' + file + ')(?: file)?$');
 const missingVerb = new RegExp('^(wizard )?(' + file + ') (' + file + ' ' + rank + ')$');
 const continuation = new RegExp('^(?:' + file + '|' + rank + '|' + verb + '|from|on|castle)(?: |$)');
 const newMove = new RegExp('^' + file + ' ' + verb + ' ');
@@ -27,7 +32,10 @@ export class Fragments {
       text = [...before, ...after.slice(overlap)].join(' ');
       uncertain ||= previous.uncertain;
     }
-    if (text === 'wizard' || prefix.test(text) || coordinatePrefix.test(text) || originPrefix.test(text)) {
+    const pawnCapture = pawnFileCapture.exec(text);
+    const adjacentCapture = pawnCapture &&
+      Math.abs(fileLetter(pawnCapture[1]).charCodeAt(0) - fileLetter(pawnCapture[2]).charCodeAt(0)) === 1;
+    if (!adjacentCapture && (text === 'wizard' || prefix.test(text) || coordinatePrefix.test(text) || originPrefix.test(text))) {
       this.held = { text, until: now + 3200, uncertain };
       return;
     }

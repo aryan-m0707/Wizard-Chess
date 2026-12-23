@@ -114,11 +114,15 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
           const confidence = scores.length ? [Math.min(...scores)] : [];
           const weak = confidence[0] < 0.78;
           const words = msg.result.result;
-          const coordinates = ranks.includes(words?.at(-1)?.word ?? '') ? {
-            squareMs: words.length === 2 ? Math.round((words[1].end - words[0].start) * 1000) : undefined,
-            rankConfidence: words.at(-1)?.conf,
-            fileConfidence: files.includes(words.at(-2)?.word ?? '') ? words.at(-2)?.conf : undefined,
-          } : {};
+          const fileWords = words?.filter(w => files.includes(w.word)) ?? [];
+          const fileConfidence = fileWords.length ? Math.min(...fileWords.map(w => w.conf)) : undefined;
+          const lastWord = words?.at(-1);
+          const coordinates = {
+            squareMs: words && words.length === 2 && ranks.includes(lastWord?.word ?? '')
+              ? Math.round((words[1].end - words[0].start) * 1000) : undefined,
+            rankConfidence: ranks.includes(lastWord?.word ?? '') ? lastWord?.conf : undefined,
+            fileConfidence,
+          };
           const now = performance.now();
           const recognitionMs = began === undefined ? undefined : now - began;
           const fresh = began === undefined || now - began < 15000;

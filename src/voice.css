@@ -1,4 +1,4 @@
-#app[data-online] #btn-voice, #voice-panel [hidden], #voice-panel[hidden] { display: none; }
+#voice-panel [hidden], #voice-panel[hidden] { display: none; }
 #btn-voice[aria-expanded="true"], #voice-panel button[aria-pressed="true"] {
   color: #ffdc94;
   border-color: var(--gold-antique);

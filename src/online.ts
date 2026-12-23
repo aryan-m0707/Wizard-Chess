@@ -45,7 +45,7 @@ export class Online {
   private latency = 0;
   private sent = 0;
 
-  constructor(private sync:(r:RoomState)=>Promise<void>, private exit:()=>void) {
+  constructor(private sync:(r:RoomState)=>Promise<void>, private exit:()=>void, private onConnection?:(connected:boolean)=>void) {
     field('guest-name').value = storage?.getItem(nameKey) || '';
     el('friends-open').onclick = () => this.open();
     el('friends-close').onclick = () => this.closePanel();
@@ -172,6 +172,7 @@ export class Online {
           this.pending = false;
           this.note(msg.error);
           this.open();
+          this.onConnection?.(this.connected);
           return;
         }
         const next:RoomState = msg;
@@ -223,6 +224,7 @@ export class Online {
     this.stop();
     this.note('Connection lost. '+(valid.test(path) ? 'Reconnecting…' : 'Try creating the room again.'));
     this.render();
+    this.onConnection?.(false);
     if (valid.test(path)) this.timer = window.setTimeout(()=>void this.connect(path),Math.min(12000,750*2**this.retry++));
   }
 

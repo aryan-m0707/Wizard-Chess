@@ -95,9 +95,13 @@ test('weighted matching respects target confidence, source and capture evidence'
   assert.equal(choices.kind, 'ambiguous');
   assert.ok(choices.candidates.some(m => m.to === 'd4'));
   assert.equal(label(trial.send('delta four')), 'd2d4');
-  const clipped = { squareMs: 570, fileConfidence: 1 };
+  const clipped = { squareMs: 530, fileConfidence: 1 };
   assert.equal(label(setup('start').send('d three', clipped)), 'b2b3 d2d3');
   assert.equal(label(setup('start').send('delta three', clipped)), 'd2d3');
+  assert.equal(label(setup('start').send('b four', { squareMs: 570, fileConfidence: 1 })), 'b2b4');
+  assert.equal(label(setup('start').send('d four', { squareMs: 600, fileConfidence: 1 })), 'd2d4');
+  assert.equal(label(setup('start').send('e three', { squareMs: 570, fileConfidence: 0.786 })), 'c2c3 e2e3 g2g3');
+  assert.equal(label(setup('start').send('g three', { squareMs: 630, fileConfidence: 0.849 })), 'e2e3 g2g3');
   assert.equal(label(setup('start').send('g two to d four')), 'd2d4 g2g4');
   assert.equal(label(setup('start').send('golf two to delta four')), '-');
   const pawn = setup('start');
@@ -105,6 +109,64 @@ test('weighted matching respects target confidence, source and capture evidence'
   pawn.current.chess.move('e5');
   assert.equal(label(pawn.send('d takes d five', {fileConfidence: 0.65})), 'd4e5');
   assert.equal(label(pawn.send('d takes d five', {fileConfidence: 1})), '-');
+  const srcConfusion = pawn.send('g four takes e five', { fileConfidence: 0.65 });
+  assert.equal(srcConfusion.kind, 'ambiguous');
+  assert.equal(label(srcConfusion), 'd4e5');
+  assert.equal(label(pawn.send('g four takes e five', { fileConfidence: 1 })), '-');
+});
+
+test('Phase 9E: knight on f3, rank-omitted pawn captures, ambiguity and fragments', () => {
+  const start = new Chess();
+  for (const phrase of ['knight on f3', 'knight on f three', 'knight at f three', 'bishop on c4']) {
+    const pos = phrase.startsWith('bishop') ? new Chess('rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2') : start;
+    const expected = phrase.startsWith('bishop') ? 'f1c4' : 'g1f3';
+    assert.equal(label(interpret(pos, phrase)), expected, phrase);
+  }
+  assert.equal(interpret(start, 'three').kind, 'insufficient');
+  assert.equal(interpret(start, 'on f3').kind, 'unsupported');
+  assert.equal(interpret(start, 'from f3').kind, 'unsupported');
+
+  const whiteCap = new Chess();
+  whiteCap.move('d4');
+  whiteCap.move('e5');
+  for (const phrase of ['d takes e', 'd takes on e', 'd captures e', 'd captures on e', 'd pawn takes e', 'd4 takes e', 'd4 takes e5', 'delta takes echo', 'd takes e file']) {
+    assert.equal(label(interpret(whiteCap, phrase)), 'd4e5', phrase);
+  }
+  assert.ok(hints(whiteCap).includes('d takes e'));
+  assert.ok(hints(whiteCap).includes('d takes on e'));
+  assert.ok(hints(whiteCap).includes('delta takes echo'));
+  assert.ok(hints(start).includes('knight on f three'));
+  for (const bad of ['d takes', 'takes e', 'e takes d', 'd takes f', 'three']) {
+    assert.ok(!('move' in interpret(whiteCap, bad)), bad);
+  }
+
+  const blackCap = new Chess();
+  blackCap.move('e4');
+  blackCap.move('d5');
+  blackCap.move('Nf3');
+  assert.equal(label(interpret(blackCap, 'd takes e')), 'd5e4');
+  assert.equal(label(interpret(blackCap, 'd takes on e')), 'd5e4');
+  assert.equal(label(interpret(blackCap, 'd captures e')), 'd5e4');
+
+  const ambiguous = new Chess('7k/8/4p3/3Pp3/3P4/8/8/7K w - - 0 1');
+  const ambRes = interpret(ambiguous, 'd takes e');
+  assert.equal(ambRes.kind, 'ambiguous');
+  assert.equal(ambRes.ask, 'choice');
+  assert.equal(label(ambRes), 'd4e5 d5e6');
+
+  const promoCap = new Chess('4n2k/3P4/8/8/8/8/8/7K w - - 0 1');
+  const promoRes = interpret(promoCap, 'd takes e');
+  assert.equal(promoRes.kind, 'ambiguous');
+  assert.equal(promoRes.ask, 'promotion');
+
+  const f = new Fragments();
+  assert.deepEqual(f.read('d takes e', false, 0), { text: 'd takes e', uncertain: false });
+  assert.deepEqual(f.read('d takes on e', false, 500), { text: 'd takes on e', uncertain: false });
+  assert.deepEqual(f.read('e captures d', false, 1000), { text: 'e captures d', uncertain: false });
+  assert.deepEqual(f.read('delta takes echo', false, 1500), { text: 'delta takes echo', uncertain: false });
+  assert.equal(f.read('d takes', false, 2000), undefined);
+  assert.equal(f.read('knight takes e', false, 6000), undefined);
+  assert.equal(f.read('d takes d', false, 10000), undefined);
 });
 
 test('wake word, source, and target can arrive in separate finals', () => {
