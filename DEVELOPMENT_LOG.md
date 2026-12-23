@@ -420,3 +420,9 @@ Reviewed both King portraits and the board at 1440×900, 820×720 and 390×844 i
 ### 2026-12-23 — Sculta asset checkpoint
 
 The branch at 556830a includes the latest combat audio. Stage new art as a separate asset for a one-unit tile, with the existing GLBs and live game bindings preserved. Verify the exported topology and inspect the shape from gameplay and attack cameras.
+
+### 2026-12-23 — Night Regent, standalone King study
+
+Built a separate obsidian King for one-unit tiles in Sculta MCP. The 41 named components include swept pauldrons, a pierced crown, a greatsword and a fluted surcoat. After inspecting the first gameplay and attack views, tapered the shoulder fins, lifted the cross, and cleared the rear mantle rune. The source and packing script live in prototype/sculta/scripts. Strict Sculta evaluation checks the parts, then the packer fuses the exterior and assigns 58 recessed faces to Mat_ManaGlow. The GLB in prototype/sculta/exports is a static Y-up mesh with a centered ground pivot and three material slots. The existing animated King is still the game default.
+
+Validated the 402,612-byte export in Blender 5.3 and Three.js. It measures 0.932 × 1.745 × 0.877 units (XYZ), with a 0.877-wide plinth, 7,334 triangles, 3,641 welded vertices, one connected shell and zero non-manifold vertices or edges. Saved an editable Blender version and four preview angles. In headless Edge, the isolated asset used three draws at 60 FPS over 150 measured frames per viewport at 1440×900, 1280×720, 820×720 and 390×844. Those samples exclude the arena and shadow pass. Production build passed with the existing Vite chunk-size warning.
