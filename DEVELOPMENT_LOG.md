@@ -406,3 +406,13 @@ Checkpoint before Phase 9F.2: `3749a23` (`main_theme`, `match_victory`/`defeat`/
 ### 2026-12-23 — Board input and royal finish checkpoint
 
 Phase 9F.2 is recorded at 0d20361. Preserve the installed audio and existing Manhwa sequences while updating the held-piece camera, adding a legal premove queue, and refining the Kings with their existing rigs.
+
+### 2026-12-23 — Premove, held-piece camera and Manhwa Kings
+
+Added a saved Premove switch in Camera & Controls for AI and online play. Click or drag to queue one move, with purple square rings and Escape or right-click cancellation. The game validates the move after the opponent's reply and preserves underpromotion choices. A held piece pauses the camera tween, damping, lens adjustment, cinematic movement and shake.
+
+The White King has a sapphire mantle, pale armor, bright gilding and cyan crown jewels in Manhwa. The Black King has a wine-colored mantle, basalt armor, bronze-gold metal and rose crown jewels. Both use their original meshes and articulated poses, with shared material slots across board and portrait renders.
+
+Production build and 23 targeted Node tests passed. Edge verified preference persistence, camera freeze, cancellation, an illegal premove after check, and Knight underpromotion. Two clients played 1. e4 d5 2. exd5 Nf6 with Black holding the Knight through the capture. The camera position, orientation and projection held and the clients agreed on the server's position and clocks.
+
+Reviewed both King portraits and the board at 1440×900, 820×720 and 390×844 in headless Edge. Short Manhwa idle samples at 1280×720 on Intel Iris Xe ranged from 50.72–56.69 FPS before and 52.05–59.67 FPS after. Draw calls were 222/254/267 before and 222/254/266 after on Low/Medium/High. Geometry and texture counts matched on every tier. These single samples do not establish an FPS improvement.

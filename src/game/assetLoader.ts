@@ -275,6 +275,7 @@ class PieceAssetRegistry {
   private canonicalizeMaterial(mat: THREE.Material): THREE.Material {
     if (!mat.name) return mat;
     const existing = this.sharedMaterialsByName.get(mat.name);
+    if (existing === mat) return mat;
     if (existing) {
       // Release redundant per-GLB texture wrappers and decoded bitmaps not shared with the canonical material.
       const keepSources = new Set<unknown>();
@@ -312,6 +313,21 @@ class PieceAssetRegistry {
     return mat;
   }
 
+  private pieceMaterial(material: THREE.Material, type: PieceType, node: string): THREE.Material {
+    const shared = this.canonicalizeMaterial(material);
+    if (type !== 'k' || !shared.name) return shared;
+    // Give the existing royal surfaces their own Manhwa palettes without
+    // editing model data or assigning unique materials to individual clones.
+    const name = shared.name + (node === 'Body' ? '/king-mantle' : '/king');
+    let royal = this.sharedMaterialsByName.get(name);
+    if (!royal) {
+      royal = shared.clone();
+      royal.name = name;
+      this.sharedMaterialsByName.set(name, royal);
+    }
+    return royal;
+  }
+
   public async preloadAll(onProgress?: (loaded: number, total: number) => void): Promise<void> {
     if (this.preloadPromise) return this.preloadPromise;
 
@@ -344,9 +360,9 @@ class PieceAssetRegistry {
             const mesh = obj as THREE.Mesh;
             if (!mesh.isMesh) return;
             if (Array.isArray(mesh.material)) {
-              mesh.material = mesh.material.map((m) => this.canonicalizeMaterial(m));
+              mesh.material = mesh.material.map(m => this.pieceMaterial(m, type, mesh.name));
             } else if (mesh.material) {
-              mesh.material = this.canonicalizeMaterial(mesh.material);
+              mesh.material = this.pieceMaterial(mesh.material, type, mesh.name);
             }
           });
 

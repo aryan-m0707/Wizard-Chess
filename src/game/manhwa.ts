@@ -118,6 +118,12 @@ type Palette = [shadow: number, mid: number, light: number, rim?: number, gain?:
 const pearl: Palette = [0x12265a, 0x617fbb, 0xfce9c4, 0x488cff, 1.7];
 const obsidian: Palette = [0x35152f, 0x41335e, 0x555c87, 0xf42459, 25];
 const gilt: Palette = [0x712500, 0xc47817, 0xffb331];
+const royalGold: Palette = [0x603019, 0xd68c38, 0xffe0a0];
+const royalBrass: Palette = [0x49252d, 0xab623e, 0xffc577];
+const royalIvory: Palette = [0x1c2d4c, 0x9ab6d3, 0xfff1d0, 0x79c8fe, 1.7];
+const royalBasalt: Palette = [0x170e22, 0x34344f, 0x8682a8, 0xec5c64, 25];
+const royalBlue: Palette = [0x101c42, 0x2c5194, 0x81b3e4, 0x5997ed, 1.7];
+const royalWine: Palette = [0x28101f, 0x762345, 0xc9748b, 0xe94f67, 25];
 const steel: Palette = [0x1c1734, 0x585075, 0xa4bde6];
 
 // Arena-specific Manhwa palettes preserving each hall's unique identity.
@@ -175,7 +181,21 @@ export class ManhwaFinish {
 
   private piece(mat: T.Material, name: string) {
     const white = /^white/i.test(name);
-    if (/Stone|Brick/.test(name)) this.apply(mat, 'armor', armor, white ? pearl : obsidian);
+    const royal = name.includes('/king');
+    if (royal && /Trim/.test(name)) this.apply(mat, 'royal-metal', metal, white ? royalGold : royalBrass);
+    else if (royal && /Stone|Brick/.test(name)) {
+      const mantle = name.endsWith('/king-mantle');
+      const colors = mantle ? (white ? royalBlue : royalWine) : (white ? royalIvory : royalBasalt);
+      this.apply(mat, 'royal-armor', armor, colors);
+    } else if (royal && /Blade/.test(name)) {
+      this.apply(mat, 'royal-blade', metal, white
+        ? [0x233352, 0x8bacc9, 0xe7f6ff]
+        : [0x211222, 0x7f566a, 0xf5bfab]);
+    } else if (royal && /Celestial/.test(name)) {
+      this.apply(mat, 'royal-gem', figure + `
+        outgoingLight = mix(inkShade,inkLight,max(lightBand,flash)) + inkLight*(.28+.4*edge);
+      `, white ? [0x155db0, 0, 0x8aeaff] : [0x971e47, 0, 0xff7b9b]);
+    } else if (/Stone|Brick/.test(name)) this.apply(mat, 'armor', armor, white ? pearl : obsidian);
     else if (/Trim|Blade/.test(name)) this.apply(mat, 'metal', metal, white && !name.includes('Blade') ? gilt : steel);
     else if (/Glow|Celestial/.test(name)) this.apply(mat, 'magic', `
       outgoingLight = inkLight * clamp(.7+length(outgoingLight)*.5,1.,3.5);
