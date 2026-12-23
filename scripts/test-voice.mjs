@@ -7,6 +7,30 @@ import { CommandSession, positionKey } from '../src/voice/session.ts';
 import { positions, rows } from './voice-corpus.mjs';
 import { Fragments } from '../src/voice/fragments.ts';
 
+test('missing file requires a unique legal pawn capture or a destination choice', () => {
+  const setup = rank => new Chess('7k/8/8/8/8/' + rank + '/1P6/7K w - - 0 1');
+  const one = setup('p7');
+  for (const text of ['b takes three', 'B takes 3', 'bee take on three']) {
+    assert.equal(interpret(one, text).move.san, 'bxa3');
+  }
+  assert.equal(interpret(one, 'b three').move.san, 'b3');
+  for (const text of ['b takes c three', 'b takes four', 'b takes [unk] three']) {
+    assert.ok(!('move' in interpret(one, text)));
+  }
+  assert.equal(interpret(setup('8'), 'b takes three').kind, 'invalid');
+  assert.equal(interpret(setup('2p5'), 'b takes three').move.san, 'bxc3');
+  const position = { chess: setup('p1p5'), revision: 1, matchId: 'files', canMove: true };
+  for (const [reply, san] of [['a three','bxa3'], ['c','bxc3']]) {
+    const session = new CommandSession();
+    const say = (text, sequence) => session.receive(position, { position: positionKey(position), text, sequence });
+    assert.equal(say('b takes three', 1).kind, 'ambiguous');
+    assert.equal(say(reply, 2).move.san, san);
+  }
+  for (const text of ['knight f3', 'knight to f3', 'knight f three', 'knight to f three']) {
+    assert.equal(interpret(new Chess(), text).move.san, 'Nf3');
+  }
+});
+
 test('offline endpoints preserve captures, uncertainty and phrase boundaries', () => {
   const f = new Fragments();
   const chess = new Chess('7k/8/8/8/8/6p1/5P2/K7 b - - 0 1');

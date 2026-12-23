@@ -291,3 +291,7 @@ Offline speech retains incomplete prefixes for 3.2 seconds. Low-confidence B/D/E
 ### 2026-12-23 — Pawn capture checkpoint
 
 At 0ebd2e4 the parser rejects captures when the destination file drops out. Preserve explicit squares and verify unique and competing captures.
+
+### 2026-12-23 — Missing destination files
+
+Match pawn file plus explicit capture and rank against legal moves. Both knight formats and capture ambiguity passed in 46 tests. Production build passed. Edge with simulated finals requested a destination for two captures and played bxa3 after A three.

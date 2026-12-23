@@ -25,6 +25,8 @@ function matches(m: Move, intent: Intent) {
     if (castle === 'short' && !m.isKingsideCastle()) return false;
     if (castle === 'long' && !m.isQueensideCastle()) return false;
     if (!m.isKingsideCastle() && !m.isQueensideCastle()) return false;
+  } else if (intent.destinationRank) {
+    if (m.to[1] !== intent.destinationRank) return false;
   } else if (destination !== m.to) return false;
   if (piece && piece !== m.piece) return false;
   if (source && !m.from.includes(source)) return false;

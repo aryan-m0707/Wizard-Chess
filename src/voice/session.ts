@@ -31,11 +31,14 @@ function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexic
     ['','one','two','three','four','five','six','seven','eight'].indexOf(number);
   const index = /^[1-8]$/.test(number) ? Number(number) : ordinal;
   if (index > 0) return resolve(candidates.slice(index - 1, index));
-  const source = square(words, dict);
-  if (source) return resolve(candidates.filter(c => c.from === source), true);
+  const byTarget = candidates.every(c => c.from === candidates[0].from) &&
+    candidates.some(c => c.to !== candidates[0].to) && !text.startsWith('from ');
+  const field = byTarget ? 'to' : 'from';
+  const selection = square(words, dict);
+  if (selection) return resolve(candidates.filter(c => c[field] === selection), true);
   const file = words.length === 1 && lookup(dict.files, words[0]);
-  if (file && new Set(candidates.map(c => c.from)).size > 1) {
-    return resolve(candidates.filter(c => c.from[0] === file), true);
+  if (file && (byTarget || new Set(candidates.map(c => c.from)).size > 1)) {
+    return resolve(candidates.filter(c => c[field][0] === file), true);
   }
   const piece = lookup(dict.pieces, words.at(-1)!);
   if (piece && (words.length === 1 || dict.promotions.includes(words.slice(0, -1).join(' ')))) {

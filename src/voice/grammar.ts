@@ -5,6 +5,7 @@ export interface Intent {
   piece?: PieceSymbol;
   source?: string;
   destination?: string;
+  destinationRank?: string;
   capture?: boolean;
   victim?: PieceSymbol;
   promotion?: PieceSymbol;
@@ -116,6 +117,15 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   const width = square(words.slice(-1), dict) ? 1 : 2;
   const target = square(words.slice(-width), dict);
   if (!target) {
+    // "B takes three" supplies a pawn file and rank. Never replace an
+    // explicitly spoken destination or treat a trailing "to" as two.
+    const source = lookup(dict.files, words[0]);
+    const lastWord = words.at(-1)!;
+    const destinationRank = rank(lastWord, dict);
+    if (source && dict.captures.includes(words[1]) && destinationRank && lastWord !== 'to' &&
+        (words.length === 3 || (words.length === 4 && words[2] === 'on'))) {
+      return { ...intent, piece: 'p', source, capture: true, destinationRank };
+    }
     return words.every(w => lookup(dict.files, w) || rank(w, dict) || lookup(dict.pieces, w)
       || dict.captures.includes(w) || dict.joins.includes(w) || w === 'from' || w === 'promote')
       ? 'insufficient' : 'unsupported';

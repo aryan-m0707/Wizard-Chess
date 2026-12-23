@@ -262,7 +262,7 @@ export class VoicePanel {
         available ? 'Ready for a move' : 'Waiting for your turn…'));
     const { voiceWake, voiceConfirm } = this.game.settings();
     element('hint').textContent = this.pending && !this.pending.move
-      ? 'Say the starting square, move, or choice number. Say “cancel” to stop.'
+      ? 'Say the square, move, or choice number. Say “cancel” to stop.'
       : (this.automatic
       ? (voiceWake ? 'Start each phrase with “Wizard”. ' : 'Say a move directly. Avoid background speech. ')
       : 'Hold Space, say “Knight to F three”, then release. ') +
@@ -412,7 +412,9 @@ export class VoicePanel {
       else if (answer.kind === 'ambiguous') {
         this.preview(key, undefined, answer.candidates);
         this.render(answer.ask === 'source' ? 'Say the starting square or choice number.' :
-          answer.ask === 'promotion' ? 'Promote to which piece?' : 'Which move?');
+          answer.ask === 'promotion' ? 'Promote to which piece?' :
+          answer.candidates.every(c => c.from === answer.candidates[0].from)
+            ? 'Say the destination or choice number.' : 'Which move?');
       } else if (answer.kind === 'cancelled') {
         this.reset(this.automatic);
         this.render('Move cancelled.');
