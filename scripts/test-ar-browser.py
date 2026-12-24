@@ -60,6 +60,75 @@ MOCK = """() => {
   };
 }"""
 
+def enter(page, place=True):
+    page.bring_to_front()
+    page.select_option('#viewing-mode','ar')
+    page.wait_for_selector('#ar-start')
+    assert page.is_hidden('#ar-elo')
+    page.click('#ar-start')
+    page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+    if place:
+        page.evaluate('tap()')
+
+def leave(page):
+    page.click('[data-action=exit]')
+    page.wait_for_selector('.ar-hud',state='detached')
+    assert page.evaluate('!g.arActive && !g.renderer.xr.isPresenting && !g.appEl.inert && !g.mainMenuOpen')
+
+def transition_checks(page):
+    # Seed legal histories without waiting for unrelated opening animations.
+    def position(line):
+        page.evaluate("""line=>{
+          g.resetMatch()
+          for (const move of line.split(' ')) g.chess.move(move)
+          g.restorePosition()
+        }""",line)
+    page.evaluate("g.startConfiguredMatch('local','w',300,2,'B')")
+    page.focus('#viewing-mode')
+    page.keyboard.press('ArrowDown')
+    assert page.evaluate("g.prefs.visualStyle==='manhwa'")
+    position('e4 e5 Nf3 Nc6 Bc4 Bc5')
+    enter(page)
+    page.evaluate("tap('e1');tap('g1')")
+    page.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+    leave(page)
+    assert page.evaluate("g.chess.get('f1').type==='r' && g.pieceRigs.get('g1').type==='k'")
+    position('a4 h5 a5 h4 a6 h3 axb7 hxg2')
+    enter(page)
+    page.evaluate("tap('b7');tap('a8')")
+    page.click('[data-action=n]')
+    page.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+    leave(page)
+    assert page.evaluate("g.chess.get('a8').type==='n' && g.capturedWhite.join('')==='p' && g.capturedBlack.join('')==='pr'")
+    position('f3 e5 g4')
+    enter(page)
+    page.evaluate("tap('d8');tap('h4')")
+    page.wait_for_selector('.ar-hud strong:has-text("Checkmate")')
+    leave(page)
+    assert page.evaluate("g.lastEndingDetails?.winner==='b' && g.reviewSans.length===4 && !g.isEndingCinematic")
+    page.evaluate("g.resetMatch();g.whiteTimeMs=1500;g.updateMatchClock()")
+    enter(page,False)
+    page.wait_for_timeout(1700)
+    page.evaluate('tap()')
+    page.wait_for_selector('.ar-hud strong:has-text("Time")')
+    leave(page)
+    assert page.evaluate("g.lastEndingDetails?.kind==='timeout' && g.lastEndingDetails.winner==='b'")
+    page.evaluate("g.resetMatch();g.prefs.aiElo=1400;g.startConfiguredMatch('ai','b',300,2,'B')")
+    enter(page)
+    page.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+    leave(page)
+    assert page.evaluate("g.humanColor==='b' && g.prefs.aiElo===1400 && g.chess.history().length===1")
+    print('Castling, underpromotion, mate, timeout and Black AI seat passed')
+    memory=[]
+    for _ in range(4):
+        enter(page)
+        page.wait_for_timeout(400)
+        leave(page)
+        page.wait_for_timeout(300)
+        memory.append(page.evaluate('[g.renderer.info.memory.geometries,g.renderer.info.memory.textures,g.renderer.info.programs.length]'))
+    print('Repeated return GPU counts',memory)
+    assert memory[-1]==memory[-2] and page.evaluate('g.chess.history().length===1')
+
 def room_check(OfflinePreview):
     def player(name):
         page,err = open_game(OfflinePreview())
@@ -79,20 +148,23 @@ def room_check(OfflinePreview):
     for page in (a,c):
         page.wait_for_function("g.matchStarted && g.online.state?.phase==='play'")
     print('Both in room')
-    a.bring_to_front()
-    a.evaluate(MOCK)
-    a.evaluate('window.deny=false')
-    a.click('#btn-online-ar')
-    a.click('#ar-start')
-    a.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
-    a.evaluate("tap();tap('e2');tap('e4')")
+    for page in (a,c):
+        page.evaluate(MOCK)
+        page.evaluate('window.deny=false')
+    enter(a)
+    a.evaluate("tap('e2');tap('e4')")
     a.wait_for_selector('.ar-hud strong:has-text("Black to move")')
-    print('AR move approved')
+    leave(a)
     c.bring_to_front()
     c.wait_for_function("g.chess.history().length===1 && !g.isAnimating")
+    c.select_option('#viewing-mode','manhwa')
+    enter(a,False)
+    before=a.evaluate("g.online.time('b')")
     c.evaluate("g.performMove('d7','d5')")
     c.wait_for_function("g.chess.history().length===2 && !g.isAnimating")
-    a.bring_to_front()
+    a.wait_for_function("g.chess.history().length===2 && g.chess.fen()===g.online.state.fen")
+    assert a.evaluate("g.online.time('b')") < before
+    a.evaluate('tap()')
     a.wait_for_selector('.ar-hud strong:has-text("White to move")')
     a.evaluate("g.online.socket.close()")
     a.wait_for_function("!g.online.connected")
@@ -100,10 +172,22 @@ def room_check(OfflinePreview):
     a.wait_for_selector('.ar-hud strong:has-text("White to move")')
     a.evaluate("tap('e4');tap('d5')")
     a.wait_for_selector('.ar-hud strong:has-text("Black to move")')
-    a.click('[data-action=exit]')
-    a.wait_for_function('!g.arActive && g.chess.history().length===3')
     c.bring_to_front()
     c.wait_for_function("g.chess.history().length===3 && !g.isAnimating")
+    enter(c)
+    a.evaluate('window.lost=true')
+    a.wait_for_selector('.ar-hud strong:has-text("restore tracking")')
+    c.evaluate("tap('d8',Math.PI);tap('d5',Math.PI)")
+    c.wait_for_selector('.ar-hud strong:has-text("White to move")')
+    a.bring_to_front()
+    a.wait_for_function('g.chess.history().length===4')
+    a.evaluate('window.lost=false')
+    a.wait_for_selector('.ar-hud strong:has-text("White to move")')
+    for page,style in [(a,'classic'),(c,'manhwa')]:
+        page.bring_to_front()
+        leave(page)
+        assert page.evaluate('[g.prefs.visualStyle,g.capturedWhite,g.capturedBlack]')==[style,['p'],['p']]
+        assert page.evaluate("g.chess.fen()===g.online.state.fen && g.chess.history().length===4")
     assert a.evaluate('g.chess.fen()')==c.evaluate('g.chess.fen()')
     assert not ea and not ec,(ea,ec)
     print('AR/regular, reconnect, capture and exit FEN match passed')
@@ -150,6 +234,12 @@ with sync_playwright() as pw:
         }''')
     page.on('console',lambda m:print(m.text) if m.type=='warning' and 'tabletop' in m.text else None)
     try:
+        if os.getenv('AR_TRANSITIONS'):
+            page.evaluate(MOCK)
+            page.evaluate('window.deny=false')
+            transition_checks(page)
+            assert not errors,errors
+            raise SystemExit(0)
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/tabletop-'))")
         for w,h in [(1440,900),(1280,720),(820,720),(844,390),(390,844)]:
             page.set_viewport_size(dict(width=w,height=h))
@@ -171,9 +261,10 @@ with sync_playwright() as pw:
         page.evaluate("window.deny=false")
         for style in ['classic','manhwa']:
             if style=='manhwa':
-                page.evaluate("g.prefs.visualStyle='manhwa';g.applyVisualStyle()")
-                page.click('#btn-menu-ar')
-            original = page.evaluate('[g.chess.fen(),g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')
+                page.evaluate("g.startConfiguredMatch('local','w',300,2,'B')")
+                page.select_option('#viewing-mode','manhwa')
+                page.select_option('#viewing-mode','ar')
+            original = page.evaluate('[g.cathedral.id,g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')
             page.select_option('#ar-voice','browser')
             page.click('#ar-start')
             page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
@@ -218,13 +309,20 @@ with sync_playwright() as pw:
             else:
                 page.evaluate('session.end()')
             page.wait_for_selector('.ar-hud',state='detached')
-            assert page.evaluate('[g.chess.fen(),g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')==original
-            assert page.evaluate('!g.arActive && !g.renderer.xr.isPresenting && !g.appEl.inert && g.mainMenuOpen')
-            page.click('#btn-menu-play')
-            page.wait_for_selector('#new-match-modal:not(.hidden)')
-            page.keyboard.press('Escape')
-            page.wait_for_timeout(400)
+            assert page.evaluate('[g.cathedral.id,g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')==original
+            assert page.evaluate('!g.arActive && !g.renderer.xr.isPresenting && !g.appEl.inert && !g.mainMenuOpen')
+            assert page.evaluate('[g.prefs.visualStyle,g.chess.history(),g.capturedBlack]')==[style,['e4','d5','exd5'],['p']]
             print('Restored',page.evaluate('g.renderer.info.memory'))
+        page.evaluate("g.undoMove()")
+        assert page.evaluate("g.chess.history().join(' ')")=='e4 d5'
+        enter(page)
+        page.click('[data-action=undo]')
+        leave(page)
+        assert page.evaluate("g.chess.history().join(' ')")=='e4'
+        page.reload()
+        page.wait_for_function('window.g && g.assetsReady && !g.appEl.inert')
+        page.evaluate(MOCK)
+        page.evaluate('window.deny=false')
         page.click('#btn-menu-ar')
         page.select_option('#ar-elo','600')
         page.click('#ar-start')
@@ -241,7 +339,13 @@ with sync_playwright() as pw:
         page.click('[data-action=undo]')
         page.click('[data-action=exit]')
         page.wait_for_selector('.ar-hud',state='detached')
-        print('Stockfish 600, three turns and exit passed')
+        assert page.evaluate('g.chess.history().length===4 && g.prefs.aiElo===600')
+        enter(page)
+        page.evaluate("tap('g1');tap('f3')")
+        leave(page)
+        page.wait_for_function("g.chess.history().length===6 && !g.isAnimating")
+        assert page.evaluate("g.gameMode==='ai' && g.chess.turn()==='w' && g.prefs.aiElo===600")
+        print('Stockfish 600, three turns and re-entry passed')
         assert not errors,errors
     finally:
         print(errors, page.evaluate("document.querySelector('.ar-hud:not([hidden]) strong')?.innerText || document.querySelector('.ar-dialog p')?.innerText"))

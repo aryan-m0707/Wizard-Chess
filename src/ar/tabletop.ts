@@ -4,9 +4,8 @@ import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
 import { framebufferScale, type Preset } from './quality';
-import { StockfishEngineController } from '../game/ai';
+import type { StockfishEngineController } from '../game/ai';
 import { TablePlay, type Setup } from './play';
-import type { Online } from '../online';
 import { voiceControl } from './voice';
 import './tabletop.css';
 
@@ -52,7 +51,12 @@ function controls() {
 }
 
 export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMaterials, env: T.Texture | null,
-  reduced: boolean, effects: Effects, pause: (active: boolean) => void, online?: Online) {
+  reduced: boolean, effects: Effects, host: {
+    ongoing: boolean;
+    online: boolean;
+    engine: StockfishEngineController;
+    begin: (elo: number, seconds: number) => Setup;
+  }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ar-dialog';
   dialog.setAttribute('aria-labelledby', 'ar-title');
@@ -74,29 +78,24 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
   const start = dialog.querySelector<HTMLButtonElement>('#ar-start')!;
   const back = dialog.querySelector<HTMLButtonElement>('#ar-back')!;
   const hud = controls();
-  let engine: StockfishEngineController | undefined;
   const difficulty = dialog.querySelector<HTMLSelectElement>('#ar-elo')!;
   difficulty.addEventListener('change', () => {
-    if (!Number(difficulty.value)) {
-      engine?.dispose();
-      engine = undefined;
-    } else {
-      engine ??= new StockfishEngineController();
-      void engine.ensureReady();
-    }
+    if (Number(difficulty.value)) void host.engine.ensureReady();
   });
   document.body.append(dialog);
   try {
     let finish!: () => void;
     const closed = new Promise<void>(resolve => { finish = resolve; });
     back.onclick = finish;
+    dialog.oncancel = finish;
     dialog.showModal();
-    const problem = await availability(window.isSecureContext, navigator.xr);
-    if (!dialog.open) return;
+    const problem = await Promise.race([availability(window.isSecureContext, navigator.xr), closed]);
+    if (problem === undefined || !dialog.open) return;
     dialog.querySelectorAll<HTMLElement>(':scope > label[hidden]').forEach(label => label.hidden = !!problem);
-    dialog.querySelector('fieldset')!.hidden = !!problem || !!online;
-    message.textContent = problem || (online ? 'Room clocks keep running. Exit AR to return to the same match.' :
-      'You play White against the engine. Exiting ends the local game. For online AR, start a Friends match first and tap AR.') +
+    dialog.querySelector('fieldset')!.hidden = !!problem || host.ongoing;
+    message.textContent = problem || (host.online ? 'Room clocks keep running.' :
+      host.ongoing ? 'Your clock pauses during placement.' : 'You play White against the engine.') +
+      ' Exit AR to continue in the same arena.' +
       ' Scan a flat surface and tap to place. On-device voice loads a speech model when requested. Browser voice is optional and may send audio online.';
     start.hidden = !!problem;
     if (!problem) start.focus();
@@ -109,40 +108,48 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
       try {
         // Keep the request directly inside a fresh user activation.
         const value = (id:string) => Number(dialog.querySelector<HTMLSelectElement>(id)!.value);
-        const setup = {online, engine, elo:value('#ar-elo'), seconds:value('#ar-clock'), voice:dialog.querySelector<HTMLSelectElement>('#ar-voice')!.value === 'browser' ? 'browser' as const : 'offline' as const};
+        const voice = dialog.querySelector<HTMLSelectElement>('#ar-voice')!.value;
         effects.preset = dialog.querySelector<HTMLSelectElement>('#ar-quality')!.value as Preset;
         effects.audio.unlock();
         const session = await navigator.xr!.requestSession('immersive-ar', {
           requiredFeatures: ['local', 'hit-test', 'dom-overlay'], domOverlay: {root: hud},
         });
-        try { pause(true); } catch (error) { await session.end(); throw error; }
+        let setup: Setup;
+        try {
+          setup = host.begin(value('#ar-elo'), value('#ar-clock'));
+          setup.voice = voice === 'browser' ? 'browser' : 'offline';
+        } catch (error) {
+          await session.end();
+          throw error;
+        }
         // A hidden modal would still make the XR overlay inert.
         dialog.close();
         hud.hidden = false;
         try {
           await runSession(session, renderer, mats, env, reduced, effects, hud, setup);
         } finally {
-          engine?.dispose();
-          engine = undefined;
           hud.hidden = true;
-          pause(false);
         }
         finish();
       } catch (error) {
-        if (!dialog.open) dialog.showModal();
+        const interrupted = !dialog.open;
+        if (interrupted) dialog.showModal();
         const name = error instanceof DOMException ? error.name : '';
         message.textContent = name === 'NotAllowedError' || name === 'SecurityError'
           ? 'AR permission was denied. Allow camera and spatial tracking in site settings to retry.'
           : name === 'NotSupportedError' ? 'This device needs WebXR surface detection and on-screen controls to play in AR.'
-          : 'AR stopped. Check tracking and your connection, then try again or return to the menu.';
+          : 'AR stopped. Return to the board and check tracking before trying again.';
         busy = start.disabled = back.disabled = false;
-        start.textContent = 'Retry AR';
+        if (interrupted) {
+          start.hidden = true;
+          dialog.querySelector('fieldset')!.hidden = true;
+          back.textContent = 'Return to board';
+        } else start.textContent = 'Retry AR';
         back.focus();
       }
     };
     await closed;
   } finally {
-    engine?.dispose();
     dialog.close();
     hud.remove();
     dialog.remove();
@@ -175,7 +182,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     source = await session.requestHitTestSource?.({space: viewer});
     if (ended) return;
     if (!source) throw new DOMException('Hit testing unavailable', 'NotSupportedError');
-    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced, effects);
+    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced, effects, setup.chess);
     renderer.shadowMap.enabled = false;
     renderer.setClearAlpha(0);
     xr.enabled = true;
@@ -246,7 +253,8 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     lock.textContent = locked ? 'Unlock board' : 'Lock board';
     lock.setAttribute('aria-pressed', String(locked));
     settings.disabled = locked || table.busy;
-    play.update(placed && tracking && !adjust && !table.busy);
+    const visible = placed && tracking && !adjust;
+    play.update(visible && !table.busy, visible);
     undo.disabled = !play.canUndo;
     const room = setup.online?.state;
     draw.hidden = !room || room.phase !== 'play';
@@ -308,7 +316,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (!tracking || adjust || session.visibilityState !== 'visible') return;
     if (!placed) {
       if (!placement.ready) return;
-      table.place(placement.point, yaw);
+      table.place(placement.point, yaw + (setup.human === 'b' ? Math.PI : 0));
       placed = true;
     } else {
       if (!canPlay()) return;
@@ -330,13 +338,15 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const viewer = frame.getViewerPose(space);
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
     if (tracking !== valid) {
+      // Hidden sessions can deliver network updates without any XR frames.
+      if (valid && setup.online) play.frame();
       tracking = valid;
       if (!valid) { table.battle.suspend(); placement.reset(); }
       refresh();
     }
     play.frame();
     voice.frame();
-    if (!viewer) return;
+    if (!viewer || !valid) return;
     table.root.visible = placed && valid;
     table.reticle.visible = false;
     if (!placed && valid) {

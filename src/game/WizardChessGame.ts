@@ -1,4 +1,5 @@
 import { Online, type RoomState } from '../online';
+import type { Setup as TableSetup } from '../ar/play';
 import type { VoicePanel } from '../voice/panel';
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
@@ -261,7 +262,10 @@ export class WizardChessGame {
 
   // Match lifecycle & menus
   private mainMenuOpen = true;
+  private arenaFrame = 0;
   private arActive = false;
+  private arOpening = false;
+  private readonly viewingMode = document.getElementById('viewing-mode') as HTMLSelectElement;
   private matchStarted = false;
   private matchEnded = false;
   private matchStartTimeMs = performance.now();
@@ -775,7 +779,22 @@ export class WizardChessGame {
     await this.warmArchitecture();
   }
 
+  private syncViewingMode() {
+    this.viewingMode.value = this.prefs.visualStyle;
+    this.viewingMode.previousElementSibling!.textContent = this.viewingMode.selectedOptions[0].text;
+  }
+
+  private selectStyle(next: 'classic' | 'manhwa') {
+    if (next === this.prefs.visualStyle) return;
+    this.prefs.visualStyle = next;
+    this.applyVisualStyle();
+    this.setGroupActive('visual-style', 'data-look', next);
+    void this.warmArchitecture();
+    this.savePreferences();
+  }
+
   private applyVisualStyle() {
+    this.syncViewingMode();
     this.finish?.restore();
     this.finish = undefined;
     const arena = this.cathedral;
@@ -1590,45 +1609,15 @@ export class WizardChessGame {
       this.clearSelection();
     });
 
-    for (const id of ['btn-menu-ar', 'btn-online-ar']) {
-      const arButton = document.getElementById(id) as HTMLButtonElement;
-      const room = id === 'btn-online-ar';
-      const ready = () => this.assetsReady && !this.contextLost && !this.arActive &&
-        (room ? this.online.state?.phase === 'play' && !this.isAnimating && !this.isEndingCinematic &&
-          !this.pendingPromotion && !this.online.pending && this.matchStarted :
-          this.mainMenuOpen && !this.online.state);
-      arButton.addEventListener('click', async () => {
-        if (!ready()) return;
-        arButton.disabled = true;
-        try {
-          const { openTabletop } = await import('../ar/tabletop');
-          if (!ready()) return;
-          await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
-            { audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality }, active => {
-            if (active && !ready()) throw Error('Match changed while opening AR');
-            if (active) {
-              this.voice?.close();
-              this.clearPremove();
-              this.clearDragState();
-              this.clearSelection();
-            }
-            this.arActive = active;
-            this.appEl.inert = active;
-            if (!active && !this.contextLost) {
-              this.shadowDirty = this.skipFrameSample = true;
-              handleViewportResize();
-              if (room && this.online.state) void this.applyRoom(this.online.state, true);
-            }
-          }, room ? this.online : undefined);
-        } catch (error) {
-          console.error('AR loading failed', error);
-          window.alert('Could not load AR. Check your connection or play a regular match.');
-        } finally {
-          arButton.disabled = false;
-          if (this.mainMenuOpen) arButton.focus({ preventScroll: true });
-        }
-      });
-    }
+    document.getElementById('btn-menu-ar')!.addEventListener('click', () => void this.enterTabletop(true));
+    this.viewingMode.addEventListener('change', () => {
+      const next = this.viewingMode.value;
+      this.syncViewingMode();
+      if (this.mainMenuOpen || this.reviewActive || !this.matchStarted || this.matchEnded ||
+          this.isEndingCinematic || this.isAnimating || this.pendingPromotion || this.arOpening) return;
+      if (next === 'ar') void this.enterTabletop(false);
+      else this.selectStyle(next === 'manhwa' ? 'manhwa' : 'classic');
+    });
 
     // Main Menu Actions
     document.getElementById('btn-menu-play')!.addEventListener('click', () => {
@@ -1953,12 +1942,7 @@ export class WizardChessGame {
 
     // Graphics tab live controls
     bindGroup('visual-style', '.seg-btn', btn => {
-      const next = btn.dataset.look === 'manhwa' ? 'manhwa' : 'classic';
-      if (next === this.prefs.visualStyle) return;
-      this.prefs.visualStyle = next;
-      this.applyVisualStyle();
-      void this.warmArchitecture();
-      this.savePreferences();
+      this.selectStyle(btn.dataset.look === 'manhwa' ? 'manhwa' : 'classic');
     });
     bindGroup('quality-select', '.seg-btn', (btn) => {
       this.setGraphicsQuality((btn.dataset.quality || 'high') as GraphicsQuality);
@@ -2206,6 +2190,104 @@ export class WizardChessGame {
     });
   }
 
+  private async enterTabletop(menu: boolean) {
+    if (this.arOpening || !this.assetsReady || this.contextLost || this.appEl.inert ||
+        this.isAnimating || this.pendingPromotion || this.isEndingCinematic || this.reviewActive) return;
+    const online = this.gameMode === 'online' ? this.online : undefined;
+    if (online && (menu || online.state?.phase !== 'play')) return;
+    const ongoing = !menu || this.hasResumableMatch();
+    const round = online?.state?.round;
+    this.arOpening = true;
+    this.appEl.inert = true;
+    this.updateMatchClock();
+    this.voice?.close();
+    this.aiGeneration++;
+    this.engine.cancelSearch();
+    if (this.aiTimerId !== null) window.clearTimeout(this.aiTimerId);
+    this.aiTimerId = null;
+    let clock: TableSetup['clock'];
+    try {
+      if (ongoing && (this.clockExpired || this.matchEnded)) return;
+      const { openTabletop } = await import('../ar/tabletop');
+      await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
+        {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality}, {
+          ongoing, online: !!online, engine: this.engine,
+          begin: (elo, seconds) => {
+            if (this.contextLost || this.isAnimating || this.mainMenuOpen !== menu ||
+                (online && (online.state?.round !== round || online.state?.phase !== 'play'))) {
+              throw Error('Match changed while opening AR');
+            }
+            this.arActive = true;
+            cancelAnimationFrame(this.arenaFrame);
+            this.clearPremove();
+            this.clearDragState();
+            this.clearSelection();
+            this.inkMotion?.cancel();
+            this.inkScenes?.cancel();
+            if (!ongoing) {
+              // Only the menu can create a game, and only after XR permission.
+              this.gameMode = elo ? 'ai' : 'local';
+              this.humanColor = 'w';
+              if (elo) this.prefs.aiElo = elo;
+              this.prefs.timeControlSec = seconds;
+              this.prefs.timeIncrementSec = 0;
+              this.resetMatch();
+              this.matchStarted = true;
+            }
+            if (menu) this.closeMainMenuToGameplay();
+            clock = {whiteMs: this.whiteTimeMs, blackMs: this.blackTimeMs,
+              snapshots: this.clockSnapshots, incrementMs: this.prefs.timeIncrementSec * 1000};
+            return {chess: this.chess, clock, human: this.humanColor, online,
+              elo: this.gameMode === 'ai' ? this.prefs.aiElo : 0,
+              seconds: this.prefs.timeControlSec, engine: this.engine};
+          }
+        });
+    } catch (error) {
+      console.error('AR loading failed', error);
+      window.alert('Could not load AR. Check your connection or play a regular match.');
+    } finally {
+      const entered = this.arActive;
+      this.appEl.inert = false;
+      if (entered) {
+        this.arActive = false;
+        this.clock.getDelta();
+        this.arenaFrame = requestAnimationFrame(this.animateLoop);
+        this.shadowDirty = this.skipFrameSample = true;
+        if (!this.contextLost) {
+          this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+          this.resizeRenderer(this.effectiveQuality);
+        }
+        if (clock && !online) {
+          this.whiteTimeMs = clock.whiteMs;
+          this.blackTimeMs = clock.blackMs;
+        }
+        this.restorePosition();
+      }
+      this.arOpening = false;
+      if (online?.state) {
+        await this.applyRoom(online.state, true, entered);
+      } else if (entered && !online && this.chess.isGameOver()) {
+        await this.triggerChessGameOver(true);
+      } else if (entered && !online && this.prefs.timeControlSec && (!this.whiteTimeMs || !this.blackTimeMs)) {
+        this.handleClockTimeout(this.whiteTimeMs ? 'b' : 'w', true);
+      } else {
+        this.updateMatchClock();
+        this.syncClockVisuals();
+        if (this.aiTurnPending()) this.scheduleAIMove();
+      }
+      if (!this.mainMenuOpen && !this.matchEnded) this.viewingMode.focus({preventScroll:true});
+    }
+  }
+
+  private restorePosition() {
+    const last = this.chess.history({verbose:true}).at(-1);
+    this.lastMoveSquares = last ? [last.from, last.to] : null;
+    this.syncBoardFromChess();
+    this.recomputeCapturedFromBoard();
+    this.clearSelection();
+    this.updateHUD();
+  }
+
   private online = new Online(state => this.applyRoom(state), () => this.exitRoom(), connected => {
     if (this.gameMode !== 'online') return;
     if (!connected) {
@@ -2231,8 +2313,8 @@ export class WizardChessGame {
     document.getElementById('btn-rematch')!.textContent = 'Rematch';
   }
 
-  private async applyRoom(r: RoomState, restore = false): Promise<void> {
-    if (this.arActive) return;
+  private async applyRoom(r: RoomState, restore = false, fromAR = false): Promise<void> {
+    if (this.arOpening) return;
     const fresh = this.roomRound !== r.round;
     if (fresh) {
       this.roomRound = r.round;
@@ -2253,14 +2335,8 @@ export class WizardChessGame {
       this.chess.reset();
       for (const u of r.moves) {
         this.chess.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});
-        this.lastMoveSquares = [u.slice(0,2),u.slice(2,4)];
       }
-      this.clearDragState();
-      this.clearSelection();
-      this.syncBoardFromChess();
-      this.recomputeCapturedFromBoard();
-      this.refreshHighlights();
-      this.updateHUD();
+      this.restorePosition();
     }
     this.updateMatchClock();
     this.syncClockVisuals();
@@ -2279,7 +2355,7 @@ export class WizardChessGame {
     this.clearDragState();
     this.clearSelection();
     this.matchStartTimeMs = performance.now() - (r.result.at-r.start);
-    if (this.chess.isGameOver()) return this.triggerChessGameOver();
+    if (this.chess.isGameOver()) return this.triggerChessGameOver(fromAR);
     const {winner,reason} = r.result;
     const won = winner === this.humanColor;
     const timeout = reason === 'timeout';
@@ -2292,7 +2368,7 @@ export class WizardChessGame {
       title:!winner?'A Kingdom Undivided.':won?'Your Kingdom Prevails.':'The Crown Has Fallen.',
       reason:timeout ? (winner?'Time expired.':'Time expired with insufficient material.') :
         winner ? (won?'Your opponent resigned.':'You resigned.') : 'Draw by agreement.'
-    });
+    }, fromAR);
   }
 
   private async startConfiguredMatch(
@@ -2996,6 +3072,7 @@ export class WizardChessGame {
   }
 
   private scheduleAIMove(): void {
+    if (this.arOpening) return;
     if (this.aiTimerId !== null) {
       window.clearTimeout(this.aiTimerId);
     }
@@ -3046,6 +3123,7 @@ export class WizardChessGame {
 
   private undoMove(): void {
     if (this.gameMode === 'online') return;
+    if (this.gameMode === 'ai' && this.humanColor === 'b' && this.chess.history().length <= 1) return;
     if (this.isAnimating || this.isEndingCinematic || this.reviewActive || this.mainMenuOpen) return;
 
     this.aiGeneration++;
@@ -3201,7 +3279,7 @@ export class WizardChessGame {
   private isClockRunning(): boolean {
     if (this.gameMode === 'online') return this.online.state?.phase === 'play' && !!this.online.state.base;
     if (!this.matchStarted || this.mainMenuOpen || this.reviewActive || this.matchEnded || this.isEndingCinematic) return false;
-    if (this.prefs.timeControlSec <= 0) return false;
+    if (this.arOpening || this.prefs.timeControlSec <= 0) return false;
     if (this.clockExpired || this.chess.isGameOver()) return false;
     if (this.isAnimating || document.hidden) return false;
     if (!this.settingsModalEl.classList.contains('hidden')) return false;
@@ -3250,7 +3328,7 @@ export class WizardChessGame {
     return false;
   }
 
-  private handleClockTimeout(loser: PieceColor): void {
+  private handleClockTimeout(loser: PieceColor, fromAR = false): void {
     if (this.matchEnded || this.clockExpired || this.chess.isGameOver()) return;
     this.clockExpired = true;
     this.voice?.close();
@@ -3278,7 +3356,7 @@ export class WizardChessGame {
         kicker: 'Draw',
         title: 'A Kingdom Undivided.',
         reason: `${loserFaction} ran out of time, but ${winnerFaction} lacks sufficient mating material.`,
-      });
+      }, fromAR);
       return;
     }
 
@@ -3303,7 +3381,7 @@ export class WizardChessGame {
       kicker: isLocal ? `${winnerFaction} Victory` : humanWon ? 'Victory' : 'Defeat',
       title,
       reason: `Time Expired — ${loserFaction}’s ${timepiece} has gone dark.`,
-    });
+    }, fromAR);
   }
 
   private describeDrawReason(): string {
@@ -3314,7 +3392,7 @@ export class WizardChessGame {
     return 'The battle ends in a draw.';
   }
 
-  private async triggerChessGameOver(): Promise<void> {
+  private async triggerChessGameOver(fromAR = false): Promise<void> {
     this.voice?.close();
     if (this.matchEnded) return;
 
@@ -3343,7 +3421,7 @@ export class WizardChessGame {
         kicker: isLocal ? `${winnerFaction} Victory` : humanWon ? 'Victory' : 'Defeat',
         title,
         reason: `Checkmate — The ${loser === 'w' ? 'Marble' : 'Obsidian'} Monarch has fallen.`,
-      });
+      }, fromAR);
     } else {
       await this.runUnifiedMatchEnding({
         outcome: 'draw',
@@ -3353,7 +3431,7 @@ export class WizardChessGame {
         kicker: 'Draw',
         title: 'A Kingdom Undivided.',
         reason: this.describeDrawReason(),
-      });
+      }, fromAR);
     }
   }
 
@@ -3378,7 +3456,7 @@ export class WizardChessGame {
   /**
    * Unified Match-Ending Cinematic Sequence (runs at most once per completed match).
    */
-  private async runUnifiedMatchEnding(details: MatchEndingDetails): Promise<void> {
+  private async runUnifiedMatchEnding(details: MatchEndingDetails, fromAR = false): Promise<void> {
     if (this.matchEnded) return;
     this.clearPremove();
     this.clearDragState();
@@ -3397,6 +3475,12 @@ export class WizardChessGame {
     this.syncClockVisuals();
     this.handleEngineStatus('ready');
 
+    if (fromAR) {
+      // The tabletop already presented the final move and its effects.
+      this.applyEndingStandingStates(details);
+      this.showGameOverOverlay(details);
+      return;
+    }
     const mode: EndingCinematicMode = this.prefs.reducedMotion ? 'off' : this.prefs.endingCinematic;
 
     if (mode === 'off') {
@@ -3693,23 +3777,12 @@ export class WizardChessGame {
   }
 
   private recomputeCapturedFromBoard(): void {
-    const startCounts: Record<PieceColor, Record<PieceType, number>> = {
-      w: { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 },
-      b: { p: 8, n: 2, b: 2, r: 2, q: 1, k: 1 },
-    };
-    const b = this.chess.board();
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        const cell = b[r][c];
-        if (cell) startCounts[cell.color][cell.type]--;
-      }
-    }
+    // Promotions change material without capturing the promoting pawn.
     this.capturedWhite = [];
     this.capturedBlack = [];
-    (['q', 'r', 'b', 'n', 'p'] as PieceType[]).forEach((t) => {
-      for (let i = 0; i < Math.max(0, startCounts.w[t]); i++) this.capturedWhite.push(t);
-      for (let i = 0; i < Math.max(0, startCounts.b[t]); i++) this.capturedBlack.push(t);
-    });
+    for (const move of this.chess.history({verbose:true})) {
+      if (move.captured) (move.color === 'w' ? this.capturedBlack : this.capturedWhite).push(move.captured);
+    }
   }
 
   private syncBoardFromChess(sourceChess: Chess = this.chess): void {
@@ -3810,7 +3883,7 @@ export class WizardChessGame {
   }
 
   private animateLoop = (): void => {
-    requestAnimationFrame(this.animateLoop);
+    this.arenaFrame = requestAnimationFrame(this.animateLoop);
 
     const interval = this.clock.getDelta();
     const dt = Math.min(0.05, interval);
@@ -3819,7 +3892,7 @@ export class WizardChessGame {
     this.updateMatchClock();
     // The opaque loading screen covers the fallback scene. Wait for the real
     // arena before uploading geometry; revealArena still warms it for two frames.
-    if (this.arActive || !this.assetsReady || document.hidden || this.contextLost) {
+    if (!this.assetsReady || document.hidden || this.contextLost) {
       this.skipFrameSample = true;
       return;
     }

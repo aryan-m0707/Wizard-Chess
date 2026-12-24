@@ -343,6 +343,50 @@ test('on-device mic uses explicit preparation, handles continuous speech and clo
   }
 });
 
+test('tabletop shares the arena clock history and increments exactly once across undo and exit', t => {
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const table = mockTable();
+  table.match.chess.move('e4');
+  const clock = {whiteMs:182000, blackMs:179500, incrementMs:2000,
+    snapshots:[{whiteMs:180000,blackMs:180000}]};
+  const session = new TablePlay(table,{clock,seconds:180,elo:0});
+  now += 8000;
+  session.update(true);
+  now += 500;
+  play(table.match,'d7','d5');
+  session.update(false);
+  assert.equal(clock.blackMs,181000);
+  assert.equal(clock.snapshots.length,2);
+  now += 1500;
+  session.update(true);
+  now += 125;
+  session.dispose();
+  assert.equal(clock.whiteMs,181875);
+  const second = new TablePlay(table,{clock,seconds:180,elo:0});
+  second.undo();
+  assert.deepEqual([clock.whiteMs,clock.blackMs],[182000,179000]);
+  second.undo();
+  assert.equal(table.match.chess.history().length,0);
+  assert.deepEqual([clock.whiteMs,clock.blackMs],[180000,180000]);
+  second.dispose();
+});
+
+test('Black player keeps the same engine, and an exit cancels the White search', async () => {
+  const table = mockTable();
+  let resolve, stopped=0;
+  const engine = {getStatus:()=> 'ready', cancelSearch:()=>stopped++,
+    chooseMove:(_,elo)=>{assert.equal(elo,1700);return new Promise(r=>resolve=r);}};
+  const session = new TablePlay(table,{engine,elo:1700,human:'b',seconds:0});
+  session.update(true);
+  assert.equal(session.human(),false);
+  session.dispose();
+  resolve({from:'e2',to:'e4',source:'stockfish'});
+  await Promise.resolve();
+  assert.equal(table.match.chess.history().length,0);
+  assert.equal(stopped,1);
+});
+
 test('a stopped UCI reply cannot satisfy the next position search', async t => {
   const { StockfishEngineController } = await vite.ssrLoadModule('/src/game/ai.ts');
   globalThis.window = {setTimeout(){}};

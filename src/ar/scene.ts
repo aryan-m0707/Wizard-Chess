@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { Move, Square } from 'chess.js';
+import type { Chess, Move, Square } from 'chess.js';
 import { pieceAssets } from '../game/assetLoader';
 import { WizardBoard } from '../game/board';
 import type { WizardMaterials } from '../game/materials';
@@ -29,7 +29,7 @@ function contactShadow() {
 
 export class TableScene {
   readonly scene = new T.Scene();
-  readonly match = new TableMatch();
+  readonly match: TableMatch;
   readonly root = new T.Group();
   readonly reticle = new T.Mesh(new T.RingGeometry(.042, .047, 48).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({color: 0xffdc88, toneMapped: false}));
@@ -49,7 +49,8 @@ export class TableScene {
   width = 0.48;
 
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
-    private readonly reduced: boolean, effects: Effects) {
+    private readonly reduced: boolean, effects: Effects, chess: Chess) {
+    this.match = new TableMatch(chess);
     for (const cell of this.match.chess.board().flat()) {
       if (cell && !pieceAssets.getCached(cell.color, cell.type)) throw Error('Piece assets incomplete');
     }
@@ -78,6 +79,7 @@ export class TableScene {
     rim.position.set(-4, 3, -4);
     this.scene.add(this.root, this.reticle, sun, rim, new T.HemisphereLight(0xe5eeff, 0x957355, 1.3));
     this.sync();
+    this.highlight();
     this.battle = new Battle(this.root, effects, reduced);
   }
 

@@ -94,7 +94,17 @@
         </div>
 
         <nav class="hud-actions" aria-label="Match controls">
-          <button type="button" id="btn-online-ar" class="hud-btn" aria-label="Play this room in AR" title="Play this room in AR">AR</button>
+          <label class="hud-btn viewing-mode" title="Viewing mode · Classic, Manhwa or AR">
+            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10 1.5 18 6v8l-8 4.5L2 14V6zM2 6l8 4.5L18 6M10 10.5v8"/>
+            </svg>
+            <span class="btn-text" aria-hidden="true">Classic</span>
+            <select id="viewing-mode" aria-label="Viewing mode">
+              <option value="classic">Classic</option>
+              <option value="manhwa">Manhwa</option>
+              <option value="ar">AR</option>
+            </select>
+          </label>
           <button class="hud-btn" id="btn-undo" title="Undo Move (U)" aria-label="Undo Move">
             <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path

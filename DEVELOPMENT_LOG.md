@@ -467,3 +467,11 @@ Verified the Phase 12B hotfix bundle against Phase 11 (12a2a92). Its tip 6e3dee5
 ### 2026-12-24 — Stockfish handoff
 
 A stopped UCI search can still return a bestmove after a new search starts. Drain the canceled response, ignore callbacks from retired workers and reset cached difficulty options if the worker restarts. The overlapping-search regression, production build and simulated XR test with a Black human seat passed.
+
+### 2026-12-24 — Phase 12C shared viewing modes
+
+Added a keyboard-accessible Classic, Manhwa and AR selector. Local, Stockfish and Friends games use the same chess.js history across the arena and tabletop. Menu AR resumes a saved match when available. AR borrows the engine, clock snapshots and effects pool. Returning restores the arena, highlights, captures and any final result without replaying attacks. Local clocks pause for placement and tracking loss. Server time continues. The arena animation loop stops for the XR session.
+
+TypeScript and the production build passed with the existing Vite chunk warning. All 74 Node tests passed, including six AR attack paths. Three Edge runs on the production preview at 127.0.0.1 port 5173 passed with synthetic XR poses. Checks covered permission failures, voice transcripts, interruption, clock increments, cross-view undo, castling, underpromotion, checkmate, timeout and real Stockfish searches at 600 and 1400 Elo. Two clients against local Wrangler covered Classic vs AR, Manhwa vs AR, AR vs AR, moves during placement and tracking loss, forced reconnect, captures and matching final FEN.
+
+Reviewed 1440×900, 1280×720, 820×720, 390×844 and 844×390. At 1280×720 in High on Iris Xe, baseline and final idle samples both reported 63 draws, 322,882 triangles, 58 geometries and 96 textures. Short frame-rate samples varied from 6.6 FPS at baseline to 58.8 and 60.0 FPS in follow-ups, insufficient to infer a speedup. Four consecutive simulated XR returns in the final Manhwa run stayed at 84 geometries, 85 textures and 89 programs. Physical tracking, microphone, drift, thermal behavior and mobile frame rate still require a phone. See docs/phase-12c.md. No deployment or merge.

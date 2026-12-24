@@ -61,4 +61,6 @@
 }
 #friends button:disabled { opacity:.65; cursor:default; }
 #friends #room-note { line-height:1.4; }
-#app:not([data-online]) #btn-online-ar { display: none; }
+@media(max-width:640px) {
+  #room-status { max-width: calc(100vw - 284px); }
+}
