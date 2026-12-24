@@ -115,7 +115,10 @@ export class TablePlay {
     const turn = this.chess.turn();
     this.times[turn] = Math.max(0, this.times[turn]-elapsed);
     if (this.times[turn]) return false;
-    this.timeout = 'Time · '+side(turn === 'w' ? 'b' : 'w')+' wins';
+    const winner = turn === 'w' ? 'b' : 'w';
+    const pieces = this.chess.board().flat().filter(p=>p && p.color===winner && p.type!=='k');
+    this.timeout = !pieces.length || (pieces.length===1 && ['b','n'].includes(pieces[0]!.type))
+      ? 'Time · Draw' : 'Time · '+side(winner)+' wins';
     this.match.clear();
     this.table.changed();
     return true;

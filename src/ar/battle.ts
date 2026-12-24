@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Move } from 'chess.js';
+import { TableQuality, type Preset } from './quality';
 import { PieceAnimator } from '../game/animations';
 import type { WizardAudio } from '../game/audio';
 import type { WizardVFX } from '../game/vfx';
@@ -9,6 +10,7 @@ export interface Effects {
   audio: WizardAudio;
   vfx: WizardVFX;
   tier: string;
+  preset?: Preset;
 }
 
 // Borrow the pooled effects while the arena loop is paused. Both the rigs
@@ -23,6 +25,7 @@ export class Battle {
   private waiting?: { tick: (time: number) => void; abort: () => void };
   private closed = false;
   private last = 0;
+  readonly quality: TableQuality;
   private readonly source = new T.Vector3();
   private readonly point = new T.Vector3();
   private readonly inverse = new T.Matrix4();
@@ -33,7 +36,8 @@ export class Battle {
     this.parent = this.vfx.group.parent;
     this.previous = [['low','medium','high'][this.vfx.combat.detail], this.vfx.particleScale, this.vfx.combat.reduced];
     this.vfx.clearCombat();
-    this.vfx.configureCombat(effects.tier, .68, reduced);
+    this.quality = new TableQuality(effects.preset ?? 'auto', effects.tier);
+    this.vfx.configureCombat(this.quality.tier, .85, reduced);
     this.vfx.group.traverse(o => {
       if (o instanceof T.PointLight) this.lights.push({light:o,distance:o.distance});
     });
@@ -50,10 +54,11 @@ export class Battle {
     });
   }
 
-  frame(time: number, viewer: Float32Array) {
+  frame(time: number, viewer: Float32Array, busy: boolean) {
+    if (this.quality.sample(time-this.last,busy)) this.vfx.configureCombat(this.quality.tier,.85,this.reduced);
     const dt = T.MathUtils.clamp((time-this.last)/1000, 0, .06);
     this.last = time;
-    this.root.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true,false);
     this.inverse.fromArray(viewer);
     this.vfx.combat.eye.setFromMatrixPosition(this.inverse);
     this.root.worldToLocal(this.vfx.combat.eye);
@@ -83,6 +88,11 @@ export class Battle {
     this.source.copy(king.root.position);
     await this.animator.kingCheckmateDefeat(king, this.reduced ? .4 : .85);
     if (!this.closed) this.audio.playGameOver(king.color === 'b');
+  }
+
+  suspend() {
+    this.last = 0;
+    this.audio.stopCombatCues();
   }
 
   dispose() {

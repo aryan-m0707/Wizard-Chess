@@ -441,3 +441,7 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 
 ## Phase 12B • Matches
 - Added local clock options, Stockfish levels, undo, capture/turn display and live room entry. Reuse room authorization, clocks, reconnect and snapshot recovery. TypeScript and 27 targeted rules, clock, AR and room tests passed with simulated engine cancellation and room transport.
+
+## Phase 12B • Performance and validation
+- Adapt stroke detail, pooled particles and idle uploads outside combat, independently of arena preferences. Restore VFX parent, audio routing, shadows and renderer state at exit.
+- Production build and 68 Node tests passed, including all six Classic captures on synthetic XR frames, king defeat, pose-relative audio and cancellation. Headless Chromium with simulated poses and SwiftShader exercised Classic/Manhwa menu return, transformed capture, voice via injected transcript, tracking interruption and a Stockfish worker reply. The extended suite sampled draws to limit software rendering cost. No phone FPS or physical sensor/microphone claims.

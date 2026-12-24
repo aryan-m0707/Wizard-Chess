@@ -203,3 +203,62 @@ test('engine replies are cancelled on undo and the AI turn cannot be played by a
   assert.equal(table.match.chess.fen(),new Chess().fen());
   game.dispose();
 });
+
+test('Auto adjusts after sustained load outside combat and honours a manual tier', async () => {
+  const {TableQuality} = await vite.ssrLoadModule('/src/ar/quality.ts');
+  const q = new TableQuality('auto','high');
+  const fixed = new TableQuality('medium','high');
+  for(let i=0;i<120;i++){ q.sample(45,true); fixed.sample(45,false); }
+  assert.equal(q.tier,'high');
+  for(let i=0;i<120;i++) q.sample(45,false);
+  assert.equal(q.tier,'low');
+  for(let i=0;i<1000;i++) q.sample(16,false);
+  assert.equal(q.tier,'high');
+  assert.equal(fixed.tier,'medium');
+});
+
+test('six Classic captures advance on XR frames, anchor impact audio, release effects and abort cleanly',async()=>{
+  const {Battle} = await vite.ssrLoadModule('/src/ar/battle.ts');
+  const {WizardVFX} = await vite.ssrLoadModule('/src/game/vfx.ts');
+  const {createWizardPiece} = await vite.ssrLoadModule('/src/game/pieces.ts');
+  const {Group,MeshBasicMaterial} = await import('three');
+  const mats = new Proxy({}, {get:()=>new MeshBasicMaterial()});
+  const vfx = new WizardVFX(mats);
+  const room = new Group(), root = new Group();
+  room.add(vfx.group);
+  root.position.set(1,.2,-1);
+  root.rotation.y = .9;
+  root.scale.setScalar(.05);
+  const viewer = new Matrix4().makeTranslation(.1,.8,.5);
+  const calls = [];
+  const audio = new Proxy({}, {get:(_,k)=>(...args)=>{ calls.push([k,...args]); }});
+  const battle = new Battle(root,{vfx,audio,tier:'medium'},false);
+  assert.equal(vfx.group.parent,root);
+  let t=performance.now();
+  const rig = (p,color,sq) => createWizardPiece(p,color,sq,mats,true);
+  for(const piece of 'pnbrqk') {
+    const to=piece==='n'?'e6':piece==='r'?'d5':'e5';
+    const a=rig(piece,'w','d4'), v=rig('p','b',to);
+    let removed=0;
+    calls.length=0;
+    const play=battle.play({from:'d4',to},a,v,()=>removed++);
+    for(let i=0;i<100;i++) {
+      battle.frame(t+=33,viewer.elements,true);
+      await Promise.resolve();
+    }
+    await play;
+    assert.equal(removed,1);
+    assert.equal(calls.filter(([k])=>k==='playAttackImpact'||k==='playShatter').length,1);
+    const hit=squareToWorld(to).setY(.6).applyMatrix4(root.matrixWorld).applyMatrix4(viewer.clone().invert());
+    assert.ok(calls.some(([k,...xyz])=>k==='positionTabletop'&&new Vector3(...xyz).distanceTo(hit)<1e-5));
+  }
+  const defeat=battle.defeat(rig('k','b','e8'));
+  for(let i=0;i<180;i++){battle.frame(t+=40,viewer.elements,true);await Promise.resolve();}
+  await defeat;
+  assert.ok(calls.some(([k])=>k==='playKingCollapse'));
+  const interrupted=battle.play({from:'d4',to:'d5'},rig('k','w','d4'),rig('p','b','d5'),()=>{});
+  battle.dispose();
+  await assert.rejects(interrupted,/Session ended/);
+  assert.equal(vfx.group.parent,room);
+  assert.equal(vfx.combat.activeCount,0);
+});

@@ -45,6 +45,7 @@ export class TableScene {
   busy = false;
   notify = () => {};
   private disposed = false;
+  private idleAt = 0;
   width = 0.48;
 
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
@@ -144,7 +145,7 @@ export class TableScene {
     void this.present(move).catch(error => {
       if (!this.disposed) {
         console.warn('Restoring tabletop position', error);
-        this.sync();
+        this.rebuild();
       }
     }).finally(() => {
       if (this.disposed) return;
@@ -181,7 +182,9 @@ export class TableScene {
   }
 
   update(time: number, viewer: Float32Array) {
-    this.battle.frame(time, viewer);
+    this.battle.frame(time, viewer, this.busy);
+    if (!this.busy && (this.reduced || time < this.idleAt)) return;
+    this.idleAt = time + this.battle.quality.idleMs;
     if (!this.reduced) {
       this.board.update(time / 1000);
       for (const rig of this.rigs.values()) {

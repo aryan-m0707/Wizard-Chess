@@ -67,3 +67,4 @@
 .ar-hud header div { flex: 1; }
 .ar-info { display:block; font-variant-numeric: tabular-nums; color: #ead7ad; overflow-wrap: anywhere; }
 .ar-hud [data-panel=game] button { padding: 0 7px; font-size: 13px; }
+.ar-dialog > label { margin-bottom: 16px; }

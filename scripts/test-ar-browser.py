@@ -34,6 +34,14 @@ MOCK = """() => {
     cancelAnimationFrame(id){cancelAnimationFrame(id)}
     async end(){this.dispatchEvent(new Event('end'))}
   }
+  window.SpeechRecognition = class {
+    start(){window.mockMic=this;queueMicrotask(()=>this.onstart())}
+    abort(){window.mockMic=null;this.onend()}
+    say(transcript){
+      this.onresult({results:[Object.assign([{transcript,confidence:1}],{isFinal:true})]});
+      window.mockMic=null; this.onend();
+    }
+  };
   window.deny = true;
   Object.defineProperty(navigator,'xr',{configurable:true,value:{
     isSessionSupported:async()=>true,
@@ -64,6 +72,17 @@ with sync_playwright() as pw:
             return page
     page, errors = open_game(OfflinePreview())
     page.set_default_timeout(90000)
+    if os.getenv('SPARSE_GL'):
+        # CPU-only integration runs can skip redundant draws. The real
+        # renderer still draws the AR scene and updates material programs.
+        page.evaluate('''()=>{
+          const render=g.renderer.render.bind(g.renderer);
+          let n=0;
+          g.renderer.render=(scene,cam)=>{
+            if(g.renderer.xr.isPresenting && ++n%10===1) render(scene,cam);
+          };
+        }''')
+    page.on('console',lambda m:print(m.text) if m.type=='warning' and 'tabletop' in m.text else None)
     try:
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/tabletop-'))")
         for w,h in [(1440,900),(1280,720),(820,720),(844,390),(390,844)]:
@@ -101,6 +120,21 @@ with sync_playwright() as pw:
             page.click('[data-action=rotate]')
             page.click('[data-action=done]')
             print('Placement and controls passed')
+            if style=='classic':
+                page.click('[data-action=lock]')
+                page.click('[data-action=mic]')
+                page.wait_for_function('!!window.mockMic')
+                page.evaluate("mockMic.say('Pawn E4')")
+                page.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+                page.click('[data-action=mic]')
+                page.click('[data-action=undo]')
+                page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+                page.click('[data-action=lock]')
+                page.evaluate('window.lost=true')
+                page.wait_for_selector('.ar-hud strong:has-text("restore tracking")')
+                page.evaluate('window.lost=false')
+                page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+                print('Simulated voice, locked move, undo and tracking recovery passed')
             for sq,turn in [('e2','White'),('e4','Black'),('d7','Black'),('d5','White'),('e4','White'),('d5','Black')]:
                 page.evaluate("sq=>tap(sq,Math.PI/4,.52)",sq)
                 page.wait_for_selector(f'.ar-hud strong:has-text("{turn} to move")')
@@ -124,6 +158,18 @@ with sync_playwright() as pw:
             page.keyboard.press('Escape')
             page.wait_for_timeout(400)
             print('Restored',page.evaluate('g.renderer.info.memory'))
+        page.click('#btn-menu-ar')
+        page.select_option('#ar-elo','1200')
+        page.click('#ar-start')
+        page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+        page.evaluate("tap();tap('e2');tap('e4')")
+        page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+        assert 'AI 1200' in page.locator('.ar-info').inner_text()
+        assert page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/engine/stockfish'))")
+        page.click('[data-action=undo]')
+        page.click('[data-action=exit]')
+        page.wait_for_selector('.ar-hud',state='detached')
+        print('Stockfish worker reply and exit passed')
         assert not errors,errors
     finally:
         print(errors, page.evaluate("document.querySelector('.ar-hud:not([hidden]) strong')?.innerText || document.querySelector('.ar-dialog p')?.innerText"))

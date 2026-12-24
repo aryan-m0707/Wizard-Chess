@@ -3,6 +3,7 @@ import type { WizardMaterials } from '../game/materials';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
+import type { Preset } from './quality';
 import { TablePlay, type Setup } from './play';
 import type { Online } from '../online';
 import { voiceControl } from './voice';
@@ -63,6 +64,8 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
       <label>Clock<select id="ar-clock"><option value="0">Unlimited</option>
         <option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>
     </fieldset>
+    <label hidden>AR effects<select id="ar-quality"><option value="auto">Auto</option>
+      <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
     <div><button id="ar-back">Back</button><button id="ar-start" hidden>Start AR</button></div>`;
   const message = dialog.querySelector('p')!;
   const start = dialog.querySelector<HTMLButtonElement>('#ar-start')!;
@@ -76,6 +79,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     dialog.showModal();
     const problem = await availability(window.isSecureContext, navigator.xr);
     if (!dialog.open) return;
+    dialog.querySelector<HTMLElement>('label[hidden]')!.hidden = !!problem;
     dialog.querySelector('fieldset')!.hidden = !!problem || !!online;
     message.textContent = problem || (online ? 'Room clocks keep running. Exit AR to return to the same match.' :
       'You play White against the engine. Exiting ends the local game. For online AR, start a Friends match first and tap AR.') +
@@ -92,6 +96,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
         // Keep the request directly inside a fresh user activation.
         const value = (id:string) => Number(dialog.querySelector<HTMLSelectElement>(id)!.value);
         const setup = {online, elo:value('#ar-elo'), seconds:value('#ar-clock')};
+        effects.preset = dialog.querySelector<HTMLSelectElement>('#ar-quality')!.value as Preset;
         effects.audio.unlock();
         const session = await navigator.xr!.requestSession('immersive-ar', {
           requiredFeatures: ['local', 'hit-test', 'dom-overlay'], domOverlay: {root: hud},
@@ -164,7 +169,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     const frame = bindGame(session, renderer, space, source, table, hud, signal, setup, stop);
     xr.setAnimationLoop((time, f) => {
       if (ended || failed) return;
-      try { frame(time, f); } catch { fail(); }
+      try { frame(time, f); } catch (error) { console.error('AR frame failed', error); fail(); }
     });
     await finished;
     if (failed) throw Error('XR interrupted');
@@ -251,6 +256,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   space.addEventListener('reset', reset, {signal});
   session.addEventListener('visibilitychange', () => {
     tracking = false;
+    table.battle.suspend();
     placement.reset();
     refresh();
   }, {signal});
@@ -305,7 +311,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
     if (tracking !== valid) {
       tracking = valid;
-      if (!valid) placement.reset();
+      if (!valid) { table.battle.suspend(); placement.reset(); }
       refresh();
     }
     if (!viewer) return;
