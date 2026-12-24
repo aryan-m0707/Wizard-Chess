@@ -511,3 +511,9 @@ Rejected stale and malformed hits, gated selection on recent tracking, and requi
 Separated clocks, losses and check feedback, respected safe areas, and tied XR diagnostics to the existing opt-in performance setting. Guarded ending sessions against late frames. The fixture now waits for a rendered board and uses locators to avoid retaining detached overlays in the test driver.
 
 Build, 76 Node tests and Edge simulations passed. Inspected portrait and landscape overlays and verified 44 px controls and XR input suppression. Across ten returns the last nine had 85 geometries, 85 textures and 89 programs. One worker and 272 listeners throughout, post-GC JS heap 14.0–14.6 MiB. Forced WebGL loss, restoration and re-entry preserved the position. The 600 Elo match completed 20 live plies across AR and arena. Actual Vosk also played a synthetic Nf3 via hands-free and push-to-talk.
+
+### 12D.6 — Validation and device preparation
+
+76/76 Node tests, TypeScript and the production build passed. Edge passed simulated AR sessions, mixed Classic and Manhwa rooms, two AR views, reconnect, room protocol, mobile arena selection and fallback, Stockfish and voice checks. Inspected mobile and desktop renders. High arena idle sampled 60 FPS on Iris Xe. The preview, Vite and local Worker served matching Vosk, Stockfish JS and WASM assets. The existing Vite large chunk warning remains.
+
+Final synthetic Vosk runs had 25 and 17 immediate correct commands out of 30 per set, five and nine clarifications, zero and four misses, and zero incorrect executions. Ten noncommands produced no moves. Median/P95 estimated end-to-move was 442/484 and 471/685 ms. See docs/phase-12d.md for the distinction between parser and simulated input, hardware limits, and a ten-minute wireless checklist. ADB listed no phone. Hold Phase 13 for physical validation. No merge or deployment.
