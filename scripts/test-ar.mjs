@@ -396,7 +396,8 @@ test('a stopped UCI reply cannot satisfy the next position search', async t => {
   globalThis.window = {setTimeout(){}};
   t.after(()=>{delete globalThis.window;});
   const engine = new StockfishEngineController();
-  engine.worker = {postMessage(){}};
+  const sent=[];
+  engine.worker = {postMessage(msg){sent.push(msg);}};
   engine.status = 'ready';
   const first = engine.chooseMove(new Chess(),1600);
   await Promise.resolve();
@@ -404,7 +405,9 @@ test('a stopped UCI reply cannot satisfy the next position search', async t => {
   assert.equal(await first,null);
   const next = engine.chooseMove(new Chess(),1600);
   await Promise.resolve();
+  assert.equal(sent.filter(msg=>msg.startsWith('go ')).length,1);
   engine.handleEngineLine('info depth 4 pv d2d4\nbestmove d2d4');
+  assert.equal(sent.filter(msg=>msg.startsWith('go ')).length,2);
   assert.equal(engine.getStatus(),'thinking');
   engine.handleEngineLine('bestmove e2e4');
   assert.equal((await next).to,'e4');

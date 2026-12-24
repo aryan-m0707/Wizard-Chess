@@ -548,6 +548,7 @@ export class WizardChessGame {
       !this.matchEnded &&
       (status === 'loading' || status === 'thinking' || status === 'error');
     this.aiStatusPillEl.classList.toggle('hidden', !show);
+    document.getElementById('ai-retry')!.hidden = status !== 'error';
     if (status === 'loading') {
       this.aiStatusTextEl.textContent = message || 'Summoning Stockfish…';
     } else if (status === 'thinking') {
@@ -1462,7 +1463,20 @@ export class WizardChessGame {
       true
     );
 
+    document.getElementById('ai-retry')!.onclick = () => {
+      if (this.gameMode !== 'ai' || this.arOpening || this.engine.getStatus() !== 'error') return;
+      this.engine.dispose();
+      void this.engine.ensureReady();
+      if (this.aiTurnPending() && !this.isAnimating) this.scheduleAIMove();
+    };
+
     document.addEventListener('visibilitychange', () => {
+      if (!this.arOpening && this.aiTurnPending() && !this.isAnimating) {
+        if (document.hidden) {
+          this.aiGeneration++;
+          this.engine.cancelSearch();
+        } else if (this.newMatchModalEl.classList.contains('hidden')) this.scheduleAIMove();
+      }
       if (document.hidden) this.controls.cancelWheelZoom();
       else this.audio.resumeIfNeeded();
       this.updateMatchClock();
@@ -3083,7 +3097,7 @@ export class WizardChessGame {
       this.aiTimerId = null;
       void (async () => {
         if (
-          scheduledGen !== this.aiGeneration ||
+          scheduledGen !== this.aiGeneration || document.hidden || this.arOpening ||
           this.mainMenuOpen ||
           this.reviewActive ||
           this.matchEnded ||
@@ -3104,7 +3118,7 @@ export class WizardChessGame {
 
         if (
           !move ||
-          scheduledGen !== this.aiGeneration ||
+          scheduledGen !== this.aiGeneration || document.hidden || this.arOpening ||
           this.mainMenuOpen ||
           this.reviewActive ||
           this.matchEnded ||
@@ -3112,7 +3126,7 @@ export class WizardChessGame {
           this.chess.isGameOver() ||
           this.isAnimating ||
           this.isEndingCinematic ||
-          this.chess.turn() !== aiColor
+          this.chess.fen() !== snapshot.fen() || this.chess.turn() !== aiColor
         ) {
           return;
         }

@@ -208,6 +208,17 @@ export class TablePlay {
     if (legal) this.applyEngineMove({from:legal.from,to:legal.to,promotion:legal.promotion as EngineMoveResult['promotion']});
   }
 
+  get searchMs() { return this.ai?.lastSearchMs; }
+  get canRetry() { return this.engineFailed && !this.over && !this.timeout; }
+
+  retry() {
+    if (!this.canRetry || !this.ai || this.table.busy) return;
+    this.cancel();
+    this.ai.dispose();
+    this.engineFailed = this.fallback = false;
+    void this.ai.ensureReady();
+  }
+
   get canUndo() {
     const opening = this.ai && this.computer === 'w' ? 1 : 0;
     return !this.online && this.snapshots.length > opening && !this.table.busy;

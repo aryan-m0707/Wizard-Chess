@@ -136,7 +136,14 @@ export class StockfishEngineController {
   // UCI replies carry no request IDs. Each stopped search still emits one
   // bestmove, which must drain before the next search can supply candidates.
   private stoppedSearches = 0;
+  private pendingGo?: () => void;
+  private newGamePending = false;
   private activeRequestId = 0;
+  private handshakeTimer?: number;
+  private searchTimer?: number;
+  private readyResolve?: (ok: boolean) => void;
+  private searchStarted = 0;
+  lastSearchMs?: number;
   private activeResolve: ((result: EngineMoveResult | null) => void) | null = null;
   private activeChess: Chess | null = null;
   private activeElo = ELO_DEFAULT;
@@ -164,18 +171,19 @@ export class StockfishEngineController {
 
   public async ensureReady(): Promise<boolean> {
     if (this.status === 'ready' || this.status === 'thinking') return true;
+    if (this.status === 'error') return false;
     if (this.initPromise) return this.initPromise;
 
     this.setStatus('loading', 'Summoning Stockfish engine…');
     this.initPromise = new Promise<boolean>((resolve) => {
+      this.readyResolve = resolve;
       try {
         const worker = new Worker(STOCKFISH_WORKER_URL);
         this.worker = worker;
 
-        const timeoutId = window.setTimeout(() => {
+        this.handshakeTimer = window.setTimeout(() => {
           if (worker === this.worker && this.status === 'loading') {
-            this.setStatus('error', 'Stockfish initialization timed out; using fallback.');
-            resolve(false);
+            this.failWorker();
           }
         }, 12000);
 
@@ -185,11 +193,8 @@ export class StockfishEngineController {
           this.handleEngineLine(line);
         };
 
-        worker.onerror = (err) => {
-          if (worker !== this.worker) return;
-          window.clearTimeout(timeoutId);
-          this.setStatus('error', err.message || 'Stockfish worker failed to load.');
-          resolve(false);
+        worker.onerror = worker.onmessageerror = () => {
+          if (worker === this.worker) this.failWorker();
         };
 
         this.uciOkResolvers.push(() => {
@@ -198,7 +203,8 @@ export class StockfishEngineController {
           this.send('setoption name Threads value 1');
           this.send('isready');
           this.readyOkResolvers.push(() => {
-            window.clearTimeout(timeoutId);
+            clearTimeout(this.handshakeTimer);
+            this.readyResolve = undefined;
             this.setStatus('ready');
             resolve(true);
           });
@@ -206,8 +212,7 @@ export class StockfishEngineController {
 
         this.send('uci');
       } catch {
-        this.setStatus('error', 'Web Worker unavailable; using fallback AI.');
-        resolve(false);
+        this.failWorker();
       }
     });
 
@@ -237,7 +242,10 @@ export class StockfishEngineController {
       }
 
       if (this.stoppedSearches) {
-        if (trimmed.startsWith('bestmove ')) this.stoppedSearches--;
+        if (trimmed.startsWith('bestmove ') && --this.stoppedSearches === 0) {
+          if (this.newGamePending) this.resetHash();
+          this.pendingGo?.();
+        }
         continue;
       }
 
@@ -272,7 +280,16 @@ export class StockfishEngineController {
     }
   }
 
-  private finishActiveSearch(uciBest: string): void {
+  private failWorker() {
+    this.releaseWorker();
+    this.setStatus('error', 'Stockfish unavailable. Fallback AI');
+    // Preserve the current request ID while resolving the one eligible turn.
+    if (this.activeResolve) this.finishActiveSearch('', true);
+  }
+
+  private finishActiveSearch(uciBest: string, failed = false): void {
+    clearTimeout(this.searchTimer);
+    if (this.activeResolve) this.lastSearchMs = performance.now() - this.searchStarted;
     const resolve = this.activeResolve;
     const chess = this.activeChess;
     const elo = this.activeElo;
@@ -291,13 +308,18 @@ export class StockfishEngineController {
     const legalMoves = chess.moves({ verbose: true });
     let chosen: Move | null = null;
 
-    if (elo < STOCKFISH_MIN_UCI_ELO && candidates.length > 0) {
+    if (!failed && elo < STOCKFISH_MIN_UCI_ELO && candidates.length > 0) {
       chosen = pickCalibratedLowerEloMove(candidates, legalMoves, elo, chess);
     }
     if (!chosen) {
       chosen = parseUciBestMove(uciBest, legalMoves);
     }
     if (!chosen) {
+      if (!failed) {
+        this.releaseWorker();
+        this.setStatus('error', 'Invalid engine reply. Fallback AI');
+      }
+      failed = true;
       chosen = fallbackBestMove(chess);
     }
 
@@ -310,19 +332,23 @@ export class StockfishEngineController {
       from: chosen.from,
       to: chosen.to,
       promotion: chosen.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
-      source: 'stockfish',
+      source: failed ? 'fallback' : 'stockfish',
     });
   }
 
   public cancelSearch(): void {
+    clearTimeout(this.searchTimer);
     this.activeRequestId++;
     if (this.activeResolve) {
       const res = this.activeResolve;
       this.activeResolve = null;
       this.activeChess = null;
       this.activeCandidates.clear();
-      this.stoppedSearches++;
-      this.send('stop');
+      if (this.pendingGo) this.pendingGo = undefined;
+      else {
+        this.stoppedSearches++;
+        this.send('stop');
+      }
       if (this.status === 'thinking') {
         this.setStatus('ready');
       }
@@ -333,9 +359,15 @@ export class StockfishEngineController {
   public notifyNewGame(): void {
     this.cancelSearch();
     if (this.worker && (this.status === 'ready' || this.status === 'thinking')) {
-      this.send('ucinewgame');
-      this.send('setoption name Clear Hash');
+      if (this.stoppedSearches) this.newGamePending = true;
+      else this.resetHash();
     }
+  }
+
+  private resetHash() {
+    this.newGamePending = false;
+    this.send('ucinewgame');
+    this.send('setoption name Clear Hash');
   }
 
   private computeSearchBudgetMs(elo: number, remainingClockMs?: number): {
@@ -427,39 +459,63 @@ export class StockfishEngineController {
         return;
       }
 
+      this.searchStarted = performance.now();
       this.activeResolve = resolve;
       this.activeChess = new Chess(fen);
       this.activeElo = requestedElo;
       this.activeCandidates.clear();
       this.setStatus('thinking');
 
-      this.applyEloOptions(requestedElo, legalMoves.length);
-      this.send(`position fen ${fen}`);
+      // Stockfish Lite can drop a second go while a previous search is
+      // stopping. Queue exactly one position until its bestmove arrives.
+      const go = () => {
+        this.pendingGo = undefined;
+        clearTimeout(this.searchTimer);
+        this.applyEloOptions(requestedElo, legalMoves.length);
+        this.send(`position fen ${fen}`);
 
-      const goCmd = depthLimit
-        ? `go depth ${depthLimit} movetime ${movetimeMs}`
-        : `go movetime ${movetimeMs}`;
-      this.send(goCmd);
+        const goCmd = depthLimit
+          ? `go depth ${depthLimit} movetime ${movetimeMs}`
+          : `go movetime ${movetimeMs}`;
+        this.send(goCmd);
 
-      window.setTimeout(() => {
-        if (this.activeRequestId === requestId && this.activeResolve) {
+        this.searchTimer = window.setTimeout(() => {
+          if (this.activeRequestId !== requestId || !this.activeResolve) return;
           this.send('stop');
-        }
-      }, movetimeMs + 2500);
+          this.searchTimer = window.setTimeout(() => {
+            if (this.activeRequestId === requestId && this.activeResolve) this.failWorker();
+          }, 700);
+        }, movetimeMs + 2200);
+      };
+      if (this.stoppedSearches) {
+        this.pendingGo = go;
+        this.searchTimer = window.setTimeout(() => {
+          if (this.pendingGo === go) this.failWorker();
+        }, 1500);
+      } else go();
     });
   }
 
-  public dispose(): void {
-    this.cancelSearch();
+  private releaseWorker() {
+    clearTimeout(this.handshakeTimer);
+    clearTimeout(this.searchTimer);
+    this.readyResolve?.(false);
+    this.readyResolve = undefined;
     if (this.worker) {
-      this.send('quit');
       this.worker.terminate();
       this.worker = null;
     }
     this.lastSentLimitStrength = this.lastSentElo = this.lastSentSkill = this.lastSentMultiPv = null;
     this.stoppedSearches = 0;
+    this.newGamePending = false;
+    this.pendingGo = undefined;
     this.uciOkResolvers.length = this.readyOkResolvers.length = 0;
     this.initPromise = null;
+  }
+
+  public dispose(): void {
+    this.cancelSearch();
+    this.releaseWorker();
     this.setStatus('unloaded');
   }
 }

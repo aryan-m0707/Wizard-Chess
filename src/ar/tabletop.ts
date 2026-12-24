@@ -33,6 +33,7 @@ function controls() {
         <button data-action="adjust">Adjust board</button>
         <button data-action="mic">Mic off</button>
         <button data-action="undo">Undo</button>
+        <button data-action="retry" hidden>Retry Stockfish</button>
         <button data-action="draw" hidden>Offer draw</button>
       </div>
       <div data-panel="adjust" hidden>
@@ -244,6 +245,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   const info = hud.querySelector<HTMLElement>('.ar-info')!;
   const undo = hud.querySelector<HTMLButtonElement>('[data-action=undo]')!;
   const draw = hud.querySelector<HTMLButtonElement>('[data-action=draw]')!;
+  const retry = hud.querySelector<HTMLButtonElement>('[data-action=retry]')!;
   undo.hidden = !!setup.online;
   const canPlay = () => placed && tracking && !adjust && play.human();
   const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion &&
@@ -256,6 +258,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const visible = placed && tracking && !adjust;
     play.update(visible && !table.busy, visible);
     undo.disabled = !play.canUndo;
+    retry.hidden = !play.canRetry || table.busy;
     const room = setup.online?.state;
     draw.hidden = !room || room.phase !== 'play';
     draw.disabled = !setup.online?.connected || room?.offer === room?.side;
@@ -298,6 +301,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (locked && ['adjust','larger','smaller','place','rotate'].includes(action ?? '')) return;
     switch (action) {
       case 'undo': play.undo(); break;
+      case 'retry': play.retry(); break;
       case 'draw': setup.online?.send({type:'draw'}); break;
       case 'lock': locked = !locked; break;
       case 'adjust': adjust = true; break;
