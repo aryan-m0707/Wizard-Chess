@@ -399,6 +399,10 @@ test('live speech never auto-plays a weak, corrected or stale interpretation', (
   assert.equal(say('night eff three',{uncertain:true}).kind,'ambiguous');
   assert.equal(say('option one',{uncertain:true}).kind,'ambiguous');
   assert.equal(say('cancel').kind,'cancelled');
+  const clipped = say('d three',{fileConfidence:1,rankConfidence:1,squareMs:570});
+  assert.equal(clipped.kind,'ambiguous');
+  assert.deepEqual(clipped.candidates.map(m=>m.san).sort(),['b3','d3']);
+  assert.equal(say('bravo three').move.san,'b3');
   assert.equal(say('pawn e for').move.san,'e4');
   assert.equal(say('knight f three',{rankConfidence:.54}).kind,'ambiguous');
   assert.equal(say('option one').move.san,'Nf3');

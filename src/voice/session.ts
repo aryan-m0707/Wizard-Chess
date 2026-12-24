@@ -205,7 +205,11 @@ export class CommandSession {
   // phonetic repairs and weak readings, including clarification replies.
   receiveSpeech(current: Position, event: Transcript, now = performance.now()): Result {
     const previous = this.pending;
-    const result = this.receive(current, event, now);
+    // Brief B/D consonants can disappear even at a saturated decoder score.
+    // Let the existing rival-file logic ask when both pushes are possible.
+    const clipped = !previous && event.squareMs !== undefined && event.squareMs <= 690 &&
+      /^(?:b|d) (?:one|two|three|four|five|six|seven|eight)$/i.test(event.text.trim());
+    const result = this.receive(current, clipped ? {...event, fileConfidence:Math.min(.70, event.fileConfidence ?? 1)} : event, now);
     if (!('move' in result)) return result;
     const weak = event.uncertain || (event.fileConfidence ?? 1) < .78 || (event.rankConfidence ?? 1) < .78;
     if (!weak && (previous || !result.move.alternative)) return result;
