@@ -59,6 +59,55 @@ MOCK = """() => {
   };
 }"""
 
+def room_check(OfflinePreview):
+    def player(name):
+        page,err = open_game(OfflinePreview())
+        page.set_default_timeout(60000)
+        page.click('#friends-open')
+        page.fill('#guest-name',name)
+        return page,err
+    a,ea=player('White')
+    c,ec=player('Black')
+    a.select_option('#room-hall','A')
+    a.click('#room-create')
+    a.wait_for_function('!!g.online.state?.code')
+    c.fill('#room-code',a.evaluate("g.online.state.code"))
+    c.click('#room-join')
+    for page in (a,c):
+        page.click('#room-ready')
+    for page in (a,c):
+        page.wait_for_function("g.matchStarted && g.online.state?.phase==='play'")
+    print('Both in room')
+    a.bring_to_front()
+    a.evaluate(MOCK)
+    a.evaluate('window.deny=false')
+    a.click('#btn-online-ar')
+    a.click('#ar-start')
+    a.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+    a.evaluate("tap();tap('e2');tap('e4')")
+    a.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+    print('AR move approved')
+    c.bring_to_front()
+    c.wait_for_function("g.chess.history().length===1 && !g.isAnimating")
+    c.evaluate("g.performMove('d7','d5')")
+    c.wait_for_function("g.chess.history().length===2 && !g.isAnimating")
+    a.bring_to_front()
+    a.wait_for_selector('.ar-hud strong:has-text("White to move")')
+    a.evaluate("g.online.socket.close()")
+    a.wait_for_function("!g.online.connected")
+    a.wait_for_function("g.online.connected && g.online.state?.phase==='play'")
+    a.wait_for_selector('.ar-hud strong:has-text("White to move")')
+    a.evaluate("tap('e4');tap('d5')")
+    a.wait_for_selector('.ar-hud strong:has-text("Black to move")')
+    a.click('[data-action=exit]')
+    a.wait_for_function('!g.arActive && g.chess.history().length===3')
+    c.bring_to_front()
+    c.wait_for_function("g.chess.history().length===3 && !g.isAnimating")
+    assert a.evaluate('g.chess.fen()')==c.evaluate('g.chess.fen()')
+    assert not ea and not ec,(ea,ec)
+    print('AR/regular, reconnect, capture and exit FEN match passed')
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),
         args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'] if os.getenv('SOFTWARE_GL') else [])
@@ -69,7 +118,23 @@ with sync_playwright() as pw:
             page.route('https://fonts.googleapis.com/**',lambda route: route.fulfill(content_type='text/css',body=''))
             page.on('requestfailed',lambda req:print(req.url,req.failure))
             page.add_init_script("localStorage.setItem('wizards_chess_prefs_v3',JSON.stringify({quality:'low'}))")
+            if os.getenv("AR_ROOM_TEST") and os.getenv("SOFTWARE_GL"):
+                # Exercise real room traffic and both game controllers without
+                # GPU drawing. Pose and render checks run in the default suite.
+                page.add_init_script("""let instrument=setInterval(()=>{
+                    if(window.g?.renderer){
+                        g.renderer.render=()=>{};
+                        g.renderer.compile=()=>{};
+                        clearInterval(instrument);
+                    }
+                },1)""")
             return page
+    if os.getenv("AR_ROOM_TEST"):
+        try:
+            room_check(OfflinePreview)
+        finally:
+            browser.close()
+        raise SystemExit(0)
     page, errors = open_game(OfflinePreview())
     page.set_default_timeout(90000)
     if os.getenv('SPARSE_GL'):

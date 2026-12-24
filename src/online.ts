@@ -208,7 +208,8 @@ export class Online {
       ws.onclose = e => {
         if (gen !== this.generation) return;
         if ([4001,4003,4004].includes(e.code)) this.failed(e.reason);
-        else this.disconnected(path);
+        // Once a seat is assigned even a host must retry its room code.
+        else this.disconnected(this.state?.code ?? path);
       };
     } catch { if (gen===this.generation) this.disconnected(path); }
   }

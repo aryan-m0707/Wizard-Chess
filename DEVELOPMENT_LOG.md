@@ -449,3 +449,6 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 ## Phase 12B • Phone preview
 - Kept USB loopback and added wireless ADB instructions/helper. LAN HTTPS requires a trusted certificate and randomly generated per-run login. Verified 401 challenges, authenticated HTML and JS, blocked source paths, and HTTP loopback. No production change.
 - Local Wrangler ran with a loopback-only fallback for unavailable interface enumeration in this runner. Two-seat browser wire checks passed for reconnect, authorization, checkmate, special moves, repetition and rematches.
+
+## Phase 12B • Host recovery
+- A forced WebSocket disconnect exposed retries using the host's initial creation path. Retry the assigned room code instead. Added the mixed-seat regression to scripts/test-ar-browser.py. Two local browser runs against the real local Worker passed e4, d5, host reconnect, exd5, AR exit and matching FEN. XR poses simulated and rendering suppressed for this networking test. Build passed, 68/68 Node tests passed.

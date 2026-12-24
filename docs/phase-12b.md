@@ -59,3 +59,7 @@ From source, `node scripts/preview-ar.mjs` runs the preview. Keep only one previ
 - Tap **Mic off** to opt in. Chrome may process speech online. Say “Pawn E4”, “Pawn E5”, “Knight F3”. Try “Castle kingside” after clearing the path legally. Reply with the option number when asked. Tap the mic again to stop. Deny permission in a separate test and verify tap moves still work.
 - Try **f3, e5, g4, Qh4** in a fresh local game for checkmate. Test undo. In an AI game you play White. Check a reply, undo the pair, then try another level. Local clocks pause while adjusting, tracking is unavailable, or moves animate. Exiting ends a local or AI game.
 - Cover the camera briefly during an attack, return, then exit and re-enter several times. Check that audio and the mic stop, tracking recovers, and Classic and Manhwa still work. Compare Auto and Low over 10 minutes. Record model, browser, heat, stutter and perceived drift. No phone frame rate is guaranteed.
+
+## Repeat the automated checks from source
+
+Run `node --test scripts/test-*.mjs` and `npm run build`. With the preview on 4185, Python Playwright and Chromium installed, run `python scripts/test-ar-browser.py`. For the mixed-room regression also start the local Worker, then run `$env:AR_ROOM_TEST='1'` and repeat the Python command. Clear the flag afterwards with `Remove-Item Env:AR_ROOM_TEST`. These tests simulate XR poses and browser speech. They cannot verify physical placement or microphone quality.
