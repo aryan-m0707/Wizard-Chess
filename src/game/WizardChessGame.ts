@@ -265,6 +265,7 @@ export class WizardChessGame {
   private arenaFrame = 0;
   private arActive = false;
   private arOpening = false;
+  private queuedView?: string;
   private readonly viewingMode = document.getElementById('viewing-mode') as HTMLSelectElement;
   private matchStarted = false;
   private matchEnded = false;
@@ -1625,12 +1626,7 @@ export class WizardChessGame {
 
     document.getElementById('btn-menu-ar')!.addEventListener('click', () => void this.enterTabletop(true));
     this.viewingMode.addEventListener('change', () => {
-      const next = this.viewingMode.value;
-      this.syncViewingMode();
-      if (this.mainMenuOpen || this.reviewActive || !this.matchStarted || this.matchEnded ||
-          this.isEndingCinematic || this.isAnimating || this.pendingPromotion || this.arOpening) return;
-      if (next === 'ar') void this.enterTabletop(false);
-      else this.selectStyle(next === 'manhwa' ? 'manhwa' : 'classic');
+      this.requestView(this.viewingMode.value);
     });
 
     // Main Menu Actions
@@ -1849,6 +1845,9 @@ export class WizardChessGame {
       });
     });
 
+    document.getElementById('promotion-ar')!.onclick = () => {
+      if (this.pendingPromotion && !this.pendingPromotion.premove) void this.enterTabletop(false);
+    };
     // Promotion buttons
     this.promoModalEl.querySelectorAll('.promo-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -2204,9 +2203,19 @@ export class WizardChessGame {
     });
   }
 
+  private requestView(next: string) {
+    this.syncViewingMode();
+    if (this.mainMenuOpen || this.reviewActive || !this.matchStarted || this.matchEnded ||
+        this.isEndingCinematic || this.pendingPromotion || this.arOpening) return;
+    // Hand off the shared particle pool only once presentation has settled.
+    if (this.isAnimating) { this.queuedView = next; return; }
+    if (next === 'ar') void this.enterTabletop(false);
+    else this.selectStyle(next === 'manhwa' ? 'manhwa' : 'classic');
+  }
+
   private async enterTabletop(menu: boolean) {
     if (this.arOpening || !this.assetsReady || this.contextLost || this.appEl.inert ||
-        this.isAnimating || this.pendingPromotion || this.isEndingCinematic || this.reviewActive) return;
+        this.isAnimating || this.pendingPromotion?.premove || this.isEndingCinematic || this.reviewActive) return;
     const online = this.gameMode === 'online' ? this.online : undefined;
     if (online && (menu || online.state?.phase !== 'play')) return;
     const ongoing = !menu || this.hasResumableMatch();
@@ -2219,7 +2228,7 @@ export class WizardChessGame {
     this.engine.cancelSearch();
     if (this.aiTimerId !== null) window.clearTimeout(this.aiTimerId);
     this.aiTimerId = null;
-    let clock: TableSetup['clock'];
+    let tabletop: TableSetup | undefined;
     try {
       if (ongoing && (this.clockExpired || this.matchEnded)) return;
       const { openTabletop } = await import('../ar/tabletop');
@@ -2250,9 +2259,15 @@ export class WizardChessGame {
               this.matchStarted = true;
             }
             if (menu) this.closeMainMenuToGameplay();
-            clock = {whiteMs: this.whiteTimeMs, blackMs: this.blackTimeMs,
+            const clock = {whiteMs: this.whiteTimeMs, blackMs: this.blackTimeMs,
               snapshots: this.clockSnapshots, incrementMs: this.prefs.timeIncrementSec * 1000};
-            return {chess: this.chess, clock, human: this.humanColor, online,
+            const pending = this.pendingPromotion;
+            if (pending) {
+              this.pendingPromotion = null;
+              this.setClockModalVisible(this.promoModalEl, false);
+            }
+            return tabletop = {chess: this.chess, clock,
+              promotion: pending ? {from: pending.from as Square, to: pending.to as Square, fen:this.chess.fen()} : undefined, human: this.humanColor, online,
               elo: this.gameMode === 'ai' ? this.prefs.aiElo : 0,
               seconds: this.prefs.timeControlSec, engine: this.engine};
           }
@@ -2272,11 +2287,17 @@ export class WizardChessGame {
           this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
           this.resizeRenderer(this.effectiveQuality);
         }
+        const clock = tabletop?.clock;
         if (clock && !online) {
           this.whiteTimeMs = clock.whiteMs;
           this.blackTimeMs = clock.blackMs;
         }
         this.restorePosition();
+        const pending = tabletop?.promotion;
+        if (pending && pending.fen === this.chess.fen() && (!online || online.state?.fen === pending.fen)) {
+          this.pendingPromotion = {from:pending.from,to:pending.to};
+          this.setClockModalVisible(this.promoModalEl,true);
+        }
       }
       this.arOpening = false;
       if (online?.state) {
@@ -2290,7 +2311,7 @@ export class WizardChessGame {
         this.syncClockVisuals();
         if (this.aiTurnPending()) this.scheduleAIMove();
       }
-      if (!this.mainMenuOpen && !this.matchEnded) this.viewingMode.focus({preventScroll:true});
+      if (!this.mainMenuOpen && !this.matchEnded && !this.pendingPromotion) this.viewingMode.focus({preventScroll:true});
     }
   }
 
@@ -2715,6 +2736,7 @@ export class WizardChessGame {
     if (!legal) return false;
     if (piece.type === 'p' && to[1] === (piece.color === 'w' ? '8' : '1')) {
       this.pendingPromotion = { from, to, premove };
+      document.getElementById('promotion-ar')!.hidden = premove;
       this.setClockModalVisible(this.promoModalEl, true);
     } else if (premove) {
       this.queuePremove({ from, to });
@@ -3073,6 +3095,11 @@ export class WizardChessGame {
       }
     }
 
+    if (this.queuedView) {
+      const next = this.queuedView;
+      this.queuedView = undefined;
+      if (!this.chess.isGameOver()) queueMicrotask(() => this.requestView(next));
+    }
     if (approved) return;
     if (this.chess.isGameOver()) {
       void this.triggerChessGameOver();
@@ -3189,6 +3216,7 @@ export class WizardChessGame {
       this.aiTimerId = null;
     }
 
+    this.queuedView = undefined;
     this.reviewActive = false;
     this.reviewSans = [];
     this.reviewControlsEl.classList.add('hidden');

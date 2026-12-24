@@ -1,4 +1,4 @@
-import { Chess, type Color } from 'chess.js';
+import { Chess, type Color, type Square } from 'chess.js';
 import { StockfishEngineController, fallbackBestMove, type EngineMoveResult } from '../game/ai';
 import { displayTime } from '../game/environments/clocks';
 import type { Online, RoomState } from '../online';
@@ -7,6 +7,7 @@ import type { TableScene } from './scene';
 type Balance = { whiteMs: number; blackMs: number };
 export interface Setup {
   chess: Chess;
+  promotion?: {from: Square; to: Square; fen: string};
   human?: Color;
   clock?: Balance & { snapshots: Balance[]; incrementMs: number };
   elo: number;
@@ -67,6 +68,13 @@ export class TablePlay {
         return true;
       };
     }
+    const pending = setup.promotion;
+    if (pending && pending.fen === this.chess.fen() &&
+        this.chess.moves({square:pending.from, verbose:true}).some(m=>m.to===pending.to && m.promotion)) {
+      this.match.tap(pending.from);
+      this.match.tap(pending.to);
+      this.table.changed();
+    }
   }
 
   private syncRoom() {
@@ -94,7 +102,7 @@ export class TablePlay {
       for (const uci of next.moves) this.chess.move(route(uci));
       this.match.clear();
       if (!this.table.busy) this.table.rebuild();
-    } else if (!net.connected || next.phase !== 'play') {
+    } else if ((!net.connected && !this.match.promotion) || next.phase !== 'play') {
       this.match.clear();
       this.table.changed();
     }
@@ -132,7 +140,7 @@ export class TablePlay {
   private tick(now = performance.now()) {
     const elapsed = Math.max(0, now-this.last);
     this.last = now;
-    if (this.online || !this.running || !this.setup.seconds || this.timeout || this.over) return false;
+    if (this.online || this.match.promotion || !this.running || !this.setup.seconds || this.timeout || this.over) return false;
     const turn = this.chess.turn();
     const key = this.balance(turn);
     this.times[key] = Math.max(0, this.times[key]-elapsed);
@@ -245,6 +253,9 @@ export class TablePlay {
 
   dispose() {
     this.update(false);
+    const {selected, promotion} = this.match;
+    this.setup.promotion = selected && promotion && !this.timeout ?
+      {from:selected, to:promotion, fen:this.chess.fen()} : undefined;
     if (!this.setup.engine) this.ai?.dispose();
   }
 }

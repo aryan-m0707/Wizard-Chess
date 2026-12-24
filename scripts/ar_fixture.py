@@ -15,7 +15,7 @@ MOCK = """() => {
   cam.aspect = 390/700; cam.fov = 52; cam.near=.015; cam.far=20;
   cam.position.set(0,.75,.88); cam.lookAt(0,0,0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const view = {transform:{matrix:cam.matrixWorld.elements,position:cam.position},projectionMatrix:cam.projectionMatrix.elements};
-  const space = new EventTarget();
+  const space = window.space = new EventTarget();
   const frame = {
     getViewerPose:()=>window.lost ? null : {views:[view],transform:view.transform},
     getHitTestResults:()=>[{getPose:()=>({transform:{matrix:cam.matrix.clone().identity().elements}})}],
@@ -25,7 +25,7 @@ MOCK = """() => {
     environmentBlendMode = 'alpha-blend';
     visibilityState = 'visible';
     requestReferenceSpace = async()=>space;
-    requestHitTestSource = async()=>({cancel(){}});
+    requestHitTestSource = async()=>({cancel(){window.sourceCancelled=true}});
     updateRenderState(){}
     requestAnimationFrame(fn){return requestAnimationFrame(t=>fn(t,frame))}
     cancelAnimationFrame(id){cancelAnimationFrame(id)}

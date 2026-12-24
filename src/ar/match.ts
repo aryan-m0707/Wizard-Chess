@@ -8,18 +8,26 @@ export type Promotion = 'q' | 'r' | 'b' | 'n';
 export class Placement {
   readonly point = new Vector3();
   private count = 0;
+  private lastHit = 0;
+  private readonly origin = new Vector3();
   private readonly hit = new Vector3();
   get ready() { return this.count >= 4; }
   reset() { this.count = 0; }
-  sample(matrix?: Float32Array) {
-    if (!matrix || !(matrix[5] >= 0.97)) return this.reset();
+  fresh(now = performance.now()) { return this.ready && now - this.lastHit < 250; }
+  sample(matrix?: Float32Array, now = performance.now()) {
+    if (!matrix || !(matrix[5] >= .97 && matrix[5] <= 1.001) ||
+        !Number.isFinite(matrix[12]+matrix[13]+matrix[14])) return this.reset();
+    if (now - this.lastHit >= 250) this.reset();
+    this.lastHit = now;
     const next = this.hit.fromArray(matrix, 12);
-    if (!this.count || this.point.distanceToSquared(next) > 0.04 ** 2) {
+    if (!this.count || this.point.distanceToSquared(next) > .04 ** 2 ||
+        this.origin.distanceToSquared(next) > .04 ** 2) {
+      this.origin.copy(next);
       this.point.copy(next);
       this.count = 1;
     } else {
-      this.point.lerp(next, 0.45);
-      this.count++;
+      this.point.lerp(next, this.ready ? .28 : .45);
+      if (++this.count === 4) this.origin.copy(this.point);
     }
   }
 }

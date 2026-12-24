@@ -34,6 +34,19 @@ test('only consecutive nearby upward hits enable placement', () => {
   assert.equal(p.ready,false);
 });
 
+test('a gap or corrupt pose invalidates placement until fresh hits arrive', () => {
+  const p = new Placement(), hit = new Matrix4();
+  for (let t=0;t<=60;t+=20) p.sample(hit.elements,t);
+  assert.equal(p.fresh(309),true);
+  assert.equal(p.fresh(310),false);
+  p.sample(hit.elements,311);
+  assert.equal(p.ready,false);
+  for(let t=320;t<=360;t+=10) p.sample(hit.elements,t);
+  assert.equal(p.ready,true);
+  p.sample(hit.makeTranslation(NaN,0,0).elements,370);
+  assert.equal(p.ready,false);
+});
+
 test('rotated, resized and translated boards preserve all 64 tap rays', () => {
   for(const scale of [.024,.04,.073]) for(let i=0;i<8;i++){
     const board = new Matrix4().makeRotationY(i*Math.PI/4).scale(new Vector3().setScalar(scale)).setPosition(2,.7,-1);

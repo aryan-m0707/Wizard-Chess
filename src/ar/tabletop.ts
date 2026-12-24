@@ -170,6 +170,8 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     session.addEventListener('end', () => { ended = true; resolve(); }, {once: true});
   });
   const stop = () => {
+    try { source?.cancel(); } catch { /* Runtime already reclaimed the source. */ }
+    source = undefined;
     if (!ended) void session.end().catch(() => { /* Already ending. */ });
   };
   const fail = () => { failed = true; stop(); };
@@ -203,9 +205,6 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
   } finally {
     events.abort();
     xr.setAnimationLoop(null);
-    if (source && !ended) {
-      try { source.cancel(); } catch { /* Session already closing. */ }
-    }
     if (!ended) {
       stop();
       await finished;
@@ -234,6 +233,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   const smaller = hud.querySelector<HTMLButtonElement>('[data-action=smaller]')!;
   const larger = hud.querySelector<HTMLButtonElement>('[data-action=larger]')!;
   let tracking = false;
+  let lastTracked = 0;
   let placed = false;
   let adjust = false;
   let yaw = 0;
@@ -279,6 +279,9 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
 
   function reset() {
     locked = placed = adjust = false;
+    tracking = false;
+    voice.interrupt();
+    table.battle.suspend();
     table.root.visible = table.reticle.visible = false;
     placement.reset();
     refresh();
@@ -319,8 +322,10 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
 
   session.addEventListener('select', e => {
     if (!tracking || adjust || session.visibilityState !== 'visible') return;
+    // Select events aren't animation frames. Only query getViewerPose in the XR loop.
+    if (performance.now()-lastTracked > 300) return;
     if (!placed) {
-      if (!placement.ready) return;
+      if (!placement.fresh()) return;
       table.place(placement.point, yaw + (setup.human === 'b' ? Math.PI : 0));
       placed = true;
     } else {
@@ -342,6 +347,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     }
     const viewer = frame.getViewerPose(space);
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
+    if (valid) lastTracked = performance.now();
     if (tracking !== valid) {
       // Hidden sessions can deliver network updates without any XR frames.
       if (valid && setup.online) play.frame();
@@ -351,7 +357,10 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     }
     play.frame();
     voice.frame();
-    if (!viewer || !valid) return;
+    if (!viewer || !valid) {
+      table.root.visible = table.reticle.visible = false;
+      return;
+    }
     table.root.visible = placed && valid;
     table.reticle.visible = false;
     if (!placed && valid) {

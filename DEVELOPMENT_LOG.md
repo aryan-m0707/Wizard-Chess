@@ -501,3 +501,7 @@ Build and 19 AR tests passed, including transformed impact positions on all six 
 Reproduced a missing reply when canceling and immediately issuing a new 1400 Elo search. The prior guard discarded stale replies but sent the next go before the engine finished stopping. Defer one replacement search, bound drain and stop waits, resolve aborted startups and expose Retry Stockfish with the existing deterministic fallback. Invalidate hidden arena turns. AR keeps the independent XR deadline.
 
 Production build and 29 targeted Node tests passed. Real Edge worker tests completed 20 plies each at 600, 1400 and 2200 Elo with 9 captures in that run. Median search times 4.5, 253 and 577 ms. Also tested a forced promotion, interrupted searches, a deliberately suppressed go command and worker recreation. The fallback is uncalibrated and explicitly identified.
+
+### 12D.4 — Tracking and continuity
+
+Rejected stale and malformed hits, gated selection on recent tracking, and required deliberate replacement after reference-space reset. Kept placement fixed in local space and deferred experimental anchors pending hardware results. Preserved pending promotion across interrupted sessions and queued view changes during movement. Production build, 75 Node regressions and the expanded 20-test AR suite passed. Simulated Edge transitions covered en passant, repetition, promotion in both directions, checkmate, castling, timeout, Black AI seat and four stable GPU returns.
