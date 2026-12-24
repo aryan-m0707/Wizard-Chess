@@ -397,7 +397,35 @@ export class WizardAudio {
     return true;
   }
 
+  private tabletopPan?: PannerNode;
+
+  // XR supplies a source relative to the viewer, in metres. Keep the shared
+  // listener at its neutral orientation so menu and music buses are untouched.
+  positionTabletop(x?: number, y = 0, z = 0) {
+    if (x === undefined) {
+      this.tabletopPan?.disconnect();
+      this.tabletopPan = undefined;
+      return;
+    }
+    const ctx = this.ctx;
+    if (!ctx?.createPanner || !this.enabled) return;
+    if (!this.tabletopPan) {
+      const node = ctx.createPanner();
+      if (!node.positionX) return;
+      node.panningModel = 'equalpower';
+      node.refDistance = .75;
+      node.rolloffFactor = .45;
+      node.connect(this.sfxGain ?? ctx.destination);
+      this.tabletopPan = node;
+    }
+    const pan = this.tabletopPan;
+    pan.positionX.value = x;
+    pan.positionY.value = y;
+    pan.positionZ.value = z;
+  }
+
   private get sfxTarget(): AudioNode {
+    if (this.tabletopPan) return this.tabletopPan;
     return this.sfxGain ?? this.ctx!.destination;
   }
 

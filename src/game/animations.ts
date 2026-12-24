@@ -40,7 +40,8 @@ export class PieceAnimator {
 
   constructor(
     private readonly vfx: WizardVFX,
-    private readonly audio: WizardAudio
+    private readonly audio: WizardAudio,
+    private readonly nextFrame: () => Promise<number> = sleepFrame
   ) {}
 
   private async runTimed(
@@ -53,7 +54,7 @@ export class PieceAnimator {
     const effDuration = Math.max(0.01, duration / this.speedMultiplier);
     while (elapsed < effDuration) {
       if (cancellable && this.cinematicAborted) break;
-      const now = await sleepFrame();
+      const now = await this.nextFrame();
       if (cancellable && this.cinematicAborted) break;
       if (this.capturing && this.captureSkipped) break;
       const dt = Math.max(0, Math.min(this.capturing ? 0.075 : 0.05, (now - last) / 1000));
@@ -268,7 +269,7 @@ export class PieceAnimator {
     this.audio.beginCombatDuck();
     let complete = false;
     try {
-      while (intro?.introducing && !this.captureSkipped) await sleepFrame();
+      while (intro?.introducing && !this.captureSkipped) await this.nextFrame();
       if (this.captureSkipped) return;
       await this.runTimed(capture.duration, (fraction, dt) => {
         if (this.captureSkipped || !dt) return;

@@ -246,6 +246,7 @@ export class WizardVFX {
 
   public clearCombat(): void {
     this.combat.reset();
+    for (const slot of this.circlePool) slot.active = slot.group.visible = false;
     this.shakeIntensity = 0;
     this.sparkInstanced.count = 0;
     for (const mesh of this.debrisMeshes) mesh.count = 0;

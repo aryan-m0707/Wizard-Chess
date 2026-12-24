@@ -1597,7 +1597,8 @@ export class WizardChessGame {
       try {
         const { openTabletop } = await import('../ar/tabletop');
         if (!this.mainMenuOpen || this.online.state || this.contextLost) return;
-        await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion, active => {
+        await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
+          { audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality }, active => {
           this.arActive = active;
           this.appEl.inert = active;
           if (!active && !this.contextLost) {

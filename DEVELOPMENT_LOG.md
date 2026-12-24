@@ -432,3 +432,6 @@ Validated the 402,612-byte export in Blender 5.3 and Three.js. It measures 0.932
 Branched from 12a2a92. Play in AR loads a separate local two-player match with the existing board, cached GLBs, instance batching and chess.js. A horizontal hit test sets the initial pose. Physical movement changes the view. Size, rotation and repositioning keep the position in play. Returning to the menu restores the previous game and its visual style. No production changes.
 
 The TypeScript and Vite build passed with the existing chunk warning. All 63 Node tests passed, including eight AR checks. Chromium with software WebGL and synthetic XR poses exercised the unsupported and denied states, placement, a rotated and resized capture, repositioning, both exit paths and both menu styles. The simulated AR capture scene used 30 draws. Local HTTPS and USB preview helpers are documented in docs/phase-12a.md. Real-device tracking, phone performance, interruption handling and sustained play still require physical testing.
+
+## Phase 12B • Combat
+- Run Classic capture and defeat choreography on XR frames with board-local pooled effects and listener-relative attack audio. TypeScript and 25 targeted tests passed. Phone validation pending.

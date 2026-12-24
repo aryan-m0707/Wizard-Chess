@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { WizardMaterials } from '../game/materials';
 import { Placement } from './match';
+import type { Effects } from './battle';
 import { TableScene } from './scene';
 import './tabletop.css';
 
@@ -39,7 +40,7 @@ function controls() {
 }
 
 export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMaterials, env: T.Texture | null,
-  reduced: boolean, pause: (active: boolean) => void) {
+  reduced: boolean, effects: Effects, pause: (active: boolean) => void) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ar-dialog';
   dialog.setAttribute('aria-labelledby', 'ar-title');
@@ -77,7 +78,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
         dialog.close();
         hud.hidden = false;
         try {
-          await runSession(session, renderer, mats, env, reduced, hud);
+          await runSession(session, renderer, mats, env, reduced, effects, hud);
         } finally {
           hud.hidden = true;
           pause(false);
@@ -104,7 +105,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
 }
 
 async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: WizardMaterials,
-  env: T.Texture | null, reduced: boolean, hud: HTMLElement) {
+  env: T.Texture | null, reduced: boolean, effects: Effects, hud: HTMLElement) {
   const oldShadow = renderer.shadowMap.enabled;
   const oldAlpha = renderer.getClearAlpha();
   const xr = renderer.xr;
@@ -129,7 +130,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     source = await session.requestHitTestSource?.({space: viewer});
     if (ended) return;
     if (!source) throw new DOMException('Hit testing unavailable', 'NotSupportedError');
-    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced);
+    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced, effects);
     renderer.shadowMap.enabled = false;
     renderer.setClearAlpha(0);
     xr.enabled = true;
@@ -184,7 +185,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
-      adjust ? 'Adjust board' : table.match.status;
+      adjust ? 'Adjust board' : table.busy ? 'Moving…' : table.match.status;
     footer.hidden = !placed || !tracking;
     hud.querySelectorAll<HTMLElement>('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== panel);
     const cm = Math.round(table.width * 100);
@@ -199,6 +200,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     placement.reset();
     refresh();
   }
+  table.notify = refresh;
   refresh();
   space.addEventListener('reset', reset, {signal});
   session.addEventListener('visibilitychange', () => {
@@ -261,7 +263,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
         yaw = Math.atan2(eye.x - placement.point.x, eye.z - placement.point.z);
       }
     }
-    if (table.root.visible) table.update(time);
+    if (table.root.visible) table.update(time, viewer.transform.matrix);
     renderer.info.reset();
     renderer.render(table.scene, camera);
   };

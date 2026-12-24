@@ -6,6 +6,7 @@ import type { WizardMaterials } from '../game/materials';
 import { PieceInstancePool } from '../game/pieceInstances';
 import { createWizardPiece } from '../game/pieces';
 import { BOARD_SIZE, squareToWorld, type PieceRig } from '../game/types';
+import { Battle, type Effects } from './battle';
 import { TableMatch, localPointer } from './match';
 
 const apron = BOARD_SIZE + 2.35;
@@ -40,11 +41,14 @@ export class TableScene {
   private readonly pool = new PieceInstancePool();
   private readonly rigs = new Map<Square, PieceRig>();
   private readonly finishes = new Map<T.Material, T.Material>();
-  private motion?: { start: number; moving: PieceRig; from: T.Vector3; to: T.Vector3 };
+  readonly battle: Battle;
+  busy = false;
+  notify = () => {};
+  private disposed = false;
   width = 0.48;
 
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
-    private readonly reduced: boolean) {
+    private readonly reduced: boolean, effects: Effects) {
     for (const cell of this.match.chess.board().flat()) {
       if (cell && !pieceAssets.getCached(cell.color, cell.type)) throw Error('Piece assets incomplete');
     }
@@ -73,6 +77,7 @@ export class TableScene {
     rim.position.set(-4, 3, -4);
     this.scene.add(this.root, this.reticle, sun, rim, new T.HemisphereLight(0xe5eeff, 0x957355, 1.3));
     this.sync();
+    this.battle = new Battle(this.root, effects, reduced);
   }
 
   place(point: T.Vector3, yaw: number) {
@@ -112,7 +117,7 @@ export class TableScene {
   }
 
   pick(ray: Float32Array) {
-    if (this.motion || this.match.promotion) return;
+    if (this.busy || this.match.promotion) return;
     this.root.updateMatrixWorld(true);
     const pointer = localPointer(ray, this.root.matrixWorld);
     const hit = pointer.intersectObjects(this.proxies.children, true)[0];
@@ -125,13 +130,39 @@ export class TableScene {
   }
 
   changed(move?: Move) {
-    if (move) {
-      this.sync();
-      if (!this.reduced) {
-        this.motion = {start: performance.now(), moving: this.rigs.get(move.to)!,
-          from: squareToWorld(move.from), to: squareToWorld(move.to)};
+    if (!move) return this.highlight();
+    this.busy = true;
+    this.board.clearHighlights();
+    this.notify();
+    void this.present(move).catch(error => {
+      if (!this.disposed) {
+        console.warn('Restoring tabletop position', error);
+        this.sync();
       }
-    }
+    }).finally(() => {
+      if (this.disposed) return;
+      this.busy = false;
+      this.highlight();
+      this.notify();
+    });
+  }
+
+  private async present(move: Move) {
+    const from = this.rigs.get(move.from)!;
+    const victim = move.captured ? this.rigs.get(move.isEnPassant()
+      ? (move.to[0] + move.from[1]) as Square : move.to) : undefined;
+    if (from) await this.battle.play(move, from, victim, () => this.proxies.remove(victim!.root));
+    if (this.disposed) return;
+    this.sync();
+    const chess = this.match.chess;
+    if (chess.isCheckmate()) {
+      const king = [...this.rigs.values()].find(r => r.type === 'k' && r.color === chess.turn());
+      if (king) await this.battle.defeat(king);
+    } else if (chess.inCheck()) this.battle.audio.playCheck();
+    else if (chess.isDraw()) this.battle.audio.playDrawChime();
+  }
+
+  private highlight() {
     this.board.clearHighlights();
     if (this.match.chess.inCheck()) {
       for (const [square, rig] of this.rigs) {
@@ -142,26 +173,31 @@ export class TableScene {
     for (const m of this.match.moves) this.board.setHighlight(m.to, m.captured ? 'capture' : 'move');
   }
 
-  update(time: number) {
-    const motion = this.motion;
-    if (motion) {
-      const t = T.MathUtils.clamp((time - motion.start) / 220, 0, 1);
-      motion.moving.root.position.lerpVectors(motion.from, motion.to, t*t*(3-2*t));
-      motion.moving.root.position.y = 0.38 * Math.sin(Math.PI*t);
-      if (t === 1) this.motion = undefined;
-    }
-    if (this.reduced) return;
-    this.board.update(time / 1000);
-    for (const rig of this.rigs.values()) {
-      const torso = rig.torso;
-      const rest = torso && rig.restPoses.get(torso);
-      if (torso && rest) torso.rotation.x = rest.rot.x + Math.sin(time * .00185 + rig.idlePhase) * .022;
+  update(time: number, viewer: Float32Array) {
+    this.battle.frame(time, viewer);
+    if (!this.reduced) {
+      this.board.update(time / 1000);
+      for (const rig of this.rigs.values()) {
+        if (rig.animState !== 'idle') continue;
+        const torso = rig.torso;
+        const rest = torso && rig.restPoses.get(torso);
+        const breath = Math.sin(time * .00185 + rig.idlePhase);
+        if (torso && rest) {
+          torso.rotation.x = rest.rot.x + breath * .022;
+          torso.position.y = rest.pos.y + (breath + 1) * .003;
+        }
+        const head = rig.head;
+        const neutral = head && rig.restPoses.get(head);
+        if (head && neutral) head.rotation.y = neutral.rot.y + Math.sin(time * .00095 + rig.idlePhase) * .085;
+      }
     }
     this.proxies.updateMatrixWorld(true);
     this.pool.syncFromGroup(this.proxies);
   }
 
   dispose() {
+    this.disposed = true;
+    this.battle.dispose();
     this.pool.dispose();
     this.board.dispose();
     this.finishes.forEach(m => m.dispose());
