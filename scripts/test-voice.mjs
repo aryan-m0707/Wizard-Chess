@@ -389,3 +389,25 @@ test('position changes, rematches, turn changes, timeouts, duplicate events and 
   rematch.current.matchId = 'next';
   assert.equal(rematch.send('F3').kind, 'stale');
 });
+
+test('live speech never auto-plays a weak, corrected or stale interpretation', () => {
+  const current = {chess:new Chess(), revision:1, matchId:'speech',canMove:true};
+  const session = new CommandSession();
+  let sequence=0;
+  const say=(text, fields={})=>session.receiveSpeech(current,
+    {text,sequence:++sequence,position:positionKey(current),...fields});
+  assert.equal(say('night eff three',{uncertain:true}).kind,'ambiguous');
+  assert.equal(say('option one',{uncertain:true}).kind,'ambiguous');
+  assert.equal(say('cancel').kind,'cancelled');
+  assert.equal(say('pawn e for').move.san,'e4');
+  assert.equal(say('knight f three',{rankConfidence:.54}).kind,'ambiguous');
+  assert.equal(say('option one').move.san,'Nf3');
+  assert.equal(say('see four').move.san,'c4');
+  assert.equal(say('gee four').move.san,'g4');
+  current.chess.load('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
+  assert.equal(say('king b ate').kind,'ambiguous');
+  assert.equal(say('cancel').kind,'cancelled');
+  assert.equal(say('king dee ate').move.san,'Kd8');
+  current.canMove=false;
+  assert.equal(say('king d8').kind,'inactive');
+});

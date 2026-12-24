@@ -7,18 +7,22 @@ export type SpeechOutcome = {
   rankConfidence?: number;
   squareMs?: number;
   recognitionMs?: number;
+  endpointMs?: number;
+  decodeMs?: number;
 } | { error: string };
 export interface Capture {
   stop(): void;
   abort(): void;
+  pause?(): void;
 }
 export interface SpeechProvider {
   dispose?(): void;
+  releaseInput?(): void;
   supported: boolean;
   local: boolean;
   localStatus?(lang: string): Promise<string>;
   install?(lang: string): Promise<boolean>;
-  listen(options: { lang: string; local: boolean; hints?: string[]; handsFree: boolean; clarifying: () => boolean }, ready: () => void,
+  listen(options: { lang: string; local: boolean; hints?: string[]; handsFree: boolean; processing?: () => void; clarifying: () => boolean }, ready: () => void,
          finish: (result: SpeechOutcome) => void): Capture;
 }
 
@@ -37,6 +41,7 @@ interface Recognition {
   start(): void;
   stop(): void;
   abort(): void;
+  pause?(): void;
 }
 
 interface RecognizerType {

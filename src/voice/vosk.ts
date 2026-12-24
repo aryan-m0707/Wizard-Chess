@@ -55,31 +55,60 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
     model.on('error', () => finish(false));
   }).catch(error => { model.terminate(); throw error; });
 
+  // Reuse the device and worklet module only inside an opted-in hands-free
+  // session. Give each position a new decoder and port to fence queued audio.
+  let warm: {context: AudioContext; stream: MediaStream} | undefined;
+  let active: (() => void) | undefined;
+  function releaseInput() {
+    active?.();
+    if (!warm) return;
+    warm.stream.getTracks().forEach(track => track.stop());
+    void warm.context.close();
+    warm = undefined;
+  }
   return {
-    supported: true, local: false,
-    dispose: () => model.terminate(),
-    listen({ handsFree, clarifying, hints = [] }, ready, finish) {
-      // Feed the model at its training rate across 44.1 and 48 kHz devices.
+    supported: true, local: true, releaseInput,
+    dispose: () => { releaseInput(); model.terminate(); },
+    listen({ handsFree, clarifying, hints = [], processing }, ready, finish) {
+      if (active) throw Error('Voice capture already active');
+      if (warm && (!handsFree || !warm.stream.active || warm.context.state === 'closed')) releaseInput();
+      const reuse = warm;
+      warm = undefined;
       let context: AudioContext;
-      try { context = new AudioContext({ sampleRate: 16000 }); }
-      catch { context = new AudioContext(); }
-      let stream: MediaStream | undefined;
+      if (reuse) context = reuse.context;
+      else {
+        try { context = new AudioContext({ sampleRate: 16000 }); }
+        catch { context = new AudioContext(); }
+      }
+      let stream = reuse?.stream;
+      let source: MediaStreamAudioSourceNode | undefined;
       let node: AudioWorkletNode | undefined;
       let recognizer: KaldiRecognizer | undefined;
       let done = false;
       let stopping = false;
       let timer = 0;
       let flushTimer = 0;
-      function end(outcome?: SpeechOutcome) {
+      function end(outcome?: SpeechOutcome, retain = false) {
         if (done) return;
         done = true;
         clearTimeout(timer);
         clearTimeout(flushTimer);
-        stream?.getTracks().forEach(track => track.stop());
+        active = undefined;
+        source?.disconnect();
+        node?.port.postMessage('stop');
+        if (stream) {
+          for (const track of stream.getTracks()) track.onended = track.onmute = null;
+        }
+        if (retain && handsFree && stream?.active && context.state === 'running') {
+          stream.getTracks().forEach(track => track.enabled = false);
+          warm = {context, stream};
+        } else {
+          stream?.getTracks().forEach(track => track.stop());
+          void context.close();
+        }
         node?.port.close();
         node?.disconnect();
         recognizer?.remove();
-        void context.close();
         if (outcome) finish(outcome);
       }
       function stop() {
@@ -90,7 +119,8 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         // Allow the input pipeline to deliver the last consonant on keyup.
         flushTimer = window.setTimeout(() => node?.port.postMessage('flush'), 120);
       }
-      const input = navigator.mediaDevices.getUserMedia({
+      active = () => end();
+      const input = reuse ? Promise.resolve() : navigator.mediaDevices.getUserMedia({
         // The game mutes its output during capture. Speech enhancement can
         // suppress consonants in short file names and isolated rank numbers.
         audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -98,9 +128,12 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         if (done) audio.getTracks().forEach(track => track.stop());
         else stream = audio;
       });
-      Promise.all([input, context.resume(), context.audioWorklet.addModule('/voice/input.js')]).then(() => {
+      Promise.all([input, context.resume(), reuse ? undefined : context.audioWorklet.addModule('/voice/input.js')]).then(() => {
         if (done || !stream) return;
-        stream.getAudioTracks()[0].onended = () => end({ error: 'audio-capture' });
+        const track = stream.getAudioTracks()[0];
+        if (!track || track.readyState === 'ended') return end({error:'audio-capture'});
+        track.enabled = true;
+        track.onended = track.onmute = () => end({ error: 'audio-capture' });
         const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...restricted, ...hints]));
         decoder.setWords(true);
         const fragments = new Fragments();
@@ -109,6 +142,8 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         decoder.on('error', () => end({ error: 'decoder' }));
         // Age the spoken phrase, not the silence before it. Partials never play.
         let began: number | undefined;
+        let endpoint: number | undefined;
+        let endpointMs: number | undefined;
         decoder.on('partialresult', msg => {
           if (msg.event === 'partialresult' && msg.result.partial) began ??= performance.now();
         });
@@ -129,6 +164,8 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             fileConfidence,
           };
           const now = performance.now();
+          const decodeMs = endpoint === undefined ? undefined : now - endpoint;
+          endpoint = undefined;
           const recognitionMs = began === undefined ? undefined : now - began;
           const fresh = began === undefined || now - began < 15000;
           began = undefined;
@@ -136,7 +173,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
           if (!phrase && !stopping) return;
           const text = phrase?.text;
-          const outcome = text ? { final: [text], confidence, ...coordinates, recognitionMs, uncertain: phrase?.uncertain } : undefined;
+          const outcome = text ? { final: [text], confidence, ...coordinates, recognitionMs, endpointMs, decodeMs, uncertain: phrase?.uncertain } : undefined;
           if (handsFree && !stopping) {
             if (outcome) finish({ ...outcome, ongoing: true });
             return;
@@ -150,12 +187,19 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           }
           if (outcome || stopping) end(held ?? outcome ?? { error: 'no-speech' });
         });
-        node = new AudioWorkletNode(context, 'voice-input');
+        node = new AudioWorkletNode(context, 'voice-input', {processorOptions:{handsFree}});
         let streaming = false;
         node.port.onmessage = e => {
           if (done) return;
           if (e.data === 'flushed') decoder.retrieveFinalResult();
-          else {
+          else if (e.data.endpointMs) {
+            if (handsFree && !stopping && endpoint === undefined) {
+              endpoint = performance.now();
+              endpointMs = e.data.endpointMs;
+              processing?.();
+              decoder.retrieveFinalResult();
+            }
+          } else {
             decoder.acceptWaveformFloat(e.data, context.sampleRate);
             // The audio graph can be connected before it delivers any frames.
             if (!streaming && !stopping) {
@@ -164,10 +208,11 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             }
           }
         };
-        context.createMediaStreamSource(stream).connect(node).connect(context.destination);
+        source = context.createMediaStreamSource(stream);
+        source.connect(node).connect(context.destination);
         if (!handsFree) timer = window.setTimeout(stop, 10000);
       }).catch(error => end({ error: error.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture' }));
-      return { stop, abort: () => end() };
+      return { stop, abort: () => end(), pause: () => end(undefined, true) };
     },
   };
 }

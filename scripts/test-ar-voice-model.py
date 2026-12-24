@@ -14,7 +14,23 @@ with sync_playwright() as p:
       const {loadVosk}=await import('/assets/'+path);
       const model=await loadVosk(p=>{window.progress=p});
       const result={supported:model.supported,progress:window.progress};
-      model.dispose();
+      const ctx=new AudioContext()
+      await ctx.resume()
+      const track=ctx.createMediaStreamDestination().stream.getAudioTracks()[0]
+      let calls=0
+      navigator.mediaDevices.getUserMedia=async()=>{calls++; return new MediaStream([track])}
+      const listen=()=>new Promise((resolve,reject)=>{
+        const cap=model.listen({handsFree:true,clarifying:()=>false},()=>resolve(cap),reject)
+      })
+      const first=await listen()
+      first.pause()
+      if(track.enabled) throw Error('mic not gated')
+      const again=await listen()
+      if(calls!==1 || !track.enabled) throw Error('mic reopened')
+      again.abort()
+      model.dispose()
+      if(track.readyState!=='ended') throw Error('mic not stopped')
+      await ctx.close()
       return result;
     }""", bundle)
     assert result == {'supported':True,'progress':100}, result

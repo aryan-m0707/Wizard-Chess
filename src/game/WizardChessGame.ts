@@ -2217,6 +2217,7 @@ export class WizardChessGame {
                 (online && (online.state?.round !== round || online.state?.phase !== 'play'))) {
               throw Error('Match changed while opening AR');
             }
+            this.voice?.releaseForXR();
             this.arActive = true;
             cancelAnimationFrame(this.arenaFrame);
             this.clearPremove();

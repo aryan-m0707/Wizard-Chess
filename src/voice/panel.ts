@@ -43,6 +43,7 @@ export class VoicePanel {
   private offline?: SpeechProvider;
   private engine = element('engine');
   private loading = false;
+  private modelLoad?: AbortController;
   private browser = element('browser');
   private progress = element<HTMLProgressElement>('progress');
   private useNative = false;
@@ -167,13 +168,14 @@ export class VoicePanel {
       this.provider = this.native;
     } else {
       this.loading = true;
+      this.modelLoad = new AbortController();
       this.progress.removeAttribute('value');
       this.render();
       try {
         this.offline ??= await (await import('./vosk')).loadVosk(percent => {
           this.progress.value = percent;
           this.status.textContent = percent === 100 ? 'Preparing voice recognition…' : 'Downloading Indian English · ' + percent + '%';
-        });
+        }, this.modelLoad.signal);
         this.cached = true;
         try { localStorage.setItem(this.cacheKey, 'yes'); } catch { /* Model cache uses IndexedDB. */ }
         this.provider = this.offline;
@@ -190,6 +192,15 @@ export class VoicePanel {
     }
     if (this.panel.hidden || this.provider === this.native) this.releaseLater();
     this.render();
+  }
+
+  releaseForXR() {
+    this.close();
+    clearTimeout(this.unload);
+    this.modelLoad?.abort();
+    this.offline?.dispose?.();
+    this.offline = undefined;
+    this.provider = this.native;
   }
 
   private releaseLater() {
@@ -316,7 +327,9 @@ export class VoicePanel {
     this.session = new CommandSession();
     this.actions.replaceChildren();
     this.automatic = keepHandsFree;
-    this.capture?.abort();
+    if (keepHandsFree && this.capture?.pause) this.capture.pause();
+    else this.capture?.abort();
+    if (!keepHandsFree) this.offline?.releaseInput?.();
     this.disconnected(false);
   }
 
@@ -368,7 +381,9 @@ export class VoicePanel {
       }
       const continuous = this.automatic && this.provider === this.offline;
       this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked,
-        handsFree: this.automatic, hints: this.phrases, clarifying: () => !!this.pending }, () => {
+        handsFree: this.automatic, hints: this.phrases,
+        processing: () => { if (id === this.generation) this.status.textContent = 'Processing…'; },
+        clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;
         this.trace('Listening', { startupMs: performance.now() - started, phrases: this.phrases.length });
         if (continuous) clearTimeout(this.watchdog);
@@ -466,7 +481,7 @@ export class VoicePanel {
       }
       this.lastFinal = { key, text: lower[0], time };
       this.render('Processing…');
-      const answer = this.session.receive(this.game.position(), {
+      const answer = this.session.receiveSpeech(this.game.position(), {
         position: key, sequence: ++this.sequence, text: commands[0], alternatives: commands.slice(1),
         uncertain: result.uncertain, fileConfidence: result.fileConfidence,
         rankConfidence: result.rankConfidence, squareMs: result.squareMs,

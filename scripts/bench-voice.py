@@ -42,7 +42,9 @@ SETUP = """async () => {
   }
   chess = new Chess()
   panel.toggle()
+  const cold=performance.now()
   await panel.switchEngine(false)
+  console.log('modelMs',performance.now()-cold)
   if (!panel.offline) throw Error('Vosk unavailable')
   const handle = panel.handle.bind(panel)
   panel.handle = (key, result) => {
@@ -58,6 +60,7 @@ SETUP = """async () => {
     audio.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(data), c=>c.charCodeAt(0)).buffer)
     panel.resume()
     document.querySelector('#voice-auto').click()
+    const requested=performance.now()
     const timeout = performance.now()+12000
     while (!document.querySelector('#voice-panel[data-listening]')) {
       if(performance.now()>timeout) throw Error(document.querySelector('#voice-status').textContent)
@@ -67,7 +70,10 @@ SETUP = """async () => {
     audio.start()
     const duration = audio.buffer.duration * 1000
     while (!played && !panel.pending && performance.now()-start < duration+1800) await sleep(20)
-    const result = {played, elapsed, duration, heard,
+    const samples=audio.buffer.getChannelData(0)
+    let tail=samples.length-1
+    while(tail && Math.abs(samples[tail])<.012) tail--
+    const result = {played, elapsed, duration, heard, mic:start-requested, speechEnd:1000*tail/16000,
       confirm:panel.pending?.move?.san, choice:!!panel.pending && !panel.pending.move}
     panel.reset()
     audio.disconnect()
@@ -80,6 +86,11 @@ def report(rows):
     moves = [r for r in rows if r['expected']]
     times = [r['elapsed'] for r in moves if r['played'] == r['expected']]
     tail = [r['elapsed'] - r['duration'] for r in moves if r['played'] == r['expected']]
+    end = [r['elapsed'] - r['speechEnd'] for r in moves if r['played'] == r['expected']]
+    for label, values in [('estimated speech end to move',end), ('mic ready',[r['mic'] for r in rows]),
+                          ('endpoint to decoder final',[r['heard']['decodeMs'] for r in rows if (r['heard'] or {}).get('decodeMs') is not None])]:
+        if values:
+            print(label, 'n',len(values),'median ms',round(statistics.median(values)), 'P95 ms',round(sorted(values)[-1-len(values)//20]))
     print('Commands', len(moves), 'correct first attempt', len(times),
           'repeated', sum('repeat' in r for r in moves),
           'clarifications', sum(r['choice'] for r in moves),
@@ -117,6 +128,7 @@ if __name__ == '__main__':
                 assert original in res.text()
                 route.fulfill(response=res, body=res.text().replace(original, '[...vocabulary, ...hints]'))
             page.route('**/src/voice/vosk.ts*', broad)
+        page.on('console',lambda m:print(m.text) if 'modelMs' in m.text else None)
         page.evaluate(SETUP)
         for i, (phrase, expected, setup) in enumerate(cases):
             data = base64.b64encode((folder/f'{i}.wav').read_bytes()).decode()

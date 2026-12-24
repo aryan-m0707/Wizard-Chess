@@ -285,6 +285,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   space.addEventListener('reset', reset, {signal});
   session.addEventListener('visibilitychange', () => {
     tracking = false;
+    voice.interrupt();
     table.battle.suspend();
     placement.reset();
     refresh();
@@ -341,7 +342,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       // Hidden sessions can deliver network updates without any XR frames.
       if (valid && setup.online) play.frame();
       tracking = valid;
-      if (!valid) { table.battle.suspend(); placement.reset(); }
+      if (!valid) { voice.interrupt(); table.battle.suspend(); placement.reset(); }
       refresh();
     }
     play.frame();

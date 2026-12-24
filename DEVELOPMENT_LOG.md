@@ -479,3 +479,9 @@ Reviewed 1440×900, 1280×720, 820×720, 390×844 and 844×390. At 1280×720 in 
 ### 2026-12-24 — Phase 12D baseline
 
 Verified ffca8f8 against the experiment branch on origin, including 6e3dee5 and 75209de. Preserve the existing adaptive XR buffers, shared chess history, offline model and cancellation guard. ADB reported no device. Establish comparable local measurements with existing synthetic speech fixtures and simulated poses before tuning. Work is isolated to perf/phase-12d-ar-stability.
+
+### 2026-12-24 — 12D.1 voice
+
+Added a 320 ms audio-thread silence hint, final-only decoding, gated hands-free stream reuse, fresh position-specific recognizers, visible feedback and confirmation for weak or repaired transcripts. No raw input is stored. AR no longer waits 450 ms to restart offline listening. Production build, 39 targeted tests, Edge voice panel and actual Vosk stream reuse/stop checks passed. Vite, preview and local Worker returned identical 37,561,705-byte archives.
+
+Existing synthetic Indian English opening fixtures, 30 commands and 5 noncommands. Before and after median clip-end to move was 811 and 411 ms, P95 1020 and 443 ms. The new estimated speech-end metric measured 411 ms median and 457 ms P95. Cold model startup took 1409 ms, median input readiness 33 ms, decoder final after the endpoint 70 ms. Immediate correct moves changed from 29 to 28, clarifications from 1 to 2 and wrong actions stayed at zero. Separate parser corpus 351/351, 1.65 ms median, 6.09 ms P95. No physical mic claim.

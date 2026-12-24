@@ -15,17 +15,21 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let enabled = false, sequence = 0, clarifying = false;
   let mic: Capture | undefined, retryAt = 0, generation = 0, loading = false;
   let listeningPosition = '';
-  let startingUntil = 0;
+  let startingUntil = 0, processingUntil = 0;
+  let latencyMs: number | undefined;
+  let lastFinal = '', lastAt = 0;
   const position = () => ({chess: table.match.chess, matchId: 'table', revision: table.match.revision,
     canMove: enabled && allowed()});
   function label(text: string) {
     button.textContent = text;
     button.setAttribute('aria-pressed', String(enabled));
   }
-  function pause() {
+  function pause(retain = false) {
     generation++;
-    retryAt = startingUntil = 0;
-    mic?.abort();
+    retryAt = startingUntil = processingUntil = 0;
+    if (retain && mic?.pause) mic.pause();
+    else mic?.abort();
+    if (!retain) provider?.releaseInput?.();
     mic = undefined;
     table.battle.audio.setMicrophoneActive(false);
     commands = new CommandSession();
@@ -38,11 +42,16 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     if (!enabled || !allowed() || signal.aborted || !provider) return;
     const key = listeningPosition = positionKey(position());
     const token = ++generation;
-    label('Starting mic…');
+    label('Initializing…');
+    table.battle.audio.setMicrophoneActive(true);
     startingUntil = performance.now() + 18000;
     try {
       mic = provider.listen({lang:'en-IN', local:false, handsFree:true, hints:hints(table.match.chess),
-        clarifying: () => clarifying}, () => {
+        processing: () => {
+          if (token !== generation) return;
+          processingUntil = performance.now()+1200;
+          label('Processing…');
+        }, clarifying: () => clarifying}, () => {
         if (token !== generation) return;
         startingUntil = 0;
         label('Listening · Stop');
@@ -50,7 +59,8 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
       }, outcome => {
         if (token !== generation || signal.aborted) return;
         const continuous = 'final' in outcome && outcome.ongoing;
-        startingUntil = 0;
+        startingUntil = processingUntil = 0;
+        if (continuous) label('Listening · Stop');
         if (!continuous) {
           mic = undefined;
           table.battle.audio.setMicrophoneActive(false);
@@ -64,18 +74,26 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
             return;
           }
         } else {
-          const result = commands.receive(position(), {sequence: ++sequence, position:key,
+          const now = performance.now();
+          const final = key + outcome.final[0].trim().toLowerCase();
+          if (lastFinal === final && now-lastAt < 900) { sync(); return; }
+          lastFinal = final;
+          lastAt = now;
+          const result = commands.receiveSpeech(position(), {sequence: ++sequence, position:key,
             text:outcome.final[0], alternatives:outcome.final.slice(1), uncertain:outcome.uncertain,
             fileConfidence:outcome.fileConfidence, rankConfidence:outcome.rankConfidence, squareMs:outcome.squareMs});
           feedback.textContent = 'Heard: ' + outcome.final[0];
           if ('move' in result) {
             // Close the capture before starting the next turn or attack audio.
-            pause();
-            table.changed(table.match.submit(result.move));
+            pause(true);
+            const move = table.match.submit(result.move);
+            if (outcome.decodeMs !== undefined) latencyMs = (outcome.endpointMs ?? 0) + outcome.decodeMs + performance.now()-now;
+            feedback.textContent = 'Recognized · ' + result.move.san;
+            table.changed(move);
             refresh();
           } else if (result.kind === 'ambiguous') {
             clarifying = true;
-            feedback.textContent = 'Say option number · ' + result.candidates.map((m,i) => (i+1)+' '+m.san).join(' · ');
+            feedback.textContent = (result.ask === 'promotion' ? 'Promote to which piece? · ' : 'Say option number · ') + result.candidates.map((m,i) => (i+1)+' '+m.san).join(' · ');
           } else if (['cancelled','expired'].includes(result.kind)) {
             clarifying = false;
             feedback.textContent = 'Say a new move';
@@ -92,9 +110,9 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   function sync() {
     if (!enabled) return;
     if (!allowed() || (mic && listeningPosition !== positionKey(position()))) {
-      if (mic || retryAt) pause();
+      if (mic || retryAt) pause(table.busy);
     }
-    if (allowed() && !mic && !retryAt) retryAt = performance.now() + 450;
+    if (allowed() && !mic && !retryAt) retryAt = performance.now() + (mode === 'offline' ? 60 : 450);
   }
   async function prepare() {
     if (loading) return;
@@ -128,7 +146,14 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   signal.addEventListener('abort', () => { enabled = false; pause(); provider?.dispose?.(); }, {once:true});
   return {
     sync,
+    get latencyMs() { return latencyMs; },
+    interrupt() { if (enabled) pause(); },
     frame() {
+      if (processingUntil && performance.now() >= processingUntil) {
+        processingUntil = 0;
+        label('Listening · Stop');
+        feedback.textContent = 'No clear command · try again';
+      }
       // Avoid window timers in immersive XR. Restart only at a fresh legal turn.
       if (startingUntil && performance.now() >= startingUntil) {
         enabled = false;

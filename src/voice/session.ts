@@ -38,6 +38,7 @@ export function hints(chess: Chess) {
   for (const m of chess.moves({verbose:true})) {
     const target = spoken(m.to);
     const join = m.captured ? ' takes ' : ' to ';
+    if (m.piece === 'p' && !m.captured) secondary.add('pawn ' + target);
     if (m.captured) {
       if (m.piece === 'p') {
         priority.add(m.from[0] + ' takes ' + m.to[0]);
@@ -197,6 +198,20 @@ export class CommandSession {
 
   constructor(dict = english) {
     this.dict = dict;
+  }
+
+  // A ranked parser suggestion is useful even if it isn't safe to execute.
+  // Both microphone adapters must require independent confirmation of
+  // phonetic repairs and weak readings, including clarification replies.
+  receiveSpeech(current: Position, event: Transcript, now = performance.now()): Result {
+    const previous = this.pending;
+    const result = this.receive(current, event, now);
+    if (!('move' in result)) return result;
+    const weak = event.uncertain || (event.fileConfidence ?? 1) < .78 || (event.rankConfidence ?? 1) < .78;
+    if (!weak && (previous || !result.move.alternative)) return result;
+    const candidates = previous?.candidates ?? [result.move];
+    this.pending = {position:event.position, until:previous?.until ?? now+15000, candidates};
+    return {kind:'ambiguous', ask:'choice', candidates};
   }
 
   receive(current: Position, event: Transcript, now = performance.now()): Result {
