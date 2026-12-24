@@ -463,3 +463,7 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 ### 2026-12-24 — Phase 12C integration checkpoint
 
 Verified the Phase 12B hotfix bundle against Phase 11 (12a2a92). Its tip 6e3dee5 includes the host recovery fix 53c0206. Production build passed. Keep the existing XR framebuffer settings, pooled attacks, voice controls and server clock authority. Test session handoff against both colors, including moves received before placement. Work stays on experiment/phase-12c-ar-integration.
+
+### 2026-12-24 — Stockfish handoff
+
+A stopped UCI search can still return a bestmove after a new search starts. Drain the canceled response, ignore callbacks from retired workers and reset cached difficulty options if the worker restarts. The overlapping-search regression, production build and simulated XR test with a Black human seat passed.

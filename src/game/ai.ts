@@ -133,6 +133,9 @@ export class StockfishEngineController {
   private worker: Worker | null = null;
   private initPromise: Promise<boolean> | null = null;
   private status: EngineStatus = 'unloaded';
+  // UCI replies carry no request IDs. Each stopped search still emits one
+  // bestmove, which must drain before the next search can supply candidates.
+  private stoppedSearches = 0;
   private activeRequestId = 0;
   private activeResolve: ((result: EngineMoveResult | null) => void) | null = null;
   private activeChess: Chess | null = null;
@@ -170,18 +173,20 @@ export class StockfishEngineController {
         this.worker = worker;
 
         const timeoutId = window.setTimeout(() => {
-          if (this.status === 'loading') {
+          if (worker === this.worker && this.status === 'loading') {
             this.setStatus('error', 'Stockfish initialization timed out; using fallback.');
             resolve(false);
           }
         }, 12000);
 
         worker.onmessage = (ev: MessageEvent) => {
+          if (worker !== this.worker) return;
           const line = typeof ev.data === 'string' ? ev.data : String(ev.data ?? '');
           this.handleEngineLine(line);
         };
 
         worker.onerror = (err) => {
+          if (worker !== this.worker) return;
           window.clearTimeout(timeoutId);
           this.setStatus('error', err.message || 'Stockfish worker failed to load.');
           resolve(false);
@@ -228,6 +233,11 @@ export class StockfishEngineController {
       if (trimmed === 'readyok') {
         const list = this.readyOkResolvers.splice(0);
         list.forEach((fn) => fn());
+        continue;
+      }
+
+      if (this.stoppedSearches) {
+        if (trimmed.startsWith('bestmove ')) this.stoppedSearches--;
         continue;
       }
 
@@ -311,6 +321,7 @@ export class StockfishEngineController {
       this.activeResolve = null;
       this.activeChess = null;
       this.activeCandidates.clear();
+      this.stoppedSearches++;
       this.send('stop');
       if (this.status === 'thinking') {
         this.setStatus('ready');
@@ -445,6 +456,9 @@ export class StockfishEngineController {
       this.worker.terminate();
       this.worker = null;
     }
+    this.lastSentLimitStrength = this.lastSentElo = this.lastSentSkill = this.lastSentMultiPv = null;
+    this.stoppedSearches = 0;
+    this.uciOkResolvers.length = this.readyOkResolvers.length = 0;
     this.initPromise = null;
     this.setStatus('unloaded');
   }

@@ -342,3 +342,22 @@ test('on-device mic uses explicit preparation, handles continuous speech and clo
     if (oldAudio) Object.defineProperty(globalThis,'AudioWorkletNode',oldAudio); else delete globalThis.AudioWorkletNode;
   }
 });
+
+test('a stopped UCI reply cannot satisfy the next position search', async t => {
+  const { StockfishEngineController } = await vite.ssrLoadModule('/src/game/ai.ts');
+  globalThis.window = {setTimeout(){}};
+  t.after(()=>{delete globalThis.window;});
+  const engine = new StockfishEngineController();
+  engine.worker = {postMessage(){}};
+  engine.status = 'ready';
+  const first = engine.chooseMove(new Chess(),1600);
+  await Promise.resolve();
+  engine.cancelSearch();
+  assert.equal(await first,null);
+  const next = engine.chooseMove(new Chess(),1600);
+  await Promise.resolve();
+  engine.handleEngineLine('info depth 4 pv d2d4\nbestmove d2d4');
+  assert.equal(engine.getStatus(),'thinking');
+  engine.handleEngineLine('bestmove e2e4');
+  assert.equal((await next).to,'e4');
+});
