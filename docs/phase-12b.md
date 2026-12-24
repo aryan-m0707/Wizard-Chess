@@ -63,3 +63,11 @@ From source, `node scripts/preview-ar.mjs` runs the preview. Keep only one previ
 ## Repeat the automated checks from source
 
 Run `node --test scripts/test-*.mjs` and `npm run build`. With the preview on 4185, Python Playwright and Chromium installed, run `python scripts/test-ar-browser.py`. For the mixed-room regression also start the local Worker, then run `$env:AR_ROOM_TEST='1'` and repeat the Python command. Clear the flag afterwards with `Remove-Item Env:AR_ROOM_TEST`. These tests simulate XR poses and browser speech. They cannot verify physical placement or microphone quality.
+
+## Phone feedback hotfix
+
+- Select **Low** or **Auto** in AR effects. Auto requests a 0.65 XR framebuffer scale and Low requests 0.50 before the session begins. High keeps the native resolution. The actual result depends on the phone and XR runtime. Idle matrix uploads are throttled. All six attack choreographies are preserved.
+- **On-device (recommended)** avoids the browser speech service. Tap the mic once to load the existing approximately 36 MB voice model, wait for **Tap to speak**, then tap again to grant microphone permission and enable hands-free chess commands. The model is loaded only on demand. If camera or mic permission interrupts tracking, allow tracking to recover and retry. Use Browser (Google voice) only if you explicitly want that service. Touch remains available.
+- Test 600 Elo over at least three turns. The engine warms up when difficulty is selected. If a search stops returning results, the XR frame watchdog switches to a legal lightweight fallback and displays **Fallback AI**. That fallback is not a calibrated 600 Elo engine.
+- Close the previous preview, extract this build into a fresh folder, launch Start-AR.cmd and keep the same ADB forwarding. If stale assets appear, reload Chrome.
+- Test with mic disabled first and then enabled, and report which preset was selected, whether the board lags when idle or only during an attack, and whether the AI label remains AI 600 or switches to Fallback AI.

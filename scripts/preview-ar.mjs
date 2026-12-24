@@ -1,9 +1,10 @@
 // Serves only the packaged local build. No Vite source or multiplayer endpoints.
+import {Readable} from 'node:stream';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {isIPv4} from 'node:net';
 import {createServer as http} from 'node:http';
 import {createServer as https} from 'node:https';
-import {readFileSync, createReadStream, readdirSync} from 'node:fs';
+import {readFileSync, createReadStream, readdirSync, statSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {extname, join, relative, sep} from 'node:path';
 
@@ -33,6 +34,17 @@ function serve(req,res) {
   }
   let path;
   try { path = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400).end(); return; }
+  if (path === '/voice/india04.tar.gz' && ['GET','HEAD'].includes(req.method)) {
+    const parts = [files.get('/voice/india04-0.bin'), files.get('/voice/india04-1.bin')];
+    if (parts.some(part => !part)) return res.writeHead(404).end();
+    res.setHeader('Content-Type','application/octet-stream');
+    res.setHeader('Content-Length',parts.reduce((n,part)=>n+statSync(part).size,0));
+    res.setHeader('Permissions-Policy','xr-spatial-tracking=(self), microphone=(self)');
+    if (req.method === 'HEAD') return res.end();
+    return Readable.from((async function* () {
+      for (const part of parts) yield* createReadStream(part);
+    })()).on('error',()=>res.destroy()).pipe(res);
+  }
   const file = files.get(path === '/' ? '/index.html' : path);
   if (!file || !['GET','HEAD'].includes(req.method)) return res.writeHead(404).end();
   res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');

@@ -452,3 +452,10 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 
 ## Phase 12B • Host recovery
 - A forced WebSocket disconnect exposed retries using the host's initial creation path. Retry the assigned room code instead. Added the mixed-seat regression to scripts/test-ar-browser.py. Two local browser runs against the real local Worker passed e4, d5, host reconnect, exd5, AR exit and matching FEN. XR poses simulated and rendering suppressed for this networking test. Build passed, 68/68 Node tests passed.
+
+## Phase 12B • Physical phone feedback hotfix
+- Android feedback confirmed all six attacks worked, with lag, browser speech UI and stalled AI. Preserve the attack presentation and game assets.
+- Default AR voice uses existing on-device Vosk model. Add opt-in preparation, frame-based mic restart, continuous-result handling, explicit browser speech alternative and session-exit cancellation. Serve the split model from the static preview; the streamed archive hash matched the source and the real compiled recognizer loaded to 100% in headless Chromium. Spoken microphone accuracy still requires phone validation.
+- Request XR framebuffer scale 0.65 Auto / 0.50 Low / 0.75 Medium / 1 High, foveation where supported and slower idle matrix updates. Restore native scale on exit. Phone FPS remains unmeasured.
+- Prewarm Stockfish when difficulty is selected, recover on XR frames at a bounded deadline and ignore stale worker replies. Label lightweight legal fallback honestly.
+- Build and 71/71 automated tests passed. Headless simulated AR fixture with sparse GPU draws passed Classic/Manhwa return, transformed capture, simulated speech, tracking recovery, undo and three consecutive 600 Elo moves with real Stockfish and zero browser errors. No real phone rerun. No deployment.

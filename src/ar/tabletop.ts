@@ -3,7 +3,8 @@ import type { WizardMaterials } from '../game/materials';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
-import type { Preset } from './quality';
+import { framebufferScale, type Preset } from './quality';
+import { StockfishEngineController } from '../game/ai';
 import { TablePlay, type Setup } from './play';
 import type { Online } from '../online';
 import { voiceControl } from './voice';
@@ -66,11 +67,24 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     </fieldset>
     <label hidden>AR effects<select id="ar-quality"><option value="auto">Auto</option>
       <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+    <label hidden>Voice engine<select id="ar-voice"><option value="offline">On-device (recommended)</option>
+      <option value="browser">Browser (Google voice)</option></select></label>
     <div><button id="ar-back">Back</button><button id="ar-start" hidden>Start AR</button></div>`;
   const message = dialog.querySelector('p')!;
   const start = dialog.querySelector<HTMLButtonElement>('#ar-start')!;
   const back = dialog.querySelector<HTMLButtonElement>('#ar-back')!;
   const hud = controls();
+  let engine: StockfishEngineController | undefined;
+  const difficulty = dialog.querySelector<HTMLSelectElement>('#ar-elo')!;
+  difficulty.addEventListener('change', () => {
+    if (!Number(difficulty.value)) {
+      engine?.dispose();
+      engine = undefined;
+    } else {
+      engine ??= new StockfishEngineController();
+      void engine.ensureReady();
+    }
+  });
   document.body.append(dialog);
   try {
     let finish!: () => void;
@@ -79,11 +93,11 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     dialog.showModal();
     const problem = await availability(window.isSecureContext, navigator.xr);
     if (!dialog.open) return;
-    dialog.querySelector<HTMLElement>('label[hidden]')!.hidden = !!problem;
+    dialog.querySelectorAll<HTMLElement>(':scope > label[hidden]').forEach(label => label.hidden = !!problem);
     dialog.querySelector('fieldset')!.hidden = !!problem || !!online;
     message.textContent = problem || (online ? 'Room clocks keep running. Exit AR to return to the same match.' :
       'You play White against the engine. Exiting ends the local game. For online AR, start a Friends match first and tap AR.') +
-      ' Scan a flat surface and tap to place. Optional mic uses browser speech recognition, which may send audio online.';
+      ' Scan a flat surface and tap to place. On-device voice loads a speech model when requested. Browser voice is optional and may send audio online.';
     start.hidden = !!problem;
     if (!problem) start.focus();
     let busy = false;
@@ -95,7 +109,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
       try {
         // Keep the request directly inside a fresh user activation.
         const value = (id:string) => Number(dialog.querySelector<HTMLSelectElement>(id)!.value);
-        const setup = {online, elo:value('#ar-elo'), seconds:value('#ar-clock')};
+        const setup = {online, engine, elo:value('#ar-elo'), seconds:value('#ar-clock'), voice:dialog.querySelector<HTMLSelectElement>('#ar-voice')!.value === 'browser' ? 'browser' as const : 'offline' as const};
         effects.preset = dialog.querySelector<HTMLSelectElement>('#ar-quality')!.value as Preset;
         effects.audio.unlock();
         const session = await navigator.xr!.requestSession('immersive-ar', {
@@ -108,6 +122,8 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
         try {
           await runSession(session, renderer, mats, env, reduced, effects, hud, setup);
         } finally {
+          engine?.dispose();
+          engine = undefined;
           hud.hidden = true;
           pause(false);
         }
@@ -126,6 +142,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     };
     await closed;
   } finally {
+    engine?.dispose();
     dialog.close();
     hud.remove();
     dialog.remove();
@@ -163,6 +180,8 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     renderer.setClearAlpha(0);
     xr.enabled = true;
     xr.setReferenceSpaceType('local');
+    xr.setFramebufferScaleFactor(framebufferScale(effects.preset));
+    xr.setFoveation(effects.preset === 'high' ? 0 : 1);
     await xr.setSession(session);
     if (ended) return;
     const space = xr.getReferenceSpace()!;
@@ -187,6 +206,8 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     renderer.setAnimationLoop(null);
     xr.enabled = false;
     xr.setReferenceSpaceType('local-floor');
+    xr.setFramebufferScaleFactor(1);
+    xr.setFoveation(1);
     renderer.setClearAlpha(oldAlpha);
     renderer.shadowMap.enabled = oldShadow;
     renderer.info.reset();
@@ -219,7 +240,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   undo.hidden = !!setup.online;
   const canPlay = () => placed && tracking && !adjust && play.human();
   const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion &&
-    !table.match.chess.isGameOver(), refresh, signal);
+    !table.match.chess.isGameOver(), refresh, signal, setup.voice);
 
   function refresh() {
     lock.textContent = locked ? 'Unlock board' : 'Lock board';
@@ -232,7 +253,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     draw.disabled = !setup.online?.connected || room?.offer === room?.side;
     draw.textContent = room?.offer ? room.offer === room.side ? 'Offered' : 'Accept draw' : 'Offer draw';
     info.textContent = play.info;
-    voice();
+    voice.sync();
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
@@ -301,7 +322,6 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   let lastInfo = 0;
   return (time: number, frame: XRFrame) => {
     if (setup.online && !setup.online.state) return stop();
-    play.frame();
     if (time-lastInfo > 250) {
       lastInfo = time;
       const text = play.info;
@@ -314,6 +334,8 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       if (!valid) { table.battle.suspend(); placement.reset(); }
       refresh();
     }
+    play.frame();
+    voice.frame();
     if (!viewer) return;
     table.root.visible = placed && valid;
     table.reticle.visible = false;

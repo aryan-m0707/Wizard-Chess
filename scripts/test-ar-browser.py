@@ -8,6 +8,7 @@ MOCK = """() => {
   // virtual browser interfaces and a synthetic camera above a flat table.
   window.XRWebGLBinding = undefined;
   window.XRWebGLLayer = class {
+    constructor(session,gl,options){window.xrScale=options.framebufferScaleFactor}
     framebufferWidth = 390;
     framebufferHeight = 700;
     getViewport(){return {x:0,y:0,width:390,height:700}}
@@ -173,6 +174,7 @@ with sync_playwright() as pw:
                 page.evaluate("g.prefs.visualStyle='manhwa';g.applyVisualStyle()")
                 page.click('#btn-menu-ar')
             original = page.evaluate('[g.chess.fen(),g.renderer.shadowMap.enabled,g.renderer.getClearAlpha()]')
+            page.select_option('#ar-voice','browser')
             page.click('#ar-start')
             page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
             print('Simulated surface found')
@@ -224,17 +226,22 @@ with sync_playwright() as pw:
             page.wait_for_timeout(400)
             print('Restored',page.evaluate('g.renderer.info.memory'))
         page.click('#btn-menu-ar')
-        page.select_option('#ar-elo','1200')
+        page.select_option('#ar-elo','600')
         page.click('#ar-start')
         page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
         page.evaluate("tap();tap('e2');tap('e4')")
         page.wait_for_selector('.ar-hud strong:has-text("White to move")')
-        assert 'AI 1200' in page.locator('.ar-info').inner_text()
+        assert 'AI 600' in page.locator('.ar-info').inner_text()
+        assert page.evaluate('window.xrScale===0.65')
+        for source,target in [('d2','d4'),('g1','f3')]:
+            page.evaluate("([s,t])=>{tap(s);tap(t)}",[source,target])
+            page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+            assert 'AI 600' in page.locator('.ar-info').inner_text()
         assert page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/engine/stockfish'))")
         page.click('[data-action=undo]')
         page.click('[data-action=exit]')
         page.wait_for_selector('.ar-hud',state='detached')
-        print('Stockfish worker reply and exit passed')
+        print('Stockfish 600, three turns and exit passed')
         assert not errors,errors
     finally:
         print(errors, page.evaluate("document.querySelector('.ar-hud:not([hidden]) strong')?.innerText || document.querySelector('.ar-dialog p')?.innerText"))

@@ -1,5 +1,5 @@
 import { Chess, type Color } from 'chess.js';
-import { StockfishEngineController } from '../game/ai';
+import { StockfishEngineController, fallbackBestMove, type EngineMoveResult } from '../game/ai';
 import { displayTime } from '../game/environments/clocks';
 import type { Online, RoomState } from '../online';
 import type { TableScene } from './scene';
@@ -8,6 +8,8 @@ export interface Setup {
   elo: number;
   seconds: number;
   online?: Online;
+  engine?: StockfishEngineController;
+  voice?: 'offline' | 'browser';
 }
 const route = (uci: string) => ({from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4]});
 const side = (color: Color) => color === 'w' ? 'White' : 'Black';
@@ -19,6 +21,8 @@ export class TablePlay {
   private connection = '';
   private generation = 0;
   private thinking = false;
+  private deadline = 0;
+  private engineFailed = false;
   private fallback = false;
   private running = false;
   private last = 0;
@@ -42,7 +46,11 @@ export class TablePlay {
       };
       this.syncRoom();
     } else {
-      if (setup.elo) this.ai = new StockfishEngineController();
+      if (setup.elo) {
+        this.ai = setup.engine ?? new StockfishEngineController();
+        // Start warming the worker while the phone scans for a surface.
+        if (typeof Worker !== 'undefined') void this.ai.ensureReady();
+      }
       this.match.beforeMove = () => {
         if (this.tick() || this.timeout) return false;
         this.snapshots.push({...this.times});
@@ -126,6 +134,11 @@ export class TablePlay {
 
   frame() {
     if (this.syncRoom() || this.tick()) this.table.notify();
+    // XR frames remain active even when Android throttles window timers.
+    if (this.thinking && performance.now() >= this.deadline) this.recoverEngine();
+    else if (this.engineFailed && this.running && !this.thinking && this.chess.turn() === 'b') {
+      this.recoverEngine();
+    }
   }
 
   update(active: boolean) {
@@ -143,19 +156,41 @@ export class TablePlay {
     if (!this.running) this.last = performance.now();
     this.running = active && !this.over && !this.timeout;
     if (!this.running || this.chess.turn() !== 'b') return this.cancel();
-    if (this.ai && !this.thinking) {
+    if (this.ai && !this.thinking && !this.engineFailed) {
       this.thinking = true;
+      this.deadline = performance.now() + (this.ai.getStatus() === 'ready' ? 4500 : 10000);
       const generation = ++this.generation;
-      void this.ai.chooseMove(new Chess(this.chess.fen()), this.setup.elo, this.times.b || undefined)
+      const fen = this.chess.fen();
+      void this.ai.chooseMove(new Chess(fen), this.setup.elo, this.times.b || undefined)
         .then(move => {
-          if (generation !== this.generation) return;
+          if (generation !== this.generation || !this.running || this.chess.fen() !== fen) return;
+          if (!move) return this.recoverEngine();
           this.thinking = false;
-          if (!move || !this.running) return;
           this.fallback = move.source === 'fallback';
-          this.table.changed(this.match.submit(move));
-          this.table.notify();
+          if (this.fallback) { this.engineFailed = true; this.ai?.dispose(); }
+          this.applyEngineMove(move);
+        }).catch(() => {
+          if (generation === this.generation) this.recoverEngine();
         });
     }
+  }
+
+  private applyEngineMove(move: Pick<EngineMoveResult,'from'|'to'|'promotion'>) {
+    if (!this.running || this.table.busy || this.chess.turn() !== 'b' || this.chess.isGameOver()) return;
+    if (!this.chess.moves({verbose:true}).some(m => m.from === move.from && m.to === move.to && m.promotion === move.promotion)) {
+      return this.recoverEngine();
+    }
+    this.table.changed(this.match.submit(move));
+    this.table.notify();
+  }
+
+  private recoverEngine() {
+    this.cancel();
+    if (!this.engineFailed) this.ai?.dispose();
+    this.engineFailed = this.fallback = true;
+    if (!this.running || this.table.busy || this.chess.turn() !== 'b' || this.chess.isGameOver()) return;
+    const legal = fallbackBestMove(this.chess);
+    if (legal) this.applyEngineMove({from:legal.from,to:legal.to,promotion:legal.promotion as EngineMoveResult['promotion']});
   }
 
   get canUndo() { return !this.online && !!this.snapshots.length && !this.table.busy; }

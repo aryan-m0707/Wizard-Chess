@@ -1,15 +1,21 @@
 import { CommandSession, hints, positionKey } from '../voice/session';
-import { browserSpeech, type Capture } from '../voice/speech';
+import { browserSpeech, type Capture, type SpeechProvider } from '../voice/speech';
 import type { TableScene } from './scene';
 
 export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () => boolean,
-  refresh: () => void, signal: AbortSignal) {
+  refresh: () => void, signal: AbortSignal, mode: 'offline' | 'browser' = 'offline',
+  load = async (progress: (percent: number) => void, abort: AbortSignal) =>
+    (await import('../voice/vosk')).loadVosk(progress, abort)) {
   const button = hud.querySelector<HTMLButtonElement>('[data-action=mic]')!;
   const feedback = hud.querySelector<HTMLElement>('.ar-speech')!;
-  const provider = browserSpeech();
+  let provider: SpeechProvider | undefined = mode === 'browser' ? browserSpeech() : undefined;
+  const supported = mode === 'browser' ? !!provider?.supported :
+    !!navigator.mediaDevices?.getUserMedia && typeof AudioWorkletNode !== 'undefined';
   let commands = new CommandSession();
   let enabled = false, sequence = 0, clarifying = false;
-  let mic: Capture | undefined, timer: number | undefined;
+  let mic: Capture | undefined, retryAt = 0, generation = 0, loading = false;
+  let listeningPosition = '';
+  let startingUntil = 0;
   const position = () => ({chess: table.match.chess, matchId: 'table', revision: table.match.revision,
     canMove: enabled && allowed()});
   function label(text: string) {
@@ -17,41 +23,54 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     button.setAttribute('aria-pressed', String(enabled));
   }
   function pause() {
-    window.clearTimeout(timer);
-    timer = undefined;
+    generation++;
+    retryAt = startingUntil = 0;
     mic?.abort();
     mic = undefined;
     table.battle.audio.setMicrophoneActive(false);
     commands = new CommandSession();
     clarifying = false;
-    label(!provider.supported ? 'No mic' : enabled ? 'Mic paused' : 'Mic off');
+    label(!supported ? 'No mic' : enabled ? 'Mic paused' : 'Mic off');
     feedback.textContent = '';
   }
   function listen() {
-    timer = undefined;
-    if (!enabled || !allowed() || signal.aborted) return;
-    const key = positionKey(position());
+    retryAt = 0;
+    if (!enabled || !allowed() || signal.aborted || !provider) return;
+    const key = listeningPosition = positionKey(position());
+    const token = ++generation;
     label('Starting mic…');
+    startingUntil = performance.now() + 18000;
     try {
       mic = provider.listen({lang:'en-IN', local:false, handsFree:true, hints:hints(table.match.chess),
         clarifying: () => clarifying}, () => {
+        if (token !== generation) return;
+        startingUntil = 0;
         label('Listening · Stop');
         table.battle.audio.setMicrophoneActive(true);
       }, outcome => {
-        mic = undefined;
-        table.battle.audio.setMicrophoneActive(false);
-        label('Mic on');
+        if (token !== generation || signal.aborted) return;
+        const continuous = 'final' in outcome && outcome.ongoing;
+        startingUntil = 0;
+        if (!continuous) {
+          mic = undefined;
+          table.battle.audio.setMicrophoneActive(false);
+          label('Mic on');
+        }
         if ('error' in outcome) {
           if (!['no-speech','phrases-not-supported','multiple'].includes(outcome.error)) {
             enabled = false;
             pause();
-            feedback.textContent = 'Voice unavailable · tap to move';
+            feedback.textContent = 'Mic unavailable · tap to move';
             return;
           }
         } else {
           const result = commands.receive(position(), {sequence: ++sequence, position:key,
-            text:outcome.final[0], alternatives:outcome.final.slice(1), uncertain:outcome.uncertain});
+            text:outcome.final[0], alternatives:outcome.final.slice(1), uncertain:outcome.uncertain,
+            fileConfidence:outcome.fileConfidence, rankConfidence:outcome.rankConfidence, squareMs:outcome.squareMs});
+          feedback.textContent = 'Heard: ' + outcome.final[0];
           if ('move' in result) {
+            // Close the capture before starting the next turn or attack audio.
+            pause();
             table.changed(table.match.submit(result.move));
             refresh();
           } else if (result.kind === 'ambiguous') {
@@ -60,7 +79,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           } else if (['cancelled','expired'].includes(result.kind)) {
             clarifying = false;
             feedback.textContent = 'Say a new move';
-          } else if (!clarifying) feedback.textContent = 'Try again · e.g. Knight F3';
+          } else if (!clarifying) feedback.textContent += ' · try again';
         }
         sync();
       });
@@ -72,16 +91,51 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   }
   function sync() {
     if (!enabled) return;
-    if (!allowed()) pause();
-    else if (!mic && timer === undefined) timer = window.setTimeout(listen, 400);
+    if (!allowed() || (mic && listeningPosition !== positionKey(position()))) {
+      if (mic || retryAt) pause();
+    }
+    if (allowed() && !mic && !retryAt) retryAt = performance.now() + 450;
   }
-  button.disabled = !provider.supported;
+  async function prepare() {
+    if (loading) return;
+    loading = button.disabled = true;
+    label('Loading voice…');
+    feedback.textContent = 'Preparing on-device speech model (36 MB)';
+    try {
+      const local = await load(percent => {
+        if (!signal.aborted) feedback.textContent = 'Loading voice · '+percent+'%';
+      }, signal);
+      if (signal.aborted) return local.dispose?.();
+      provider = local;
+      label('Tap to speak');
+      feedback.textContent = 'Voice ready · tap mic to enable';
+    } catch {
+      if (signal.aborted) return;
+      label('Retry mic');
+      feedback.textContent = 'Voice model unavailable · retry or use touch';
+    } finally {
+      if (!signal.aborted) loading = button.disabled = false;
+    }
+  }
+  button.disabled = !supported;
   pause();
   button.addEventListener('click', () => {
+    if (!provider) { void prepare(); return; }
     enabled = !enabled;
     if (!enabled || !allowed()) pause();
     else listen();
   }, {signal});
-  signal.addEventListener('abort', () => { enabled = false; pause(); provider.dispose?.(); }, {once:true});
-  return sync;
+  signal.addEventListener('abort', () => { enabled = false; pause(); provider?.dispose?.(); }, {once:true});
+  return {
+    sync,
+    frame() {
+      // Avoid window timers in immersive XR. Restart only at a fresh legal turn.
+      if (startingUntil && performance.now() >= startingUntil) {
+        enabled = false;
+        pause();
+        feedback.textContent = 'Microphone did not start · check permission and retry';
+      }
+      if (retryAt && performance.now() >= retryAt) listen();
+    }
+  };
 }

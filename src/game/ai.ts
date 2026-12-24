@@ -30,7 +30,7 @@ const PIECE_WEIGHT: Record<PieceSymbol, number> = {
 /**
  * Fallback lightweight synchronous evaluator used ONLY if WebAssembly fails to initialize.
  */
-function fallbackBestMove(chess: Chess): Move | null {
+export function fallbackBestMove(chess: Chess): Move | null {
   const moves = chess.moves({ verbose: true });
   if (moves.length === 0) return null;
   moves.sort((a, b) => {

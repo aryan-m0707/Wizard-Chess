@@ -262,3 +262,83 @@ test('six Classic captures advance on XR frames, anchor impact audio, release ef
   assert.equal(vfx.group.parent,room);
   assert.equal(vfx.combat.activeCount,0);
 });
+
+test('AR frame watchdog recovers a silent Stockfish worker and ignores a late reply', async () => {
+  const table = mockTable();
+  const game = new TablePlay(table,{elo:600,seconds:0});
+  let resolve;
+  game.ai.chooseMove = () => new Promise(r => { resolve = r; });
+  game.update(true);
+  table.match.submit({from:'e2',to:'e4'});
+  game.update(true);
+  assert.match(game.status,/Thinking/);
+  game.deadline = performance.now()-1;
+  game.frame();
+  assert.equal(table.match.chess.turn(),'w');
+  assert.equal(table.match.chess.history().length,2);
+  assert.match(game.info,/Fallback AI/);
+  const fen = table.match.chess.fen();
+  resolve({from:'e7',to:'e5',source:'stockfish'});
+  await Promise.resolve();
+  assert.equal(table.match.chess.fen(),fen);
+  table.match.submit(table.match.chess.moves({verbose:true})[0]);
+  game.update(true);
+  game.frame();
+  assert.equal(table.match.chess.turn(),'w');
+  game.dispose();
+});
+
+test('XR quality lowers framebuffer pixel cost and counts severe frame stalls', async () => {
+  const {framebufferScale, TableQuality} = await vite.ssrLoadModule('/src/ar/quality.ts');
+  assert.equal(framebufferScale('high'),1);
+  assert.ok(framebufferScale('auto')**2 < .5);
+  assert.equal(framebufferScale('low')**2,.25);
+  const q = new TableQuality('auto','high');
+  for(let i=0;i<30;i++) q.sample(300,false);
+  assert.equal(q.tier,'low');
+});
+
+test('on-device mic uses explicit preparation, handles continuous speech and closes on exit', async () => {
+  const {voiceControl} = await vite.ssrLoadModule('/src/ar/voice.ts');
+  const oldNav = Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  const oldAudio = Object.getOwnPropertyDescriptor(globalThis,'AudioWorkletNode');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia(){}}}});
+  Object.defineProperty(globalThis,'AudioWorkletNode',{configurable:true,value:class {}});
+  try {
+    const button = Object.assign(new EventTarget(),{disabled:false,textContent:'',setAttribute(){}});
+    const feedback = {textContent:''};
+    const hud = {querySelector:s=>s.includes('mic') ? button : feedback};
+    const table = mockTable();
+    table.battle = {audio:{setMicrophoneActive(){}}};
+    const abort = new AbortController();
+    let capture, stopped = 0, disposed = 0, loads = 0, allowed = true;
+    const voice = voiceControl(table,hud,()=>allowed,()=>voice.sync(),abort.signal,'offline',async progress=>{
+      loads++;
+      progress(100);
+      return {supported:true,local:false,dispose(){disposed++;},listen(options,ready,finish){
+        capture = finish;
+        ready();
+        return {abort(){stopped++;},stop(){}};
+      }};
+    });
+    button.dispatchEvent(new Event('click'));
+    await Promise.resolve();
+    assert.equal(loads,1);
+    assert.equal(button.textContent,'Tap to speak');
+    button.dispatchEvent(new Event('click'));
+    assert.match(button.textContent,/Listening/);
+    capture({final:['Pawn E4'],ongoing:true,uncertain:false});
+    assert.equal(table.match.chess.history()[0],'e4');
+    assert.equal(stopped,1);
+    const stale = capture;
+    stale({final:['Pawn E5'],ongoing:true});
+    assert.equal(table.match.chess.history().length,1);
+    allowed=false;
+    voice.sync();
+    abort.abort();
+    assert.equal(disposed,1);
+  } finally {
+    if (oldNav) Object.defineProperty(globalThis,'navigator',oldNav); else delete globalThis.navigator;
+    if (oldAudio) Object.defineProperty(globalThis,'AudioWorkletNode',oldAudio); else delete globalThis.AudioWorkletNode;
+  }
+});

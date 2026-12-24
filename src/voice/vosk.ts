@@ -32,7 +32,8 @@ const vocabulary = [
 // or piece name. Otherwise hundreds of unrelated pairs dilute the hints.
 const restricted = vocabulary.filter(p => !/^([a-h]|knight|rook|queen|king|pawn|bishop) /.test(p));
 
-export async function loadVosk(progress: (percent: number) => void): Promise<SpeechProvider> {
+export async function loadVosk(progress: (percent: number) => void, signal?: AbortSignal): Promise<SpeechProvider> {
+  signal?.throwIfAborted();
   const model = new Model('/voice/india04.tar.gz', -1);
   let previous = -1;
   model.addEventListener('download', event => {
@@ -41,13 +42,17 @@ export async function loadVosk(progress: (percent: number) => void): Promise<Spe
     if (percent !== previous) progress(previous = percent);
   });
   await new Promise<void>((resolve, reject) => {
-    const timer = window.setTimeout(reject, 120000);
-    model.on('load', msg => {
+    const abort = () => finish(false);
+    const timer = window.setTimeout(() => finish(false), 120000);
+    function finish(ok: boolean) {
       clearTimeout(timer);
-      if (msg.event === 'load' && msg.result) resolve();
-      else reject();
-    });
-    model.on('error', () => { clearTimeout(timer); reject(); });
+      signal?.removeEventListener('abort', abort);
+      if (ok) resolve();
+      else reject(Error('Voice model unavailable'));
+    }
+    signal?.addEventListener('abort', abort, {once:true});
+    model.on('load', msg => finish(msg.event === 'load' && msg.result));
+    model.on('error', () => finish(false));
   }).catch(error => { model.terminate(); throw error; });
 
   return {

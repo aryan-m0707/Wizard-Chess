@@ -3,6 +3,10 @@ export type Preset = typeof tiers[number] | 'auto';
 
 // WebXR controls the camera resolution. Adapt the cost of board effects
 // and idle bone uploads independently from the saved arena preference.
+export function framebufferScale(preset: Preset = 'auto') {
+  return {auto:.65, low:.5, medium:.75, high:1}[preset];
+}
+
 export class TableQuality {
   private total = 0;
   private count = 0;
@@ -13,11 +17,11 @@ export class TableQuality {
     this.level = Math.max(0, tiers.findIndex(t => t === (preset === 'auto' ? initial : preset)));
   }
   get tier() { return tiers[this.level]; }
-  get idleMs() { return [65,32,16][this.level]; }
+  get idleMs() { return [120,65,32][this.level]; }
 
   sample(ms: number, busy: boolean) {
-    if (this.preset !== 'auto' || ms <= 0 || ms > 250) return false;
-    this.total += ms;
+    if (this.preset !== 'auto' || ms <= 0 || !Number.isFinite(ms)) return false;
+    this.total += Math.min(ms, 250);
     this.count++;
     if (this.total < 1500 || busy) return false;
     const fps = this.count * 1000 / this.total;
