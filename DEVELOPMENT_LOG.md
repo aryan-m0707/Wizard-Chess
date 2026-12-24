@@ -438,3 +438,6 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 
 ## Phase 12B • Input
 - Lock board protects transforms. Opt-in browser speech feeds CommandSession with per-position revisions. Abort on pause or session release. 27 targeted AR, speech and voice tests passed, including 351 transcripts. Production build passed.
+
+## Phase 12B • Matches
+- Added local clock options, Stockfish levels, undo, capture/turn display and live room entry. Reuse room authorization, clocks, reconnect and snapshot recovery. TypeScript and 27 targeted rules, clock, AR and room tests passed with simulated engine cancellation and room transport.

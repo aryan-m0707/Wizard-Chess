@@ -1,0 +1,183 @@
+import { Chess, type Color } from 'chess.js';
+import { StockfishEngineController } from '../game/ai';
+import { displayTime } from '../game/environments/clocks';
+import type { Online, RoomState } from '../online';
+import type { TableScene } from './scene';
+
+export interface Setup {
+  elo: number;
+  seconds: number;
+  online?: Online;
+}
+const route = (uci: string) => ({from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4]});
+const side = (color: Color) => color === 'w' ? 'White' : 'Black';
+
+export class TablePlay {
+  private readonly ai?: StockfishEngineController;
+  private readonly online?: Online;
+  private room?: RoomState;
+  private connection = '';
+  private generation = 0;
+  private thinking = false;
+  private fallback = false;
+  private running = false;
+  private last = 0;
+  private times: Record<Color,number>;
+  private snapshots: Record<Color,number>[] = [];
+  private timeout = '';
+  private readonly match;
+  private readonly chess;
+  private over = false;
+  private revision = -1;
+  captures = '';
+
+  constructor(private table: TableScene, private setup: Setup) {
+    this.match = table.match;
+    this.chess = this.match.chess;
+    this.online = setup.online;
+    this.times = {w:setup.seconds*1000,b:setup.seconds*1000};
+    if (this.online) {
+      this.match.send = uci => {
+        if (this.human()) this.online!.send({type:'move',uci});
+      };
+      this.syncRoom();
+    } else {
+      if (setup.elo) this.ai = new StockfishEngineController();
+      this.match.beforeMove = () => {
+        if (this.tick() || this.timeout) return false;
+        this.snapshots.push({...this.times});
+        return true;
+      };
+    }
+  }
+
+  private syncRoom() {
+    const net = this.online;
+    const next = net?.state;
+    if (!net || !next || this.table.busy) return false;
+    const connection = String(net.connected)+net.pending;
+    if (next === this.room && connection === this.connection) return false;
+    const previous = this.room;
+    this.room = next;
+    this.connection = connection;
+    if (previous?.round === next.round && previous.code === next.code &&
+      this.chess.fen() === previous.fen && next.moves.length === previous.moves.length + 1) {
+      const move = this.chess.move(route(next.moves.at(-1)!));
+      if (this.chess.fen() === next.fen) {
+        this.match.clear();
+        this.table.changed(move);
+        return true;
+      }
+    }
+    if (!previous || previous.round !== next.round || this.chess.fen() !== next.fen ||
+        previous.moves.length !== next.moves.length) {
+      this.chess.reset();
+      for (const uci of next.moves) this.chess.move(route(uci));
+      this.match.clear();
+      this.table.rebuild();
+    } else if (!net.connected || next.phase !== 'play') {
+      this.match.clear();
+      this.table.changed();
+    }
+    return true;
+  }
+
+  human() {
+    if (!this.running || this.timeout || this.over || this.table.busy) return false;
+    if (this.online) {
+      const r = this.online.state;
+      return !!r && r === this.room && this.online.connected && !this.online.pending &&
+        r.phase === 'play' && r.turn === r.side && r.fen === this.chess.fen();
+    }
+    return !this.ai || this.chess.turn() === 'w';
+  }
+
+  get status() {
+    const r = this.room;
+    if (r?.result) return r.result.reason + ' · ' + (r.result.winner ? side(r.result.winner)+' wins' : 'Draw');
+    if (this.online && !this.online.connected) return 'Reconnecting…';
+    if (this.online?.pending) return 'Waiting for server…';
+    if (this.timeout) return this.timeout;
+    return this.match.status + (r ? ' · You play '+side(r.side) : this.thinking ? ' · Thinking…' : '');
+  }
+
+  get info() {
+    const time = (color:Color) => displayTime(this.online?.state ? this.online.time(color) : this.times[color],
+      !(this.room ? this.room.base : this.setup.seconds));
+    return (this.ai ? (this.fallback ? 'Fallback AI' : 'AI '+this.setup.elo)+' · ' : '') +
+      'W '+time('w')+'  /  B '+time('b')+this.captures;
+  }
+
+  private tick(now = performance.now()) {
+    const elapsed = Math.max(0, now-this.last);
+    this.last = now;
+    if (this.online || !this.running || !this.setup.seconds || this.timeout || this.over) return false;
+    const turn = this.chess.turn();
+    this.times[turn] = Math.max(0, this.times[turn]-elapsed);
+    if (this.times[turn]) return false;
+    this.timeout = 'Time · '+side(turn === 'w' ? 'b' : 'w')+' wins';
+    this.match.clear();
+    this.table.changed();
+    return true;
+  }
+
+  frame() {
+    if (this.syncRoom() || this.tick()) this.table.notify();
+  }
+
+  update(active: boolean) {
+    // Debit up to the transition. beforeMove charged the previous player.
+    if (!active && this.running && this.revision === this.match.revision) this.tick();
+    if (this.revision !== this.match.revision) {
+      this.revision = this.match.revision;
+      this.over = this.chess.isGameOver();
+      const lost = {w:'', b:''};
+      for (const m of this.chess.history({verbose:true})) {
+        if (m.captured) lost[m.color === 'w' ? 'b' : 'w'] += m.captured.toUpperCase();
+      }
+      this.captures = lost.w || lost.b ? ' · Lost W '+(lost.w||'–')+' / B '+(lost.b||'–') : '';
+    }
+    if (!this.running) this.last = performance.now();
+    this.running = active && !this.over && !this.timeout;
+    if (!this.running || this.chess.turn() !== 'b') return this.cancel();
+    if (this.ai && !this.thinking) {
+      this.thinking = true;
+      const generation = ++this.generation;
+      void this.ai.chooseMove(new Chess(this.chess.fen()), this.setup.elo, this.times.b || undefined)
+        .then(move => {
+          if (generation !== this.generation) return;
+          this.thinking = false;
+          if (!move || !this.running) return;
+          this.fallback = move.source === 'fallback';
+          this.table.changed(this.match.submit(move));
+          this.table.notify();
+        });
+    }
+  }
+
+  get canUndo() { return !this.online && !!this.snapshots.length && !this.table.busy; }
+  undo() {
+    if (!this.canUndo) return;
+    this.cancel();
+    do {
+      this.chess.undo();
+      this.times = this.snapshots.pop()!;
+    } while (this.ai && this.chess.turn() === 'b' && this.snapshots.length);
+    this.last = performance.now();
+    this.timeout = '';
+    this.match.clear();
+    this.table.rebuild();
+  }
+
+  private cancel() {
+    if (!this.thinking) return;
+    this.thinking = false;
+    this.generation++;
+    this.ai?.cancelSearch();
+  }
+
+  dispose() {
+    this.cancel();
+    this.ai?.dispose();
+  }
+}

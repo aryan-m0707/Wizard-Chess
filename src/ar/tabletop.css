@@ -61,3 +61,9 @@
 .ar-hud .ar-speech:not(:empty) { flex-basis: 100%; }
 .ar-hud .ar-speech:empty { display: none !important; }
 .ar-hud button[aria-pressed=true] { color: #ffdc88; border-color: currentColor; }
+.ar-dialog fieldset { border: 0; padding: 0 0 18px; }
+.ar-dialog label { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
+.ar-dialog select { background: #171b24; color: #ffedc5; border: 1px solid #957949; padding: 10px; min-width: 54%; }
+.ar-hud header div { flex: 1; }
+.ar-info { display:block; font-variant-numeric: tabular-nums; color: #ead7ad; overflow-wrap: anywhere; }
+.ar-hud [data-panel=game] button { padding: 0 7px; font-size: 13px; }

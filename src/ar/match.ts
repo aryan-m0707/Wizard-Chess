@@ -32,6 +32,8 @@ export function localPointer(pose: Float32Array, world: Matrix4) {
 
 export class TableMatch {
   revision = 0;
+  send?: (uci: string) => void;
+  beforeMove?: () => boolean;
   selected?: Square;
   moves: Move[] = [];
   promotion?: Square;
@@ -70,10 +72,20 @@ export class TableMatch {
   }
 
   submit(input: {from:string; to:string; promotion?:string}) {
+    if (this.send) {
+      this.send(input.from + input.to + (input.promotion ?? ''));
+      this.clear();
+      return;
+    }
+    if (this.beforeMove && !this.beforeMove()) return;
     const move = this.chess.move(input);
+    this.clear();
+    return move;
+  }
+
+  clear() {
     this.revision++;
     this.selected = this.promotion = undefined;
     this.moves = [];
-    return move;
   }
 }

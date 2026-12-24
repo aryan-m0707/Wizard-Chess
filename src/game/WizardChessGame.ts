@@ -1590,30 +1590,45 @@ export class WizardChessGame {
       this.clearSelection();
     });
 
-    const arButton = document.getElementById('btn-menu-ar') as HTMLButtonElement;
-    arButton.addEventListener('click', async () => {
-      if (!this.assetsReady || this.contextLost || this.arActive || !this.mainMenuOpen) return;
-      arButton.disabled = true;
-      try {
-        const { openTabletop } = await import('../ar/tabletop');
-        if (!this.mainMenuOpen || this.online.state || this.contextLost) return;
-        await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
-          { audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality }, active => {
-          this.arActive = active;
-          this.appEl.inert = active;
-          if (!active && !this.contextLost) {
-            this.shadowDirty = this.skipFrameSample = true;
-            handleViewportResize();
-          }
-        });
-      } catch (error) {
-        console.error('AR loading failed', error);
-        window.alert('Could not load AR. Check your connection or play a regular match.');
-      } finally {
-        arButton.disabled = false;
-        if (this.mainMenuOpen) arButton.focus({ preventScroll: true });
-      }
-    });
+    for (const id of ['btn-menu-ar', 'btn-online-ar']) {
+      const arButton = document.getElementById(id) as HTMLButtonElement;
+      const room = id === 'btn-online-ar';
+      const ready = () => this.assetsReady && !this.contextLost && !this.arActive &&
+        (room ? this.online.state?.phase === 'play' && !this.isAnimating && !this.isEndingCinematic &&
+          !this.pendingPromotion && !this.online.pending && this.matchStarted :
+          this.mainMenuOpen && !this.online.state);
+      arButton.addEventListener('click', async () => {
+        if (!ready()) return;
+        arButton.disabled = true;
+        try {
+          const { openTabletop } = await import('../ar/tabletop');
+          if (!ready()) return;
+          await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
+            { audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality }, active => {
+            if (active && !ready()) throw Error('Match changed while opening AR');
+            if (active) {
+              this.voice?.close();
+              this.clearPremove();
+              this.clearDragState();
+              this.clearSelection();
+            }
+            this.arActive = active;
+            this.appEl.inert = active;
+            if (!active && !this.contextLost) {
+              this.shadowDirty = this.skipFrameSample = true;
+              handleViewportResize();
+              if (room && this.online.state) void this.applyRoom(this.online.state, true);
+            }
+          }, room ? this.online : undefined);
+        } catch (error) {
+          console.error('AR loading failed', error);
+          window.alert('Could not load AR. Check your connection or play a regular match.');
+        } finally {
+          arButton.disabled = false;
+          if (this.mainMenuOpen) arButton.focus({ preventScroll: true });
+        }
+      });
+    }
 
     // Main Menu Actions
     document.getElementById('btn-menu-play')!.addEventListener('click', () => {
@@ -2216,7 +2231,8 @@ export class WizardChessGame {
     document.getElementById('btn-rematch')!.textContent = 'Rematch';
   }
 
-  private async applyRoom(r: RoomState): Promise<void> {
+  private async applyRoom(r: RoomState, restore = false): Promise<void> {
+    if (this.arActive) return;
     const fresh = this.roomRound !== r.round;
     if (fresh) {
       this.roomRound = r.round;
@@ -2228,7 +2244,7 @@ export class WizardChessGame {
     }
     const ply = this.chess.history().length;
     // A live event runs the existing animation once. Restore missed history without replaying a backlog.
-    if (!fresh && r.moves.length === ply + 1) {
+    if (!restore && !fresh && r.moves.length === ply + 1) {
       const u = r.moves[ply];
       await this.performMove(u.slice(0,2),u.slice(2,4),u[4] as 'q'|'r'|'b'|'n'|undefined,true);
     }

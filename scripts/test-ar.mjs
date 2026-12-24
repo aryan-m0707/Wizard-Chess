@@ -121,3 +121,85 @@ test('a transformed tabletop selects the piece and reaches the empty destination
   assert.deepEqual(table.match.chess.history(),['e4']);
   board.dispose();
 });
+
+const { TablePlay } = await vite.ssrLoadModule('/src/ar/play.ts');
+function mockTable() {
+  return {match:new TableMatch(), busy:false, rebuild(){}, notify(){},
+    changed(m){ if (m) this.animated = m.lan; }};
+}
+
+test('AR only animates accepted room moves and restores a reconnect backlog without replay', () => {
+  const table = mockTable(), server = new Chess();
+  const sent = [];
+  const online = {connected:true, pending:false, state:{round:1,code:'test',side:'w',phase:'play',
+    turn:'w', moves:[],fen:server.fen(),base:180}, time:()=>23000,
+    send(packet){sent.push(packet);this.pending=true;}};
+  const game = new TablePlay(table,{online,elo:0,seconds:0});
+  game.update(true);
+  assert.ok(game.human());
+  table.match.tap('e2');
+  assert.equal(table.match.tap('e4'),undefined);
+  assert.deepEqual(sent,[{type:'move',uci:'e2e4'}]);
+  assert.equal(table.match.chess.fen(),server.fen());
+  assert.ok(!game.human() && !game.canUndo);
+  function publish(...moves) {
+    for (const move of moves) server.move(move);
+    online.state = {...online.state,moves:server.history({verbose:true}).map(m=>m.lan),
+      fen:server.fen(),turn:server.turn()};
+    online.pending = false;
+    game.frame();
+    game.update(true);
+  }
+  publish('e4');
+  assert.equal(table.animated,'e2e4');
+  assert.ok(!game.human());
+  online.connected = false;
+  game.frame();
+  assert.match(game.status,/Reconnecting/);
+  online.connected = true;
+  publish('d5','exd5','Qxd5');
+  assert.equal(table.animated,'e2e4');
+  assert.equal(table.match.chess.fen(),server.fen());
+  assert.ok(game.human());
+  assert.match(game.info,/0:23.*Lost W P.*B P/);
+  game.dispose();
+});
+
+test('local clock only charges active turns, protects deadline, undo restores the position', () => {
+  const table = mockTable();
+  const game = new TablePlay(table,{elo:0,seconds:180});
+  game.update(true);
+  game.last -= 2100;
+  table.match.submit({from:'e2',to:'e4'});
+  game.update(false);
+  assert.match(game.info,/2:58.*3:00/);
+  game.last -= 1e6;
+  game.frame();
+  game.update(true);
+  assert.ok(game.human());
+  game.last -= 1e6;
+  assert.equal(table.match.submit({from:'e7',to:'e5'}),undefined);
+  assert.match(game.status,/White wins/);
+  game.undo();
+  assert.equal(table.match.chess.fen(),new Chess().fen());
+  game.dispose();
+});
+
+test('engine replies are cancelled on undo and the AI turn cannot be played by a tap', async () => {
+  const table = mockTable();
+  const game = new TablePlay(table,{elo:1200,seconds:0});
+  let resolve;
+  game.ai.chooseMove = (_,elo) => {
+    assert.equal(elo,1200);
+    return new Promise(r=>{resolve=r});
+  };
+  game.update(true);
+  table.match.submit({from:'e2',to:'e4'});
+  game.update(true);
+  assert.ok(!game.human());
+  game.undo();
+  resolve({from:'e7',to:'e5'});
+  await Promise.resolve();
+  assert.equal(table.match.chess.fen(),new Chess().fen());
+  game.dispose();
+});

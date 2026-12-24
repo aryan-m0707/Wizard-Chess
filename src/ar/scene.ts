@@ -97,6 +97,13 @@ export class TableScene {
 
   private contactHeight = 0;
 
+  rebuild() {
+    this.proxies.clear();
+    this.rigs.clear();
+    this.sync();
+    this.highlight();
+  }
+
   private sync() {
     const game = this.match.chess;
     for (const [square, rig] of this.rigs) {

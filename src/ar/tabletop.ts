@@ -3,6 +3,8 @@ import type { WizardMaterials } from '../game/materials';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
+import { TablePlay, type Setup } from './play';
+import type { Online } from '../online';
 import { voiceControl } from './voice';
 import './tabletop.css';
 
@@ -22,13 +24,15 @@ function controls() {
   hud.className = 'ar-hud';
   hud.hidden = true;
   hud.innerHTML = `
-    <header><strong role="status">Starting camera…</strong><button data-action="exit">Exit AR</button></header>
+    <header><div><strong role="status">Starting camera…</strong><small class="ar-info"></small></div><button data-action="exit">Exit AR</button></header>
     <footer hidden>
       <div class="ar-speech" role="status"></div>
       <div data-panel="game">
         <button data-action="lock">Lock board</button>
         <button data-action="adjust">Adjust board</button>
         <button data-action="mic">Mic off</button>
+        <button data-action="undo">Undo</button>
+        <button data-action="draw" hidden>Offer draw</button>
       </div>
       <div data-panel="adjust" hidden>
         <div><button data-action="smaller" aria-label="Smaller board">−</button><output></output><button data-action="larger" aria-label="Larger board">+</button>
@@ -46,13 +50,20 @@ function controls() {
 }
 
 export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMaterials, env: T.Texture | null,
-  reduced: boolean, effects: Effects, pause: (active: boolean) => void) {
+  reduced: boolean, effects: Effects, pause: (active: boolean) => void, online?: Online) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ar-dialog';
   dialog.setAttribute('aria-labelledby', 'ar-title');
   dialog.innerHTML = `<h2 id="ar-title">Play in AR</h2>
     <p role="status">Checking this device…</p>
-    <div><button id="ar-back">Back to menu</button><button id="ar-start" hidden>Start AR</button></div>`;
+    <fieldset hidden>
+      <label>Opponent<select id="ar-elo"><option value="0">Local player</option>
+        <option value="600">Stockfish · 600</option><option value="1200">Stockfish · 1200</option>
+        <option value="1800">Stockfish · 1800</option><option value="2400">Stockfish · 2400</option></select></label>
+      <label>Clock<select id="ar-clock"><option value="0">Unlimited</option>
+        <option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>
+    </fieldset>
+    <div><button id="ar-back">Back</button><button id="ar-start" hidden>Start AR</button></div>`;
   const message = dialog.querySelector('p')!;
   const start = dialog.querySelector<HTMLButtonElement>('#ar-start')!;
   const back = dialog.querySelector<HTMLButtonElement>('#ar-back')!;
@@ -65,7 +76,10 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     dialog.showModal();
     const problem = await availability(window.isSecureContext, navigator.xr);
     if (!dialog.open) return;
-    message.textContent = problem || 'Two players share this phone. Scan a well-lit table, then tap to place the board. Exiting AR ends this local match. Optional mic uses browser speech recognition, which may send audio online.';
+    dialog.querySelector('fieldset')!.hidden = !!problem || !!online;
+    message.textContent = problem || (online ? 'Room clocks keep running. Exit AR to return to the same match.' :
+      'You play White against the engine. Exiting ends the local game. For online AR, start a Friends match first and tap AR.') +
+      ' Scan a flat surface and tap to place. Optional mic uses browser speech recognition, which may send audio online.';
     start.hidden = !!problem;
     if (!problem) start.focus();
     let busy = false;
@@ -76,15 +90,18 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
       message.textContent = 'Allow spatial tracking to start…';
       try {
         // Keep the request directly inside a fresh user activation.
+        const value = (id:string) => Number(dialog.querySelector<HTMLSelectElement>(id)!.value);
+        const setup = {online, elo:value('#ar-elo'), seconds:value('#ar-clock')};
+        effects.audio.unlock();
         const session = await navigator.xr!.requestSession('immersive-ar', {
           requiredFeatures: ['local', 'hit-test', 'dom-overlay'], domOverlay: {root: hud},
         });
-        pause(true);
+        try { pause(true); } catch (error) { await session.end(); throw error; }
         // A hidden modal would still make the XR overlay inert.
         dialog.close();
         hud.hidden = false;
         try {
-          await runSession(session, renderer, mats, env, reduced, effects, hud);
+          await runSession(session, renderer, mats, env, reduced, effects, hud, setup);
         } finally {
           hud.hidden = true;
           pause(false);
@@ -111,7 +128,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
 }
 
 async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: WizardMaterials,
-  env: T.Texture | null, reduced: boolean, effects: Effects, hud: HTMLElement) {
+  env: T.Texture | null, reduced: boolean, effects: Effects, hud: HTMLElement, setup: Setup) {
   const oldShadow = renderer.shadowMap.enabled;
   const oldAlpha = renderer.getClearAlpha();
   const xr = renderer.xr;
@@ -144,7 +161,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     await xr.setSession(session);
     if (ended) return;
     const space = xr.getReferenceSpace()!;
-    const frame = bindGame(session, renderer, space, source, table, hud, signal);
+    const frame = bindGame(session, renderer, space, source, table, hud, signal, setup, stop);
     xr.setAnimationLoop((time, f) => {
       if (ended || failed) return;
       try { frame(time, f); } catch { fail(); }
@@ -174,7 +191,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
 }
 
 function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRReferenceSpace,
-  source: XRHitTestSource, table: TableScene, hud: HTMLElement, signal: AbortSignal) {
+  source: XRHitTestSource, table: TableScene, hud: HTMLElement, signal: AbortSignal, setup: Setup, stop: () => void) {
   const camera = new T.PerspectiveCamera(55, 1, .015, 20);
   const placement = new Placement();
   const status = hud.querySelector('strong')!;
@@ -189,7 +206,13 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   let locked = false;
   const lock = hud.querySelector<HTMLButtonElement>('[data-action=lock]')!;
   const settings = hud.querySelector<HTMLButtonElement>('[data-action=adjust]')!;
-  const canPlay = () => placed && tracking && !adjust && !table.busy;
+  const play = new TablePlay(table, setup);
+  signal.addEventListener('abort', () => play.dispose(), {once:true});
+  const info = hud.querySelector<HTMLElement>('.ar-info')!;
+  const undo = hud.querySelector<HTMLButtonElement>('[data-action=undo]')!;
+  const draw = hud.querySelector<HTMLButtonElement>('[data-action=draw]')!;
+  undo.hidden = !!setup.online;
+  const canPlay = () => placed && tracking && !adjust && play.human();
   const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion &&
     !table.match.chess.isGameOver(), refresh, signal);
 
@@ -197,11 +220,18 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     lock.textContent = locked ? 'Unlock board' : 'Lock board';
     lock.setAttribute('aria-pressed', String(locked));
     settings.disabled = locked || table.busy;
+    play.update(placed && tracking && !adjust && !table.busy);
+    undo.disabled = !play.canUndo;
+    const room = setup.online?.state;
+    draw.hidden = !room || room.phase !== 'play';
+    draw.disabled = !setup.online?.connected || room?.offer === room?.side;
+    draw.textContent = room?.offer ? room.offer === room.side ? 'Offered' : 'Accept draw' : 'Offer draw';
+    info.textContent = play.info;
     voice();
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
-      adjust ? 'Adjust board' : table.busy ? 'Moving…' : table.match.status;
+      adjust ? 'Adjust board' : table.busy ? 'Moving…' : play.status;
     footer.hidden = !placed || !tracking;
     hud.querySelectorAll<HTMLElement>('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== panel);
     const cm = Math.round(table.width * 100);
@@ -229,8 +259,10 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (!placed || !tracking || !(event.target instanceof HTMLButtonElement)) return;
     const action = event.target.dataset.action;
     if (event.target.closest('[hidden]') || event.target.disabled || table.busy) return;
-    if (locked && action !== 'lock' && !table.match.promotion) return;
+    if (locked && ['adjust','larger','smaller','place','rotate'].includes(action ?? '')) return;
     switch (action) {
+      case 'undo': play.undo(); break;
+      case 'draw': setup.online?.send({type:'draw'}); break;
       case 'lock': locked = !locked; break;
       case 'adjust': adjust = true; break;
       case 'done': adjust = false; break;
@@ -239,7 +271,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       case 'smaller': table.resize(-.04); break;
       case 'rotate': table.root.rotation.y += Math.PI / 4; break;
       case 'q': case 'r': case 'b': case 'n':
-        table.changed(table.match.promote(action)); break;
+        if (canPlay()) table.changed(table.match.promote(action)); break;
       default: return;
     }
     refresh();
@@ -260,7 +292,15 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     refresh();
   }, {signal});
 
+  let lastInfo = 0;
   return (time: number, frame: XRFrame) => {
+    if (setup.online && !setup.online.state) return stop();
+    play.frame();
+    if (time-lastInfo > 250) {
+      lastInfo = time;
+      const text = play.info;
+      if (info.textContent !== text) info.textContent = text;
+    }
     const viewer = frame.getViewerPose(space);
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
     if (tracking !== valid) {
