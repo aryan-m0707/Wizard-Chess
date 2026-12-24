@@ -445,3 +445,7 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 ## Phase 12B • Performance and validation
 - Adapt stroke detail, pooled particles and idle uploads outside combat, independently of arena preferences. Restore VFX parent, audio routing, shadows and renderer state at exit.
 - Production build and 68 Node tests passed, including all six Classic captures on synthetic XR frames, king defeat, pose-relative audio and cancellation. Headless Chromium with simulated poses and SwiftShader exercised Classic/Manhwa menu return, transformed capture, voice via injected transcript, tracking interruption and a Stockfish worker reply. The extended suite sampled draws to limit software rendering cost. No phone FPS or physical sensor/microphone claims.
+
+## Phase 12B • Phone preview
+- Kept USB loopback and added wireless ADB instructions/helper. LAN HTTPS requires a trusted certificate and randomly generated per-run login. Verified 401 challenges, authenticated HTML and JS, blocked source paths, and HTTP loopback. No production change.
+- Local Wrangler ran with a loopback-only fallback for unavailable interface enumeration in this runner. Two-seat browser wire checks passed for reconnect, authorization, checkmate, special moves, repetition and rematches.
