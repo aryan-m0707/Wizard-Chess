@@ -505,3 +505,9 @@ Production build and 29 targeted Node tests passed. Real Edge worker tests compl
 ### 12D.4 — Tracking and continuity
 
 Rejected stale and malformed hits, gated selection on recent tracking, and required deliberate replacement after reference-space reset. Kept placement fixed in local space and deferred experimental anchors pending hardware results. Preserved pending promotion across interrupted sessions and queued view changes during movement. Production build, 75 Node regressions and the expanded 20-test AR suite passed. Simulated Edge transitions covered en passant, repetition, promotion in both directions, checkmate, castling, timeout, Black AI seat and four stable GPU returns.
+
+### 12D.5 — Interface and resource lifecycle
+
+Separated clocks, losses and check feedback, respected safe areas, and tied XR diagnostics to the existing opt-in performance setting. Guarded ending sessions against late frames. The fixture now waits for a rendered board and uses locators to avoid retaining detached overlays in the test driver.
+
+Build, 76 Node tests and Edge simulations passed. Inspected portrait and landscape overlays and verified 44 px controls and XR input suppression. Across ten returns the last nine had 85 geometries, 85 textures and 89 programs. One worker and 272 listeners throughout, post-GC JS heap 14.0–14.6 MiB. Forced WebGL loss, restoration and re-entry preserved the position. The 600 Elo match completed 20 live plies across AR and arena. Actual Vosk also played a synthetic Nf3 via hands-free and push-to-talk.

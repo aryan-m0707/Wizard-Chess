@@ -5,9 +5,15 @@ MOCK = """() => {
   window.XRWebGLBinding = undefined;
   window.XRWebGLLayer = class {
     constructor(session,gl,options){window.xrScale=options.framebufferScaleFactor}
-    framebufferWidth = 390;
-    framebufferHeight = 700;
-    getViewport(){return {x:0,y:0,width:390,height:700}}
+    framebufferWidth = window.fitPreview ? innerWidth : 390;
+    framebufferHeight = window.fitPreview ? innerHeight : 700;
+    getViewport(){
+      if(window.fitPreview){
+        cam.aspect=this.framebufferWidth/this.framebufferHeight;
+        cam.updateProjectionMatrix();
+      }
+      return {x:0,y:0,width:this.framebufferWidth,height:this.framebufferHeight}
+    }
   };
   const gl = g.renderer.getContext();
   gl.makeXRCompatible = async()=>{};
@@ -25,7 +31,7 @@ MOCK = """() => {
     environmentBlendMode = 'alpha-blend';
     visibilityState = 'visible';
     requestReferenceSpace = async()=>space;
-    requestHitTestSource = async()=>({cancel(){window.sourceCancelled=true}});
+    requestHitTestSource = async()=>{window.sourceCancelled=false;return {cancel(){window.sourceCancelled=true}}};
     updateRenderState(){}
     requestAnimationFrame(fn){return requestAnimationFrame(t=>fn(t,frame))}
     cancelAnimationFrame(id){cancelAnimationFrame(id)}
@@ -59,12 +65,15 @@ MOCK = """() => {
 def enter(page, place=True):
     page.bring_to_front()
     page.select_option('#viewing-mode','ar')
-    page.wait_for_selector('#ar-start')
+    page.locator('#ar-start').wait_for()
     assert page.is_hidden('#ar-elo')
     page.click('#ar-start')
-    page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
+    page.locator('.ar-hud strong:has-text("Tap to place")').wait_for()
     if place:
         page.evaluate('tap()')
+        page.locator('.ar-hud footer').wait_for()
+        # Real players see a rendered board before aiming the next ray.
+        page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
 
 def leave(page):
     page.click('[data-action=exit]')

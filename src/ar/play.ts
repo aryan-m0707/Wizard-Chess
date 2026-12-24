@@ -14,6 +14,7 @@ export interface Setup {
   seconds: number;
   online?: Online;
   engine?: StockfishEngineController;
+  diagnostics?: boolean;
   voice?: 'offline' | 'browser';
 }
 const route = (uci: string) => ({from:uci.slice(0,2), to:uci.slice(2,4), promotion:uci[4]});
@@ -130,11 +131,13 @@ export class TablePlay {
 
   private balance(color: Color) { return color === 'w' ? 'whiteMs' : 'blackMs'; }
 
-  get info() {
+  get info() { return this.clocks + this.captures; }
+
+  get clocks() {
     const time = (color:Color) => displayTime(this.online?.state ? this.online.time(color) : this.times[this.balance(color)],
       !(this.room ? this.room.base : this.setup.seconds));
     return (this.ai ? (this.fallback ? 'Fallback AI' : 'AI '+this.setup.elo)+' · ' : '') +
-      'W '+time('w')+'  /  B '+time('b')+this.captures;
+      'W '+time('w')+'  /  B '+time('b');
   }
 
   private tick(now = performance.now()) {

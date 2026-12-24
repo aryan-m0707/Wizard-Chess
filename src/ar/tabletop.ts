@@ -25,7 +25,8 @@ function controls() {
   hud.className = 'ar-hud';
   hud.hidden = true;
   hud.innerHTML = `
-    <header><div><strong role="status">Starting camera…</strong><small class="ar-info"></small></div><button data-action="exit">Exit AR</button></header>
+    <header><div><strong role="status">Starting camera…</strong><small class="ar-info"></small>
+      <small class="ar-losses" hidden></small><small class="ar-perf" hidden></small></div><button data-action="exit">Exit AR</button></header>
     <footer hidden>
       <div class="ar-speech" role="status"></div>
       <div data-panel="game">
@@ -41,7 +42,7 @@ function controls() {
         <button data-action="rotate">Rotate 45°</button></div>
         <div><button data-action="place">Reposition</button><button data-action="done">Done</button></div>
       </div>
-      <div data-panel="promotion" hidden><button data-action="q">Queen</button><button data-action="r">Rook</button><button data-action="b">Bishop</button><button data-action="n">Knight</button></div>
+      <div data-panel="promotion" role="group" aria-label="Promote pawn to" hidden><button data-action="q">Queen</button><button data-action="r">Rook</button><button data-action="b">Bishop</button><button data-action="n">Knight</button></div>
     </footer>`;
   // Suppress XR select only for touches on real controls.
   hud.addEventListener('beforexrselect', e => {
@@ -165,14 +166,15 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
   const events = new AbortController();
   const {signal} = events;
   let ended = false;
+  let stopping = false;
   let failed = false;
   const finished = new Promise<void>(resolve => {
     session.addEventListener('end', () => { ended = true; resolve(); }, {once: true});
   });
   const stop = () => {
-    try { source?.cancel(); } catch { /* Runtime already reclaimed the source. */ }
-    source = undefined;
-    if (!ended) void session.end().catch(() => { /* Already ending. */ });
+    if (ended || stopping) return;
+    stopping = true;
+    void session.end().catch(() => { /* Already ending. */ });
   };
   const fail = () => { failed = true; stop(); };
   renderer.domElement.addEventListener('webglcontextlost', fail, {signal});
@@ -183,7 +185,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
   try {
     const viewer = await session.requestReferenceSpace('viewer');
     source = await session.requestHitTestSource?.({space: viewer});
-    if (ended) return;
+    if (ended || stopping) return;
     if (!source) throw new DOMException('Hit testing unavailable', 'NotSupportedError');
     table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced, effects, setup.chess);
     renderer.shadowMap.enabled = false;
@@ -193,17 +195,19 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     xr.setFramebufferScaleFactor(framebufferScale(effects.preset));
     xr.setFoveation(effects.preset === 'high' ? 0 : effects.preset === 'medium' ? .5 : 1);
     await xr.setSession(session);
-    if (ended) return;
+    if (ended || stopping) return;
     const space = xr.getReferenceSpace()!;
     const frame = bindGame(session, renderer, space, source, table, hud, signal, setup, stop);
     xr.setAnimationLoop((time, f) => {
-      if (ended || failed) return;
+      if (ended || stopping) return;
       try { frame(time, f); } catch (error) { console.error('AR frame failed', error); fail(); }
     });
     await finished;
     if (failed) throw Error('XR interrupted');
   } finally {
     events.abort();
+    try { source?.cancel(); } catch { /* Runtime already reclaimed the source. */ }
+    hud.querySelector<HTMLButtonElement>('[data-action=exit]')!.onclick = null;
     xr.setAnimationLoop(null);
     if (!ended) {
       stop();
@@ -243,6 +247,9 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   const play = new TablePlay(table, setup);
   signal.addEventListener('abort', () => play.dispose(), {once:true});
   const info = hud.querySelector<HTMLElement>('.ar-info')!;
+  const losses = hud.querySelector<HTMLElement>('.ar-losses')!;
+  const perf = hud.querySelector<HTMLElement>('.ar-perf')!;
+  const intervals = setup.diagnostics ? new Float32Array(180) : undefined;
   const undo = hud.querySelector<HTMLButtonElement>('[data-action=undo]')!;
   const draw = hud.querySelector<HTMLButtonElement>('[data-action=draw]')!;
   const retry = hud.querySelector<HTMLButtonElement>('[data-action=retry]')!;
@@ -263,7 +270,10 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     draw.hidden = !room || room.phase !== 'play';
     draw.disabled = !setup.online?.connected || room?.offer === room?.side;
     draw.textContent = room?.offer ? room.offer === room.side ? 'Offered' : 'Accept draw' : 'Offer draw';
-    info.textContent = play.info;
+    updateClocks();
+    losses.hidden = !play.captures;
+    losses.textContent = play.captures.replace(/^ · /, '');
+    status.classList.toggle('ar-check', visible && !table.busy && setup.chess.inCheck());
     voice.sync();
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
@@ -337,13 +347,40 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     refresh();
   }, {signal});
 
+  function updateClocks() {
+    const text = play.clocks;
+    if (info.textContent !== text) info.textContent = text;
+  }
+
+  let previous = 0, count = 0, elapsed = 0;
+  const ms = (value?: number) => value ? Math.round(value)+' ms' : '–';
+  function sample(time: number) {
+    if (!intervals) return;
+    if (previous && time > previous) {
+      const delta = time-previous;
+      elapsed += delta;
+      intervals[count++] = delta;
+    }
+    previous = time;
+    if (!tracking || !elapsed || elapsed >= 1000 || count === intervals.length) {
+      const timings = intervals.subarray(0,count).sort();
+      const text = !tracking ? 'Tracking lost' :
+        (placed ? 'Tracked' : 'Scanning')+' · '+table.battle.quality.tier+
+        (count ? ' · '+Math.round(count*1000/elapsed)+' FPS · p95 '+ms(timings[Math.ceil(count*.95)-1])+
+          ' · '+renderer.info.render.calls+' draws · Voice '+ms(voice.latencyMs)+' · AI '+ms(play.searchMs) : '');
+      if (perf.textContent !== text) perf.textContent = text;
+      perf.hidden = false;
+      elapsed = count = 0;
+      if (!tracking) previous = 0;
+    }
+  }
+
   let lastInfo = 0;
   return (time: number, frame: XRFrame) => {
     if (setup.online && !setup.online.state) return stop();
     if (time-lastInfo > 250) {
       lastInfo = time;
-      const text = play.info;
-      if (info.textContent !== text) info.textContent = text;
+      updateClocks();
     }
     const viewer = frame.getViewerPose(space);
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
@@ -357,6 +394,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     }
     play.frame();
     voice.frame();
+    if (intervals) sample(time);
     if (!viewer || !valid) {
       table.root.visible = table.reticle.visible = false;
       return;

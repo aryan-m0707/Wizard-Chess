@@ -34,7 +34,7 @@
 :is(.ar-dialog,.ar-hud) button:active { transform: scale(.97); }
 :is(.ar-dialog,.ar-hud) button:disabled { opacity: .55; }
 #ar-start,.ar-hud [data-action=done] { background: #e5c17b; color: #15100b; }
-#app[inert] .main-menu:has(#btn-menu-ar:disabled) { visibility: hidden; }
+body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) { display: none; }
 .ar-hud:not([hidden]) {
   z-index: 100;
   position: fixed;
@@ -44,7 +44,8 @@
   justify-content: space-between;
   align-items: center;
   pointer-events: none;
-  padding: max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom));
+  padding: max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
+    max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
   background: transparent;
 }
 .ar-hud :is(header,footer) {
@@ -54,7 +55,22 @@
   pointer-events: auto;
   text-align: center;
 }
-.ar-hud strong { flex: 1 1 auto; padding: 0 8px; }
+.ar-hud header:not([hidden]) {
+  flex-wrap: nowrap;
+  max-width: min(100%, 510px);
+  padding-inline-start: 12px;
+  text-align: start;
+  gap: 12px;
+}
+.ar-hud strong { display: block; color: #ffdc94; line-height: 1.3; }
+.ar-hud .ar-check { color: #ffab96; }
+.ar-hud .ar-losses, .ar-hud .ar-perf { display: block; color: #dbcdb9; overflow-wrap: anywhere; }
+.ar-hud .ar-perf { font: 12px/1.35 monospace; max-width: 34ch; }
+.ar-hud [data-action=exit] { flex: none; }
+:is(.ar-dialog,.ar-hud) :focus-visible { outline: 2px solid #ffe6ac; outline-offset: 2px; }
+.ar-hud [data-panel=promotion] button { background: #342637; }
+.ar-hud .ar-speech { line-height: 1.3; max-width: 52ch; overflow-wrap: anywhere; }
+.ar-hud button[aria-pressed=true] { background: #49351d; }
 .ar-hud output { min-width: 58px; font-variant-numeric: tabular-nums; }
 .ar-hud [hidden], .ar-dialog [hidden] { display: none; }
 .ar-hud footer { max-width: 100%; }
@@ -65,6 +81,18 @@
 .ar-dialog label { display: flex; align-items: center; justify-content: space-between; margin: 6px 0; }
 .ar-dialog select { background: #171b24; color: #ffedc5; border: 1px solid #957949; padding: 10px; min-width: 54%; }
 .ar-hud header div { flex: 1; }
-.ar-info { display:block; font-variant-numeric: tabular-nums; color: #ead7ad; overflow-wrap: anywhere; }
+.ar-info { display:block; font-size: 14px; font-weight: 600; white-space: pre-wrap; font-variant-numeric: tabular-nums; color: #ead7ad; overflow-wrap: anywhere; }
 .ar-hud [data-panel=game] button { padding: 0 7px; font-size: 13px; }
 .ar-dialog > label { margin-bottom: 16px; }
+@media (max-width: 430px) {
+  .ar-hud footer [data-panel=game]:not([hidden]) { gap: 4px; }
+  .ar-hud [data-panel=game] button { padding-inline: 5px; }
+  .ar-dialog { padding: 16px; }
+  .ar-dialog label { flex-wrap: wrap; }
+}
+@media (max-height: 480px) {
+  .ar-dialog { width: min(620px,94vw); padding: 14px 20px; }
+  .ar-dialog fieldset:not([hidden]) { display: flex; gap: 12px; padding-bottom: 0; }
+  .ar-dialog fieldset label { flex: 1; gap: 6px; }
+  .ar-dialog p, .ar-dialog > label { margin-block: 5px; }
+}

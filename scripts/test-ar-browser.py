@@ -75,14 +75,54 @@ def transition_checks(page):
     assert page.evaluate("g.humanColor==='b' && g.prefs.aiElo===1400 && g.chess.history().length===1")
     print('Castling, underpromotion, mate, timeout and Black AI seat passed')
     memory=[]
-    for _ in range(4):
+    resources=[]
+    cdp=page.context.new_cdp_session(page)
+    for cycle in range(10):
+        if cycle==1:
+            page.evaluate("g.prefs.showPerfOverlay=true;window.fitPreview=true")
+        if cycle in (1,2):
+            width,height=[(390,844),(844,390)][cycle-1]
+            page.set_viewport_size(dict(width=width,height=height))
         enter(page)
+        if cycle==0:
+            assert page.is_hidden('.ar-perf')
+        if cycle in (1,2):
+            page.locator('.ar-perf:has-text("FPS")').wait_for()
+            assert page.evaluate("""()=>[...document.querySelectorAll('.ar-hud button')].filter(b=>b.offsetWidth)
+                .every(b=>{let r=b.getBoundingClientRect();return r.height>=44 && r.width>=44 &&
+                    r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&
+                    !b.dispatchEvent(new Event('beforexrselect',{bubbles:true,cancelable:true}))})""")
+            if os.getenv('AR_AUDIT_DIR'):
+                page.screenshot(path=os.path.join(os.environ['AR_AUDIT_DIR'],f'ar{width}.jpg'))
         page.wait_for_timeout(400)
         leave(page)
+        assert page.evaluate('window.sourceCancelled && !document.querySelector(".ar-dialog")')
         page.wait_for_timeout(300)
         memory.append(page.evaluate('[g.renderer.info.memory.geometries,g.renderer.info.memory.textures,g.renderer.info.programs.length]'))
+        cdp.send('HeapProfiler.collectGarbage')
+        counters=cdp.send('Memory.getDOMCounters')
+        resources.append([round(cdp.send('Runtime.getHeapUsage')['usedSize']/1048576,2),counters['nodes'],
+                          counters['jsEventListeners'],len(page.workers)])
+    print('Heap MiB, DOM nodes, listeners, workers after GC',resources)
+    assert all(row[3]==1 for row in resources)
+    assert resources[-1][2] <= resources[2][2], 'listener growth after warm-up'
     print('Repeated return GPU counts',memory)
     assert memory[-1]==memory[-2] and page.evaluate('g.chess.history().length===1')
+
+    if page.evaluate("!!g.renderer.getContext().getExtension('WEBGL_lose_context')"):
+        fen=page.evaluate("g.chess.fen()")
+        enter(page)
+        page.evaluate("g.renderer.forceContextLoss()")
+        page.wait_for_function('g.contextLost')
+        page.wait_for_selector('.ar-dialog p:has-text("AR stopped")')
+        page.evaluate("g.renderer.forceContextRestore()")
+        page.wait_for_function('!g.contextLost')
+        page.click('#ar-back')
+        page.wait_for_function('!g.arOpening && g.renderer.info.render.calls>0')
+        assert fen==page.evaluate('g.chess.fen()')
+        enter(page)
+        leave(page)
+        print('WebGL context restored and re-entered AR')
 
 def room_check(OfflinePreview):
     def player(name):
@@ -301,6 +341,24 @@ with sync_playwright() as pw:
         page.wait_for_function("g.chess.history().length===6 && !g.isAnimating")
         assert page.evaluate("g.gameMode==='ai' && g.chess.turn()==='w' && g.prefs.aiElo===600")
         print('Stockfish 600, three turns and re-entry passed')
+        enter(page)
+        for ply in range(6,20,2):
+            page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+            # Use the idle engine to pick a plausible white move, then send
+            # real select events. Black is always run by TablePlay at 600.
+            page.evaluate('''async()=>{
+              const m=await g.engine.chooseMove(g.chess,1400)
+              if (m?.source!=='stockfish') throw Error('White search failed')
+              tap(m.from);tap(m.to)
+              if (m.promotion) document.querySelector('[data-action='+m.promotion+']').click()
+            }''')
+            assert page.evaluate('g.chess.history().length') in (ply+1,ply+2), page.evaluate('g.chess.history()')
+            page.wait_for_function('n=>g.chess.history().length===n',arg=ply+2,timeout=18000)
+            assert 'AI 600' in page.locator('.ar-info').inner_text()
+        page.wait_for_selector('.ar-hud strong:has-text("White to move")')
+        leave(page)
+        assert page.evaluate("g.chess.history().length===20 && !g.chess.isGameOver()")
+        print('Stockfish 600, 20 live plies across XR and arena passed')
         assert not errors,errors
     finally:
         print(errors, page.evaluate("document.querySelector('.ar-hud:not([hidden]) strong')?.innerText || document.querySelector('.ar-dialog p')?.innerText"))

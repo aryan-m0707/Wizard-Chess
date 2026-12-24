@@ -2266,7 +2266,7 @@ export class WizardChessGame {
               this.pendingPromotion = null;
               this.setClockModalVisible(this.promoModalEl, false);
             }
-            return tabletop = {chess: this.chess, clock,
+            return tabletop = {chess: this.chess, clock, diagnostics:this.prefs.showPerfOverlay,
               promotion: pending ? {from: pending.from as Square, to: pending.to as Square, fen:this.chess.fen()} : undefined, human: this.humanColor, online,
               elo: this.gameMode === 'ai' ? this.prefs.aiElo : 0,
               seconds: this.prefs.timeControlSec, engine: this.engine};
