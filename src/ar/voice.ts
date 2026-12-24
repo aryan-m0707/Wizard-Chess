@@ -18,15 +18,19 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let startingUntil = 0, processingUntil = 0;
   let latencyMs: number | undefined;
   let lastFinal = '', lastAt = 0;
+  let transientRetries = 0;
+  const maxTransientRetries = 3;
+  const transientBackoffMs = [350, 900, 1800];
   const position = () => ({chess: table.match.chess, matchId: 'table', revision: table.match.revision,
     canMove: enabled && allowed()});
   function label(text: string) {
     button.textContent = text;
     button.setAttribute('aria-pressed', String(enabled));
   }
-  function pause(retain = false) {
+  function pause(retain = false, clearRetries = false) {
     generation++;
     retryAt = startingUntil = processingUntil = 0;
+    if (clearRetries) transientRetries = 0;
     if (retain && mic?.pause) mic.pause();
     else mic?.abort();
     if (!retain) provider?.releaseInput?.();
@@ -37,9 +41,14 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     label(!supported ? 'No mic' : enabled ? 'Mic paused' : 'Mic off');
     feedback.textContent = '';
   }
+  function scheduleRetry(delay: number, notice?: string) {
+    if (!enabled || !allowed() || signal.aborted || mic || retryAt) return;
+    retryAt = performance.now() + delay;
+    if (notice) feedback.textContent = notice;
+  }
   function listen() {
     retryAt = 0;
-    if (!enabled || !allowed() || signal.aborted || !provider) return;
+    if (!enabled || !allowed() || signal.aborted || !provider || mic) return;
     const key = listeningPosition = positionKey(position());
     const token = ++generation;
     label('Initializing…');
@@ -54,25 +63,43 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
         }, clarifying: () => clarifying}, () => {
         if (token !== generation) return;
         startingUntil = 0;
+        transientRetries = 0;
         label('Listening · Stop');
         table.battle.audio.setMicrophoneActive(true);
       }, outcome => {
         if (token !== generation || signal.aborted) return;
         const continuous = 'final' in outcome && outcome.ongoing;
         startingUntil = processingUntil = 0;
-        if (continuous) label('Listening · Stop');
+        if (continuous) {
+          transientRetries = 0;
+          label('Listening · Stop');
+        }
         if (!continuous) {
           mic = undefined;
           table.battle.audio.setMicrophoneActive(false);
           label('Mic on');
         }
         if ('error' in outcome) {
-          if (!['no-speech','phrases-not-supported','multiple'].includes(outcome.error)) {
-            enabled = false;
-            pause();
-            feedback.textContent = 'Mic unavailable · tap to move';
+          const err = outcome.error;
+          if (['no-speech','phrases-not-supported','multiple'].includes(err)) {
+            sync();
             return;
           }
+          const permissionFatal = err === 'not-allowed' || err === 'service-not-allowed' || err === 'language-not-supported';
+          if (!permissionFatal && enabled && ['aborted', 'audio-capture', 'decoder', 'network'].includes(err) &&
+              transientRetries < maxTransientRetries) {
+            const delay = transientBackoffMs[transientRetries++] ?? 1800;
+            provider?.releaseInput?.();
+            label('Reconnecting mic…');
+            scheduleRetry(delay, 'Reconnecting microphone…');
+            return;
+          }
+          enabled = false;
+          pause(false, true);
+          feedback.textContent = permissionFatal
+            ? 'Mic permission denied · tap to move'
+            : 'Mic unavailable · tap to move';
+          return;
         } else {
           const now = performance.now();
           const final = key + outcome.final[0].trim().toLowerCase();
@@ -85,7 +112,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           feedback.textContent = 'Heard: ' + outcome.final[0];
           if ('move' in result) {
             // Close the capture before starting the next turn or attack audio.
-            pause(true);
+            pause(true, true);
             const move = table.match.submit(result.move);
             if (outcome.decodeMs !== undefined) latencyMs = (outcome.endpointMs ?? 0) + outcome.decodeMs + performance.now()-now;
             feedback.textContent = 'Recognized · ' + result.move.san;
@@ -103,7 +130,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
       });
     } catch {
       enabled = false;
-      pause();
+      pause(false, true);
       feedback.textContent = 'Mic unavailable · tap to move';
     }
   }
@@ -112,7 +139,9 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     if (!allowed() || (mic && listeningPosition !== positionKey(position()))) {
       if (mic || retryAt) pause(table.busy);
     }
-    if (allowed() && !mic && !retryAt) retryAt = performance.now() + (mode === 'offline' ? 60 : 450);
+    if (allowed() && !mic && !retryAt) {
+      scheduleRetry(mode === 'offline' ? 60 : 450);
+    }
   }
   async function prepare() {
     if (loading) return;
@@ -140,27 +169,46 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   button.addEventListener('click', () => {
     if (!provider) { void prepare(); return; }
     enabled = !enabled;
-    if (!enabled || !allowed()) pause();
-    else listen();
+    // Blur button so mobile WebXR/touch never holds stale focus after toggling mic.
+    button.blur?.();
+    if (!enabled || !allowed()) pause(false, true);
+    else {
+      transientRetries = 0;
+      listen();
+    }
   }, {signal});
-  signal.addEventListener('abort', () => { enabled = false; pause(); provider?.dispose?.(); }, {once:true});
+  signal.addEventListener('abort', () => { enabled = false; pause(false, true); provider?.dispose?.(); }, {once:true});
   return {
     sync,
     get latencyMs() { return latencyMs; },
     interrupt() { if (enabled) pause(); },
     frame() {
-      if (processingUntil && performance.now() >= processingUntil) {
+      const now = performance.now();
+      if (processingUntil && now >= processingUntil) {
         processingUntil = 0;
         label('Listening · Stop');
         feedback.textContent = 'No clear command · try again';
       }
-      // Avoid window timers in immersive XR. Restart only at a fresh legal turn.
-      if (startingUntil && performance.now() >= startingUntil) {
-        enabled = false;
-        pause();
-        feedback.textContent = 'Microphone did not start · check permission and retry';
+      // Recover automatically if a paused turn becomes playable without a manual refresh.
+      if (enabled && !allowed() && mic) {
+        pause(table.busy);
+      } else if (enabled && allowed() && !mic && !retryAt) {
+        scheduleRetry(mode === 'offline' ? 60 : 450);
       }
-      if (retryAt && performance.now() >= retryAt) listen();
+      // Avoid window timers in immersive XR. Restart only at a fresh legal turn.
+      if (startingUntil && now >= startingUntil) {
+        if (enabled && allowed() && transientRetries < maxTransientRetries) {
+          const delay = transientBackoffMs[transientRetries++] ?? 1800;
+          pause(false);
+          label('Reconnecting mic…');
+          scheduleRetry(delay, 'Reconnecting microphone…');
+        } else {
+          enabled = false;
+          pause(false, true);
+          feedback.textContent = 'Microphone did not start · check permission and retry';
+        }
+      }
+      if (retryAt && now >= retryAt) listen();
     }
   };
 }

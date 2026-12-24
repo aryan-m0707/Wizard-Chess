@@ -57,12 +57,17 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
 
   // Reuse the device and worklet module only inside an opted-in hands-free
   // session. Give each position a new decoder and port to fence queued audio.
-  let warm: {context: AudioContext; stream: MediaStream} | undefined;
+  // Expire idle warm handles after 2 minutes to prevent stale OS audio routes.
+  let warm: {context: AudioContext; stream: MediaStream; createdAt: number} | undefined;
   let active: (() => void) | undefined;
   function releaseInput() {
     active?.();
     if (!warm) return;
-    warm.stream.getTracks().forEach(track => track.stop());
+    warm.stream.getTracks().forEach(track => {
+      track.onended = track.onmute = track.onunmute = null;
+      track.stop();
+    });
+    warm.context.onstatechange = null;
     void warm.context.close();
     warm = undefined;
   }
@@ -71,7 +76,11 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
     dispose: () => { releaseInput(); model.terminate(); },
     listen({ handsFree, clarifying, hints = [], processing }, ready, finish) {
       if (active) throw Error('Voice capture already active');
-      if (warm && (!handsFree || !warm.stream.active || warm.context.state === 'closed')) releaseInput();
+      const warmExpired = warm && performance.now() - warm.createdAt > 120000;
+      const warmTrack = warm?.stream.getAudioTracks()[0];
+      const warmDead = !warm?.stream.active || !warmTrack || warmTrack.readyState !== 'live' ||
+        warm.context.state === 'closed' || (warm.context.state as string) === 'interrupted';
+      if (warm && (!handsFree || warmExpired || warmDead)) releaseInput();
       const reuse = warm;
       warm = undefined;
       let context: AudioContext;
@@ -88,20 +97,24 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
       let stopping = false;
       let timer = 0;
       let flushTimer = 0;
+      let muteTimer = 0;
       function end(outcome?: SpeechOutcome, retain = false) {
         if (done) return;
         done = true;
         clearTimeout(timer);
         clearTimeout(flushTimer);
+        clearTimeout(muteTimer);
         active = undefined;
         source?.disconnect();
         node?.port.postMessage('stop');
+        context.onstatechange = null;
         if (stream) {
-          for (const track of stream.getTracks()) track.onended = track.onmute = null;
+          for (const track of stream.getTracks()) track.onended = track.onmute = track.onunmute = null;
         }
-        if (retain && handsFree && stream?.active && context.state === 'running') {
+        const liveTrack = stream?.getAudioTracks()[0];
+        if (retain && handsFree && stream?.active && liveTrack?.readyState === 'live' && context.state === 'running') {
           stream.getTracks().forEach(track => track.enabled = false);
-          warm = {context, stream};
+          warm = {context, stream, createdAt: reuse?.createdAt ?? performance.now()};
         } else {
           stream?.getTracks().forEach(track => track.stop());
           void context.close();
@@ -133,7 +146,27 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         const track = stream.getAudioTracks()[0];
         if (!track || track.readyState === 'ended') return end({error:'audio-capture'});
         track.enabled = true;
-        track.onended = track.onmute = () => end({ error: 'audio-capture' });
+        track.onended = () => end({ error: 'audio-capture' });
+        // Ignore transient OS/route mute blips (common on Android); only fail
+        // if the track remains muted continuously beyond 1.5 seconds.
+        track.onmute = () => {
+          clearTimeout(muteTimer);
+          muteTimer = window.setTimeout(() => {
+            if (!done && track.muted) end({ error: 'audio-capture' });
+          }, 1500);
+        };
+        track.onunmute = () => clearTimeout(muteTimer);
+        context.onstatechange = () => {
+          if (done) return;
+          const st = context.state as string;
+          if (st === 'suspended' || st === 'interrupted') {
+            void context.resume().catch(() => {
+              if (!done && context.state !== 'running') end({ error: 'audio-capture' });
+            });
+          } else if (st === 'closed') {
+            end({ error: 'audio-capture' });
+          }
+        };
         const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...restricted, ...hints]));
         decoder.setWords(true);
         const fragments = new Fragments();

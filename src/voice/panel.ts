@@ -8,6 +8,7 @@ interface GameInput {
   settings(): { voiceConfirm: boolean; voiceWake: boolean };
   position(): Position;
   silence(active: boolean): void;
+  onReleaseInput?(): void;
   play(move: Candidate): boolean | void;
 }
 
@@ -89,6 +90,10 @@ export class VoicePanel {
   }
   private sequence = 0;
   private automatic = false;
+  private transientRetries = 0;
+  private readonly maxTransientRetries = 3;
+  private readonly transientBackoffMs = [350, 900, 1800];
+  private capturedPointer: number | null = null;
   private retry = 0;
   private watchdog = 0;
   private expiry = 0;
@@ -126,11 +131,22 @@ export class VoicePanel {
     };
     this.talk.onpointerdown = e => {
       if (!e.isPrimary || e.button !== 0) return;
-      this.talk.setPointerCapture(e.pointerId);
+      try {
+        this.talk.setPointerCapture(e.pointerId);
+        this.capturedPointer = e.pointerId;
+      } catch { /* ignore unsupported capture */ }
       this.listen();
     };
-    this.talk.onpointerup = e => { if (e.isPrimary) this.release(); };
-    this.talk.onpointercancel = () => { this.reset(); this.render('Listening cancelled.'); };
+    this.talk.onpointerup = e => {
+      if (!e.isPrimary) return;
+      this.releaseTalkCapture();
+      this.release();
+    };
+    this.talk.onpointercancel = () => {
+      this.releaseTalkCapture();
+      this.reset();
+      this.render('Listening cancelled.');
+    };
     this.talk.oncontextmenu = e => e.preventDefault();
     this.talk.onkeydown = e => {
       if (e.code !== 'Enter') return;
@@ -315,7 +331,18 @@ export class VoicePanel {
       ? notice : notice + ' Game audio mutes while listening.';
   }
 
+  private releaseTalkCapture() {
+    if (this.capturedPointer === null) return;
+    try {
+      if (this.talk.hasPointerCapture?.(this.capturedPointer)) {
+        this.talk.releasePointerCapture(this.capturedPointer);
+      }
+    } catch { /* already released */ }
+    this.capturedPointer = null;
+  }
+
   private reset(keepHandsFree = false) {
+    this.releaseTalkCapture();
     this.lastFinal = undefined;
     this.spaceDown = false;
     this.generation++;
@@ -327,9 +354,13 @@ export class VoicePanel {
     this.session = new CommandSession();
     this.actions.replaceChildren();
     this.automatic = keepHandsFree;
+    if (!keepHandsFree) this.transientRetries = 0;
     if (keepHandsFree && this.capture?.pause) this.capture.pause();
     else this.capture?.abort();
-    if (!keepHandsFree) this.offline?.releaseInput?.();
+    if (!keepHandsFree) {
+      this.offline?.releaseInput?.();
+      this.game.onReleaseInput?.();
+    }
     this.disconnected(false);
   }
 
@@ -385,6 +416,7 @@ export class VoicePanel {
         processing: () => { if (id === this.generation) this.status.textContent = 'Processing…'; },
         clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;
+        this.transientRetries = 0;
         this.trace('Listening', { startupMs: performance.now() - started, phrases: this.phrases.length });
         if (continuous) clearTimeout(this.watchdog);
         this.panel.setAttribute('data-listening', '');
@@ -441,6 +473,13 @@ export class VoicePanel {
         this.fragments = new Fragments();
         this.render(result.error === 'multiple' ? errors.multiple : 'Listening again…');
         return this.schedule(450);
+      }
+      if ((result.error === 'audio-capture' || result.error === 'decoder') &&
+          this.automatic && this.transientRetries < this.maxTransientRetries) {
+        const delay = this.transientBackoffMs[this.transientRetries++] ?? 1800;
+        this.offline?.releaseInput?.();
+        this.render('Reconnecting microphone…');
+        return this.schedule(delay);
       }
       return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
     }

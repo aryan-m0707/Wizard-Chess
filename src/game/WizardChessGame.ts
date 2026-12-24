@@ -348,6 +348,7 @@ export class WizardChessGame {
   private dragOriginSquare: string | null = null;
   private isDraggingPiece = false;
   private heldPointer: number | null = null;
+  private heldAt = 0;
   private restoreCaptureCamera?: () => void;
   private dragHoverSquare: string | null = null;
   private ghostGroup = new THREE.Group();
@@ -1532,6 +1533,9 @@ export class WizardChessGame {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
+        if (this.heldPointer !== null && performance.now() - this.heldAt > 5000) {
+          this.clearDragState();
+        }
         if (e.button !== 0 || this.heldPointer !== null || this.mainMenuOpen || this.reviewActive) return;
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
@@ -1751,6 +1755,7 @@ export class WizardChessGame {
           };
         },
         silence: active => this.audio.setMicrophoneActive(active),
+        onReleaseInput: () => this.clearDragState(),
         play: move => {
           if (this.gameMode === 'online') {
             if (!this.isHumanTurn()) return false;
@@ -2625,6 +2630,7 @@ export class WizardChessGame {
 
   private holdPiece(square: string, pointerId: number): void {
     this.heldPointer = pointerId;
+    this.heldAt = performance.now();
     this.dragOriginSquare = square;
     this.controls.enabled = false;
     this.controls.cancelWheelZoom();
@@ -2668,6 +2674,7 @@ export class WizardChessGame {
   private clearDragState(): void {
     const held = this.heldPointer !== null;
     this.heldPointer = null;
+    this.heldAt = 0;
     this.dragOriginSquare = null;
     this.isDraggingPiece = false;
     this.dragHoverSquare = null;

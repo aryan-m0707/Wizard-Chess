@@ -425,3 +425,104 @@ test('a stopped UCI reply cannot satisfy the next position search', async t => {
   engine.handleEngineLine('bestmove e2e4');
   assert.equal((await next).to,'e4');
 });
+
+test('Phase 12E: AR voice recovers from transient faults, respects permissions and never blocks touch', async t => {
+  const {voiceControl} = await vite.ssrLoadModule('/src/ar/voice.ts');
+  const oldNav = Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  const oldAudio = Object.getOwnPropertyDescriptor(globalThis,'AudioWorkletNode');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia(){}}}});
+  Object.defineProperty(globalThis,'AudioWorkletNode',{configurable:true,value:class {}});
+  let now = 1000;
+  t.mock.method(performance,'now',()=>now);
+  try {
+    const button = Object.assign(new EventTarget(),{disabled:false,textContent:'',setAttribute(){},blur(){}});
+    const feedback = {textContent:''};
+    const hud = {querySelector:s=>s.includes('mic') ? button : feedback};
+    const table = mockTable();
+    let micMuted = false;
+    table.battle = {audio:{setMicrophoneActive(v){micMuted = v;}}};
+    const abort = new AbortController();
+    let finishCb, readyCb, listenCalls = 0, released = 0, allowed = true;
+    const voice = voiceControl(table,hud,()=>allowed,()=>voice.sync(),abort.signal,'offline',async()=>{
+      return {
+        supported:true, local:false,
+        releaseInput(){released++;},
+        dispose(){},
+        listen(_opts,ready,finish){
+          listenCalls++;
+          readyCb = ready;
+          finishCb = finish;
+          return {abort(){},stop(){}};
+        },
+      };
+    });
+
+    // Load & enable
+    button.dispatchEvent(new Event('click'));
+    await Promise.resolve();
+    button.dispatchEvent(new Event('click'));
+    assert.equal(listenCalls,1);
+    readyCb();
+    assert.equal(micMuted,true);
+    assert.match(button.textContent,/Listening/);
+
+    // Transient audio-capture recovers with backoff and resets on ready()
+    finishCb({error:'audio-capture'});
+    assert.equal(micMuted,false);
+    assert.match(button.textContent,/Reconnecting/);
+    now += 400;
+    voice.frame();
+    assert.equal(listenCalls,2);
+    readyCb();
+
+    // Repeated transient errors cap at 3 retries (no infinite restart loop)
+    for (const wait of [400, 950, 1850]) {
+      finishCb({error:'aborted'});
+      now += wait;
+      voice.frame();
+    }
+    assert.equal(listenCalls,5);
+    finishCb({error:'audio-capture'});
+    now += 5000;
+    voice.frame();
+    assert.equal(listenCalls,5);
+    assert.equal(button.textContent,'Mic off');
+
+    // Intentional disable cancels pending retry, releases input & keeps touch working
+    button.dispatchEvent(new Event('click'));
+    assert.equal(listenCalls,6);
+    finishCb({error:'aborted'});
+    const releasedBeforeOff = released;
+    button.dispatchEvent(new Event('click')); // Mic off
+    assert.equal(button.textContent,'Mic off');
+    assert.ok(released > releasedBeforeOff);
+    now += 5000;
+    voice.frame();
+    assert.equal(listenCalls,6);
+    // Touch move still works completely independently
+    assert.equal(play(table.match,'e2','e4')?.san,'e4');
+
+    // Permission denied stops immediately without retries
+    button.dispatchEvent(new Event('click'));
+    assert.equal(listenCalls,7);
+    finishCb({error:'not-allowed'});
+    now += 5000;
+    voice.frame();
+    assert.equal(listenCalls,7);
+    assert.match(feedback.textContent,/permission denied/i);
+
+    // Paused turn recovers automatically via frame() without getting stuck on "Mic paused"
+    allowed = false;
+    button.dispatchEvent(new Event('click'));
+    assert.equal(button.textContent,'Mic paused');
+    allowed = true;
+    voice.frame();
+    now += 100;
+    voice.frame();
+    assert.equal(listenCalls,8);
+    abort.abort();
+  } finally {
+    if (oldNav) Object.defineProperty(globalThis,'navigator',oldNav); else delete globalThis.navigator;
+    if (oldAudio) Object.defineProperty(globalThis,'AudioWorkletNode',oldAudio); else delete globalThis.AudioWorkletNode;
+  }
+});
