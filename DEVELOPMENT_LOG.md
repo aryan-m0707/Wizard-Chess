@@ -435,3 +435,6 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 
 ## Phase 12B • Combat
 - Run Classic capture and defeat choreography on XR frames with board-local pooled effects and listener-relative attack audio. TypeScript and 25 targeted tests passed. Phone validation pending.
+
+## Phase 12B • Input
+- Lock board protects transforms. Opt-in browser speech feeds CommandSession with per-position revisions. Abort on pause or session release. 27 targeted AR, speech and voice tests passed, including 351 transcripts. Production build passed.

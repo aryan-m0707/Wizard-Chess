@@ -3,6 +3,7 @@ import type { WizardMaterials } from '../game/materials';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
+import { voiceControl } from './voice';
 import './tabletop.css';
 
 const unsupported = 'This browser can’t start spatial AR. Try Chrome on an ARCore-compatible Android phone with Google Play Services for AR enabled. Regular play is still available.';
@@ -23,7 +24,12 @@ function controls() {
   hud.innerHTML = `
     <header><strong role="status">Starting camera…</strong><button data-action="exit">Exit AR</button></header>
     <footer hidden>
-      <div data-panel="game"><button data-action="adjust">Adjust board</button></div>
+      <div class="ar-speech" role="status"></div>
+      <div data-panel="game">
+        <button data-action="lock">Lock board</button>
+        <button data-action="adjust">Adjust board</button>
+        <button data-action="mic">Mic off</button>
+      </div>
       <div data-panel="adjust" hidden>
         <div><button data-action="smaller" aria-label="Smaller board">−</button><output></output><button data-action="larger" aria-label="Larger board">+</button>
         <button data-action="rotate">Rotate 45°</button></div>
@@ -59,7 +65,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     dialog.showModal();
     const problem = await availability(window.isSecureContext, navigator.xr);
     if (!dialog.open) return;
-    message.textContent = problem || 'Two players share this phone. Scan a well-lit table, then tap to place the board. Exiting AR ends this local match.';
+    message.textContent = problem || 'Two players share this phone. Scan a well-lit table, then tap to place the board. Exiting AR ends this local match. Optional mic uses browser speech recognition, which may send audio online.';
     start.hidden = !!problem;
     if (!problem) start.focus();
     let busy = false;
@@ -180,8 +186,18 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   let placed = false;
   let adjust = false;
   let yaw = 0;
+  let locked = false;
+  const lock = hud.querySelector<HTMLButtonElement>('[data-action=lock]')!;
+  const settings = hud.querySelector<HTMLButtonElement>('[data-action=adjust]')!;
+  const canPlay = () => placed && tracking && !adjust && !table.busy;
+  const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion &&
+    !table.match.chess.isGameOver(), refresh, signal);
 
   function refresh() {
+    lock.textContent = locked ? 'Unlock board' : 'Lock board';
+    lock.setAttribute('aria-pressed', String(locked));
+    settings.disabled = locked || table.busy;
+    voice();
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
@@ -195,7 +211,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   }
 
   function reset() {
-    placed = adjust = false;
+    locked = placed = adjust = false;
     table.root.visible = table.reticle.visible = false;
     placement.reset();
     refresh();
@@ -212,7 +228,10 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   hud.addEventListener('click', event => {
     if (!placed || !tracking || !(event.target instanceof HTMLButtonElement)) return;
     const action = event.target.dataset.action;
+    if (event.target.closest('[hidden]') || event.target.disabled || table.busy) return;
+    if (locked && action !== 'lock' && !table.match.promotion) return;
     switch (action) {
+      case 'lock': locked = !locked; break;
       case 'adjust': adjust = true; break;
       case 'done': adjust = false; break;
       case 'place': reset(); break;
@@ -233,6 +252,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       table.place(placement.point, yaw);
       placed = true;
     } else {
+      if (!canPlay()) return;
       const pose = e.frame.getPose(e.inputSource.targetRaySpace, space);
       if (!pose) return;
       table.pick(pose.transform.matrix);

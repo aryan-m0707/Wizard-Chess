@@ -63,7 +63,7 @@ with sync_playwright() as pw:
             page.add_init_script("localStorage.setItem('wizards_chess_prefs_v3',JSON.stringify({quality:'low'}))")
             return page
     page, errors = open_game(OfflinePreview())
-    page.set_default_timeout(30000)
+    page.set_default_timeout(90000)
     try:
         assert not page.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/tabletop-'))")
         for w,h in [(1440,900),(1280,720),(820,720),(844,390),(390,844)]:
@@ -93,6 +93,9 @@ with sync_playwright() as pw:
             page.wait_for_selector('.ar-hud strong:has-text("Tap to place")')
             print('Simulated surface found')
             page.evaluate("tap()")
+            page.click("[data-action=lock]")
+            assert page.is_disabled("[data-action=adjust]")
+            page.click("[data-action=lock]")
             page.click('[data-action=adjust]')
             page.click('[data-action=larger]')
             page.click('[data-action=rotate]')

@@ -57,3 +57,7 @@
 .ar-hud strong { flex: 1 1 auto; padding: 0 8px; }
 .ar-hud output { min-width: 58px; font-variant-numeric: tabular-nums; }
 .ar-hud [hidden], .ar-dialog [hidden] { display: none; }
+.ar-hud footer { max-width: 100%; }
+.ar-hud .ar-speech:not(:empty) { flex-basis: 100%; }
+.ar-hud .ar-speech:empty { display: none !important; }
+.ar-hud button[aria-pressed=true] { color: #ffdc88; border-color: currentColor; }
