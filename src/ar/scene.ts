@@ -46,6 +46,10 @@ export class TableScene {
   notify = () => {};
   private disposed = false;
   private idleAt = 0;
+  private readonly frustum = new T.Frustum();
+  private readonly viewProjection = new T.Matrix4();
+  private readonly batches: T.BatchedMesh[] = [];
+  private culling = true;
   width = 0.48;
 
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
@@ -67,6 +71,7 @@ export class TableScene {
     this.board = new WizardBoard(boardMats, true);
     this.pool.initFromAssets(multiDraw);
     for (const mesh of this.pool.group.children) {
+      if (mesh instanceof T.BatchedMesh) this.batches.push(mesh);
       if (mesh instanceof T.Mesh) mesh.material = clean(mesh.material);
     }
     this.root.add(this.board.group, this.pool.group, this.shadow);
@@ -128,7 +133,7 @@ export class TableScene {
 
   pick(ray: Float32Array) {
     if (this.busy || this.match.promotion) return;
-    this.root.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true, false);
     const pointer = localPointer(ray, this.root.matrixWorld);
     const hit = pointer.intersectObjects(this.proxies.children, true)[0];
     const rig: PieceRig | undefined = hit?.object.parent?.userData.rig;
@@ -183,12 +188,39 @@ export class TableScene {
     for (const m of this.match.moves) this.board.setHighlight(m.to, m.captured ? 'capture' : 'move');
   }
 
-  update(time: number, viewer: Float32Array) {
+  // Fully framed opaque batches can reuse Three's draw list. Keep per-bone
+  // culling for close-ups, stereo and attacks that extend past the apron.
+  private updateCulling(view?: XRView) {
+    if (!this.batches.length) return;
+    let cull = this.busy || !view;
+    if (!cull && view) {
+      this.viewProjection.fromArray(view.transform.matrix).invert()
+        .premultiply(this.projection.fromArray(view.projectionMatrix));
+      this.frustum.setFromProjectionMatrix(this.viewProjection);
+      for (const plane of this.frustum.planes) {
+        if (plane.distanceToPoint(this.root.position) < this.width*.66) { cull=true; break; }
+      }
+    }
+    if (this.culling === cull) return;
+    this.culling = cull;
+    for (const mesh of this.batches) {
+      mesh.perObjectFrustumCulled = cull;
+      // Force a fresh list after a previously cropped frame.
+      if (!cull && mesh.instanceCount) {
+        const visible = mesh.getVisibleAt(0);
+        mesh.setVisibleAt(0,!visible);
+        mesh.setVisibleAt(0,visible);
+      }
+    }
+  }
+  private readonly projection = new T.Matrix4();
+
+  update(time: number, viewer: Float32Array, view?: XRView) {
+    this.updateCulling(view);
     this.battle.frame(time, viewer, this.busy);
     if (!this.busy && (this.reduced || time < this.idleAt)) return;
     this.idleAt = time + this.battle.quality.idleMs;
     if (!this.reduced) {
-      this.board.update(time / 1000);
       for (const rig of this.rigs.values()) {
         if (rig.animState !== 'idle') continue;
         const torso = rig.torso;

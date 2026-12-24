@@ -244,6 +244,13 @@ export class WizardVFX {
     this.particleScale = reduced ? 0.18 : Math.min(scale, [0.35, 0.68, 1][this.combat.detail]);
   }
 
+  public hasLiveEffects(): boolean {
+    return this.combat.activeCount > 0 || this.sparkInstanced.count > 0 ||
+      this.debrisMeshes.some(mesh => mesh.count > 0) || this.dustPool.some(p => p.active) ||
+      this.shockwavePool.some(p => p.active) || this.circlePool.some(p => p.active) ||
+      this.flashPool.some(p => p.active);
+  }
+
   public clearCombat(): void {
     this.combat.reset();
     for (const slot of this.circlePool) slot.active = slot.group.visible = false;

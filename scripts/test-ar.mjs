@@ -236,7 +236,11 @@ test('six Classic captures advance on XR frames, anchor impact audio, release ef
   assert.equal(vfx.group.parent,root);
   let t=performance.now();
   const rig = (p,color,sq) => createWizardPiece(p,color,sq,mats,true);
+  battle.frame(t+=16,viewer.elements,false);
+  assert.ok(!calls.some(([k])=>k==='positionTabletop'), 'idle must not write panner coordinates');
   for(const piece of 'pnbrqk') {
+    root.scale.setScalar((piece==='p'?.28:piece==='k'?.88:.48)/11.95);
+    root.rotation.y += Math.PI/4;
     const to=piece==='n'?'e6':piece==='r'?'d5':'e5';
     const a=rig(piece,'w','d4'), v=rig('p','b',to);
     let removed=0;

@@ -25,6 +25,7 @@ export class Battle {
   private waiting?: { tick: (time: number) => void; abort: () => void };
   private closed = false;
   private last = 0;
+  private tail = 0;
   readonly quality: TableQuality;
   private readonly source = new T.Vector3();
   private readonly point = new T.Vector3();
@@ -55,9 +56,16 @@ export class Battle {
   }
 
   frame(time: number, viewer: Float32Array, busy: boolean) {
-    if (this.quality.sample(time-this.last,busy)) this.vfx.configureCombat(this.quality.tier,.85,this.reduced);
+    if (this.last && this.quality.sample(time-this.last,busy)) {
+      this.vfx.configureCombat(this.quality.tier,.85,this.reduced);
+    }
     const dt = T.MathUtils.clamp((time-this.last)/1000, 0, .06);
     this.last = time;
+    // Drain lingering particles before parking the effect pool. Idle frames
+    // need neither the viewer inverse nor spatial audio parameter writes.
+    if (busy || this.waiting) this.tail = 1;
+    else if (this.tail <= 0) return;
+    else this.tail = Math.max(0, this.tail-dt);
     this.root.updateWorldMatrix(true,false);
     this.inverse.fromArray(viewer);
     this.vfx.combat.eye.setFromMatrixPosition(this.inverse);
@@ -65,6 +73,7 @@ export class Battle {
     this.point.copy(this.source).applyMatrix4(this.root.matrixWorld).applyMatrix4(this.inverse.invert());
     this.audio.positionTabletop(this.point.x, this.point.y, this.point.z);
     this.vfx.update(dt);
+    if (!this.tail && this.vfx.hasLiveEffects()) this.tail = .2;
     for (const {light,distance} of this.lights) {
       light.distance = distance*this.root.scale.x;
       light.intensity *= this.root.scale.x ** light.decay;

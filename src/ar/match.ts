@@ -8,11 +8,12 @@ export type Promotion = 'q' | 'r' | 'b' | 'n';
 export class Placement {
   readonly point = new Vector3();
   private count = 0;
+  private readonly hit = new Vector3();
   get ready() { return this.count >= 4; }
   reset() { this.count = 0; }
   sample(matrix?: Float32Array) {
     if (!matrix || !(matrix[5] >= 0.97)) return this.reset();
-    const next = new Vector3().setFromMatrixPosition(new Matrix4().fromArray(matrix));
+    const next = this.hit.fromArray(matrix, 12);
     if (!this.count || this.point.distanceToSquared(next) > 0.04 ** 2) {
       this.point.copy(next);
       this.count = 1;

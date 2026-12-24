@@ -489,3 +489,9 @@ Existing synthetic Indian English opening fixtures, 30 commands and 5 noncommand
 ### 12D.1 follow-up — clipped file names
 
 The independent synthetic set exposed B three decoded as D three with confidence 1.0. Both routes were legal. Short B/D pushes now enter rival-file clarification, while explicit NATO answers still resolve directly. Verified the exact 570 ms case, synthetic replay at 630 ms and all existing parser tests.
+
+### 12D.2 — XR workload
+
+Added a repeatable Edge profile with GL timer queries, phase-specific JS and submission timings, draw statistics, DOM mutations and heap samples. Park empty pools and panner updates, reuse hit vectors, avoid recursive picking updates, retain fine culling near the board and use spike-aware Auto hysteresis. The original framebuffer scales and six attacks remain. Dropped an experimental compilation pass that added 14 programs and a placement spike.
+
+Build and 19 AR tests passed, including transformed impact positions on all six attacks. Desktop synthetic XR before/after idle median 16.7/16.7 ms, GPU 3.07/2.54 ms, CPU render submission 1.4/1.8 ms, 30 draws and 292,058 triangles. Capture GPU 3.20/1.74 ms, P95 frame 16.9/16.8 ms. Afterward movement, checkmate, open mic and AI reply with hands-free enabled all sampled 16.8 ms frame P95. Timing varies with GPU load. No phone or sustained thermal inference.

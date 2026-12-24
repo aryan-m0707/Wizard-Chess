@@ -188,7 +188,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     xr.enabled = true;
     xr.setReferenceSpaceType('local');
     xr.setFramebufferScaleFactor(framebufferScale(effects.preset));
-    xr.setFoveation(effects.preset === 'high' ? 0 : 1);
+    xr.setFoveation(effects.preset === 'high' ? 0 : effects.preset === 'medium' ? .5 : 1);
     await xr.setSession(session);
     if (ended) return;
     const space = xr.getReferenceSpace()!;
@@ -362,7 +362,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
         yaw = Math.atan2(eye.x - placement.point.x, eye.z - placement.point.z);
       }
     }
-    if (table.root.visible) table.update(time, viewer.transform.matrix);
+    if (table.root.visible) table.update(time, viewer.transform.matrix, viewer.views.length === 1 ? viewer.views[0] : undefined);
     renderer.info.reset();
     renderer.render(table.scene, camera);
   };
