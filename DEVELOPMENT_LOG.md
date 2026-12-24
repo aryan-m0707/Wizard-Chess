@@ -459,3 +459,7 @@ The TypeScript and Vite build passed with the existing chunk warning. All 63 Nod
 - Request XR framebuffer scale 0.65 Auto / 0.50 Low / 0.75 Medium / 1 High, foveation where supported and slower idle matrix updates. Restore native scale on exit. Phone FPS remains unmeasured.
 - Prewarm Stockfish when difficulty is selected, recover on XR frames at a bounded deadline and ignore stale worker replies. Label lightweight legal fallback honestly.
 - Build and 71/71 automated tests passed. Headless simulated AR fixture with sparse GPU draws passed Classic/Manhwa return, transformed capture, simulated speech, tracking recovery, undo and three consecutive 600 Elo moves with real Stockfish and zero browser errors. No real phone rerun. No deployment.
+
+### 2026-12-24 — Phase 12C integration checkpoint
+
+Verified the Phase 12B hotfix bundle against Phase 11 (12a2a92). Its tip 6e3dee5 includes the host recovery fix 53c0206. Production build passed. Keep the existing XR framebuffer settings, pooled attacks, voice controls and server clock authority. Test session handoff against both colors, including moves received before placement. Work stays on experiment/phase-12c-ar-integration.
