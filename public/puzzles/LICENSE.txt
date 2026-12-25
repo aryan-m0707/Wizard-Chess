@@ -1,0 +1,10 @@
+Wizard's Chess 3D — Tactical Puzzle Packs
+
+Source: Lichess Puzzle Database
+URL: https://database.lichess.org/#puzzles
+License: Creative Commons CC0 1.0 Universal (Public Domain Dedication)
+License URL: https://creativecommons.org/publicdomain/zero/1.0/
+
+Puzzles were sampled, quality-filtered, and move-validated with chess.js
+into compact category x rating-tier JSON shards by scripts/build-puzzle-packs.mjs.
+Original puzzle IDs are preserved for traceability.

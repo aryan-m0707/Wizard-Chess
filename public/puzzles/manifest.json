@@ -1,0 +1,539 @@
+{
+  "version": 1,
+  "source": "Lichess Puzzle Database (CC0 1.0 Public Domain)",
+  "sourceUrl": "https://database.lichess.org/#puzzles",
+  "generatedAt": "2026-12-25",
+  "totalPuzzles": 19800,
+  "totalPacks": 44,
+  "ratingRange": [
+    399,
+    3049
+  ],
+  "rawBytes": 2657716,
+  "gzipBytes": 931381,
+  "categories": [
+    "checkmate",
+    "fork",
+    "pin",
+    "skewer",
+    "discoveredAttack",
+    "sacrifice",
+    "endgame",
+    "defensive",
+    "promotion",
+    "opening",
+    "middlegame"
+  ],
+  "tiers": [
+    {
+      "id": "beginner",
+      "label": "Beginner",
+      "min": 0,
+      "max": 1199
+    },
+    {
+      "id": "intermediate",
+      "label": "Intermediate",
+      "min": 1200,
+      "max": 1599
+    },
+    {
+      "id": "advanced",
+      "label": "Advanced",
+      "min": 1600,
+      "max": 1999
+    },
+    {
+      "id": "master",
+      "label": "Master",
+      "min": 2000,
+      "max": 4000
+    }
+  ],
+  "packs": [
+    {
+      "id": "checkmate-beginner",
+      "category": "checkmate",
+      "tier": "beginner",
+      "file": "packs/checkmate-beginner.json",
+      "count": 450,
+      "minRating": 408,
+      "maxRating": 1196,
+      "bytes": 56521,
+      "gzipBytes": 19113
+    },
+    {
+      "id": "checkmate-intermediate",
+      "category": "checkmate",
+      "tier": "intermediate",
+      "file": "packs/checkmate-intermediate.json",
+      "count": 450,
+      "minRating": 1201,
+      "maxRating": 1597,
+      "bytes": 55921,
+      "gzipBytes": 19868
+    },
+    {
+      "id": "checkmate-advanced",
+      "category": "checkmate",
+      "tier": "advanced",
+      "file": "packs/checkmate-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1999,
+      "bytes": 58142,
+      "gzipBytes": 21059
+    },
+    {
+      "id": "checkmate-master",
+      "category": "checkmate",
+      "tier": "master",
+      "file": "packs/checkmate-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2675,
+      "bytes": 65545,
+      "gzipBytes": 23319
+    },
+    {
+      "id": "fork-beginner",
+      "category": "fork",
+      "tier": "beginner",
+      "file": "packs/fork-beginner.json",
+      "count": 450,
+      "minRating": 400,
+      "maxRating": 1199,
+      "bytes": 52788,
+      "gzipBytes": 19633
+    },
+    {
+      "id": "fork-intermediate",
+      "category": "fork",
+      "tier": "intermediate",
+      "file": "packs/fork-intermediate.json",
+      "count": 450,
+      "minRating": 1200,
+      "maxRating": 1599,
+      "bytes": 57130,
+      "gzipBytes": 21310
+    },
+    {
+      "id": "fork-advanced",
+      "category": "fork",
+      "tier": "advanced",
+      "file": "packs/fork-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1998,
+      "bytes": 59376,
+      "gzipBytes": 22400
+    },
+    {
+      "id": "fork-master",
+      "category": "fork",
+      "tier": "master",
+      "file": "packs/fork-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 3010,
+      "bytes": 61887,
+      "gzipBytes": 23760
+    },
+    {
+      "id": "pin-beginner",
+      "category": "pin",
+      "tier": "beginner",
+      "file": "packs/pin-beginner.json",
+      "count": 450,
+      "minRating": 566,
+      "maxRating": 1199,
+      "bytes": 55877,
+      "gzipBytes": 20472
+    },
+    {
+      "id": "pin-intermediate",
+      "category": "pin",
+      "tier": "intermediate",
+      "file": "packs/pin-intermediate.json",
+      "count": 450,
+      "minRating": 1202,
+      "maxRating": 1597,
+      "bytes": 57293,
+      "gzipBytes": 21365
+    },
+    {
+      "id": "pin-advanced",
+      "category": "pin",
+      "tier": "advanced",
+      "file": "packs/pin-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1999,
+      "bytes": 59251,
+      "gzipBytes": 22238
+    },
+    {
+      "id": "pin-master",
+      "category": "pin",
+      "tier": "master",
+      "file": "packs/pin-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2917,
+      "bytes": 61469,
+      "gzipBytes": 23585
+    },
+    {
+      "id": "skewer-beginner",
+      "category": "skewer",
+      "tier": "beginner",
+      "file": "packs/skewer-beginner.json",
+      "count": 450,
+      "minRating": 521,
+      "maxRating": 1198,
+      "bytes": 52455,
+      "gzipBytes": 18633
+    },
+    {
+      "id": "skewer-intermediate",
+      "category": "skewer",
+      "tier": "intermediate",
+      "file": "packs/skewer-intermediate.json",
+      "count": 450,
+      "minRating": 1200,
+      "maxRating": 1599,
+      "bytes": 56911,
+      "gzipBytes": 21010
+    },
+    {
+      "id": "skewer-advanced",
+      "category": "skewer",
+      "tier": "advanced",
+      "file": "packs/skewer-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1998,
+      "bytes": 61078,
+      "gzipBytes": 22455
+    },
+    {
+      "id": "skewer-master",
+      "category": "skewer",
+      "tier": "master",
+      "file": "packs/skewer-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2861,
+      "bytes": 65880,
+      "gzipBytes": 24593
+    },
+    {
+      "id": "discoveredAttack-beginner",
+      "category": "discoveredAttack",
+      "tier": "beginner",
+      "file": "packs/discoveredAttack-beginner.json",
+      "count": 450,
+      "minRating": 575,
+      "maxRating": 1199,
+      "bytes": 63242,
+      "gzipBytes": 20609
+    },
+    {
+      "id": "discoveredAttack-intermediate",
+      "category": "discoveredAttack",
+      "tier": "intermediate",
+      "file": "packs/discoveredAttack-intermediate.json",
+      "count": 450,
+      "minRating": 1202,
+      "maxRating": 1599,
+      "bytes": 64571,
+      "gzipBytes": 21770
+    },
+    {
+      "id": "discoveredAttack-advanced",
+      "category": "discoveredAttack",
+      "tier": "advanced",
+      "file": "packs/discoveredAttack-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1998,
+      "bytes": 67947,
+      "gzipBytes": 23174
+    },
+    {
+      "id": "discoveredAttack-master",
+      "category": "discoveredAttack",
+      "tier": "master",
+      "file": "packs/discoveredAttack-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2949,
+      "bytes": 70792,
+      "gzipBytes": 24492
+    },
+    {
+      "id": "sacrifice-beginner",
+      "category": "sacrifice",
+      "tier": "beginner",
+      "file": "packs/sacrifice-beginner.json",
+      "count": 450,
+      "minRating": 402,
+      "maxRating": 1199,
+      "bytes": 66730,
+      "gzipBytes": 19780
+    },
+    {
+      "id": "sacrifice-intermediate",
+      "category": "sacrifice",
+      "tier": "intermediate",
+      "file": "packs/sacrifice-intermediate.json",
+      "count": 450,
+      "minRating": 1206,
+      "maxRating": 1599,
+      "bytes": 67340,
+      "gzipBytes": 21885
+    },
+    {
+      "id": "sacrifice-advanced",
+      "category": "sacrifice",
+      "tier": "advanced",
+      "file": "packs/sacrifice-advanced.json",
+      "count": 450,
+      "minRating": 1601,
+      "maxRating": 1999,
+      "bytes": 68279,
+      "gzipBytes": 23412
+    },
+    {
+      "id": "sacrifice-master",
+      "category": "sacrifice",
+      "tier": "master",
+      "file": "packs/sacrifice-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 3049,
+      "bytes": 69278,
+      "gzipBytes": 24670
+    },
+    {
+      "id": "endgame-beginner",
+      "category": "endgame",
+      "tier": "beginner",
+      "file": "packs/endgame-beginner.json",
+      "count": 450,
+      "minRating": 399,
+      "maxRating": 1199,
+      "bytes": 50800,
+      "gzipBytes": 18567
+    },
+    {
+      "id": "endgame-intermediate",
+      "category": "endgame",
+      "tier": "intermediate",
+      "file": "packs/endgame-intermediate.json",
+      "count": 450,
+      "minRating": 1202,
+      "maxRating": 1599,
+      "bytes": 51454,
+      "gzipBytes": 19441
+    },
+    {
+      "id": "endgame-advanced",
+      "category": "endgame",
+      "tier": "advanced",
+      "file": "packs/endgame-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1998,
+      "bytes": 52197,
+      "gzipBytes": 19493
+    },
+    {
+      "id": "endgame-master",
+      "category": "endgame",
+      "tier": "master",
+      "file": "packs/endgame-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2797,
+      "bytes": 53010,
+      "gzipBytes": 19757
+    },
+    {
+      "id": "defensive-beginner",
+      "category": "defensive",
+      "tier": "beginner",
+      "file": "packs/defensive-beginner.json",
+      "count": 450,
+      "minRating": 511,
+      "maxRating": 1199,
+      "bytes": 56727,
+      "gzipBytes": 19058
+    },
+    {
+      "id": "defensive-intermediate",
+      "category": "defensive",
+      "tier": "intermediate",
+      "file": "packs/defensive-intermediate.json",
+      "count": 450,
+      "minRating": 1200,
+      "maxRating": 1597,
+      "bytes": 59016,
+      "gzipBytes": 20168
+    },
+    {
+      "id": "defensive-advanced",
+      "category": "defensive",
+      "tier": "advanced",
+      "file": "packs/defensive-advanced.json",
+      "count": 450,
+      "minRating": 1601,
+      "maxRating": 1999,
+      "bytes": 60269,
+      "gzipBytes": 20982
+    },
+    {
+      "id": "defensive-master",
+      "category": "defensive",
+      "tier": "master",
+      "file": "packs/defensive-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2856,
+      "bytes": 62019,
+      "gzipBytes": 21668
+    },
+    {
+      "id": "promotion-beginner",
+      "category": "promotion",
+      "tier": "beginner",
+      "file": "packs/promotion-beginner.json",
+      "count": 450,
+      "minRating": 400,
+      "maxRating": 1198,
+      "bytes": 56852,
+      "gzipBytes": 18259
+    },
+    {
+      "id": "promotion-intermediate",
+      "category": "promotion",
+      "tier": "intermediate",
+      "file": "packs/promotion-intermediate.json",
+      "count": 450,
+      "minRating": 1201,
+      "maxRating": 1599,
+      "bytes": 58899,
+      "gzipBytes": 19590
+    },
+    {
+      "id": "promotion-advanced",
+      "category": "promotion",
+      "tier": "advanced",
+      "file": "packs/promotion-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1999,
+      "bytes": 60889,
+      "gzipBytes": 20710
+    },
+    {
+      "id": "promotion-master",
+      "category": "promotion",
+      "tier": "master",
+      "file": "packs/promotion-master.json",
+      "count": 450,
+      "minRating": 2002,
+      "maxRating": 2858,
+      "bytes": 64797,
+      "gzipBytes": 22328
+    },
+    {
+      "id": "opening-beginner",
+      "category": "opening",
+      "tier": "beginner",
+      "file": "packs/opening-beginner.json",
+      "count": 450,
+      "minRating": 400,
+      "maxRating": 1198,
+      "bytes": 62863,
+      "gzipBytes": 18188
+    },
+    {
+      "id": "opening-intermediate",
+      "category": "opening",
+      "tier": "intermediate",
+      "file": "packs/opening-intermediate.json",
+      "count": 450,
+      "minRating": 1200,
+      "maxRating": 1598,
+      "bytes": 64015,
+      "gzipBytes": 19656
+    },
+    {
+      "id": "opening-advanced",
+      "category": "opening",
+      "tier": "advanced",
+      "file": "packs/opening-advanced.json",
+      "count": 450,
+      "minRating": 1600,
+      "maxRating": 1996,
+      "bytes": 65037,
+      "gzipBytes": 20545
+    },
+    {
+      "id": "opening-master",
+      "category": "opening",
+      "tier": "master",
+      "file": "packs/opening-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2794,
+      "bytes": 66555,
+      "gzipBytes": 21498
+    },
+    {
+      "id": "middlegame-beginner",
+      "category": "middlegame",
+      "tier": "beginner",
+      "file": "packs/middlegame-beginner.json",
+      "count": 450,
+      "minRating": 433,
+      "maxRating": 1198,
+      "bytes": 60133,
+      "gzipBytes": 20531
+    },
+    {
+      "id": "middlegame-intermediate",
+      "category": "middlegame",
+      "tier": "intermediate",
+      "file": "packs/middlegame-intermediate.json",
+      "count": 450,
+      "minRating": 1204,
+      "maxRating": 1598,
+      "bytes": 58500,
+      "gzipBytes": 21533
+    },
+    {
+      "id": "middlegame-advanced",
+      "category": "middlegame",
+      "tier": "advanced",
+      "file": "packs/middlegame-advanced.json",
+      "count": 450,
+      "minRating": 1601,
+      "maxRating": 1999,
+      "bytes": 58733,
+      "gzipBytes": 21962
+    },
+    {
+      "id": "middlegame-master",
+      "category": "middlegame",
+      "tier": "master",
+      "file": "packs/middlegame-master.json",
+      "count": 450,
+      "minRating": 2000,
+      "maxRating": 2820,
+      "bytes": 59248,
+      "gzipBytes": 22842
+    }
+  ]
+}
