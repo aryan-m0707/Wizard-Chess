@@ -2257,7 +2257,7 @@ export class WizardChessGame {
       const { openTabletop } = await import('../ar/tabletop');
       await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
         {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality}, {
-          ongoing, online: !!online, engine: this.engine,
+          ongoing, online: !!online, engine: this.engine, pieces: this.pieceInstances,
           begin: (elo, seconds) => {
             if (this.contextLost || this.isAnimating || this.mainMenuOpen !== menu ||
                 (online && (online.state?.round !== round || online.state?.phase !== 'play'))) {
@@ -2266,6 +2266,11 @@ export class WizardChessGame {
             this.voice?.releaseForXR();
             this.arActive = true;
             cancelAnimationFrame(this.arenaFrame);
+            // Immersive rendering owns its framebuffer. Release the paused
+            // arena's HDR pyramid and shadow map until resizeRenderer on exit.
+            if (this.useComposer) this.composer.setSize(1, 1);
+            this.moonLight.shadow.map?.dispose();
+            this.moonLight.shadow.map = null;
             this.clearPremove();
             this.clearDragState();
             this.clearSelection();

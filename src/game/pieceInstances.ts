@@ -31,6 +31,35 @@ export class PieceInstancePool {
   private readonly nodeCache = new WeakMap<PieceRig, Map<string, THREE.Object3D>>();
   private readonly tmpMatrix = new THREE.Matrix4();
   private initialized = false;
+  private returnLoan?: () => void;
+
+  // Only while the host RAF is suspended. Transfer the actual render objects
+  // (including GPU buffers), keeping LOD sampling and async loads independent.
+  // The first XR LOD change returns the originals before installing its own set.
+  public forTabletop(): PieceInstancePool {
+    const table = new PieceInstancePool();
+    if (!this.initialized || !this.group.children.length || this.level !== pieceAssets.baseLevel) {
+      table.initFromAssets(this.multiDraw);
+      return table;
+    }
+    table.multiDraw = this.multiDraw;
+    table.level = this.level;
+    table.initialized = true;
+    for (const [key, pool] of this.pools) table.pools.set(key, pool);
+    const original = this.group.children.map(object => {
+      const mesh = object as THREE.BatchedMesh | THREE.InstancedMesh;
+      return {mesh, material: mesh.material};
+    });
+    for (const {mesh} of original) table.group.add(mesh);
+    table.returnLoan = () => {
+      for (const {mesh, material} of original) {
+        mesh.material = material;
+        if (mesh instanceof THREE.BatchedMesh) mesh.perObjectFrustumCulled = true;
+        this.group.add(mesh);
+      }
+    };
+    return table;
+  }
 
   private readonly policy = new GeometryPolicy();
   private multiDraw = false;
@@ -220,6 +249,13 @@ export class PieceInstancePool {
   }
 
   private release() {
+    if (this.returnLoan) {
+      this.returnLoan();
+      this.returnLoan = undefined;
+      this.pools.clear();
+      this.initialized = false;
+      return;
+    }
     if (this.level !== pieceAssets.baseLevel) {
       for (const pool of this.pools.values()) for (const slot of pool.slots) slot.part.geometry.dispose();
     }

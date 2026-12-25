@@ -526,3 +526,36 @@ test('Phase 12E: AR voice recovers from transient faults, respects permissions a
     if (oldAudio) Object.defineProperty(globalThis,'AudioWorkletNode',oldAudio); else delete globalThis.AudioWorkletNode;
   }
 });
+
+test('surface scanning stops on placement, restarts on reset and cancels a late response on exit', async () => {
+  const {SurfaceScan} = await vite.ssrLoadModule('/src/ar/surfaceScan.ts');
+  const controller = new AbortController();
+  const viewer = {}, world = {};
+  let requests = 0, cancelled = 0, samples = 0;
+  const session = {requestHitTestSource({space}) {
+    assert.equal(space,viewer);
+    requests++;
+    return Promise.resolve({cancel() { cancelled++; }});
+  }};
+  const frame = {getHitTestResults() {
+    samples++;
+    return [{getPose: space=>space}];
+  }};
+  const scan = new SurfaceScan(session,viewer,controller.signal);
+  await Promise.all([scan.start(),scan.start()]);
+  assert.equal(requests,1);
+  assert.equal(scan.sample(frame,world),world);
+  scan.stop();
+  assert.equal(cancelled,1);
+  assert.equal(scan.sample(frame,world),undefined);
+  assert.equal(samples,1);
+  await scan.start();
+  assert.equal(scan.sample(frame,world),world);
+  scan.stop();
+  const late = scan.start();
+  controller.abort();
+  await late;
+  assert.equal(requests,3);
+  assert.equal(cancelled,3);
+  assert.equal(scan.sample(frame,world),undefined);
+});

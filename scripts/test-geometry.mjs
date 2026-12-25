@@ -87,6 +87,42 @@ test('actual GLTFLoader, batching, transitions and disposal with a complete boar
       assert.equal(tris,audit.board['lod'+level].triangles);
     };
     verify(2);
+    // Repeated XR sessions must return the same live batches with their original
+    // Manhwa/Classic finishes and counts, even after a capture or XR LOD switch.
+    const meshes = [...pool.group.children];
+    const materials = meshes.map(mesh=>mesh.material);
+    let disposals = 0;
+    for (const mesh of meshes) mesh.addEventListener('dispose',()=>disposals++);
+    for (const changeLevel of [false,true]) {
+      const table = pool.forTabletop();
+      assert.equal(pool.group.children.length,0);
+      assert.equal(table.group.children.length,meshes.length);
+      const captured = group.children[0];
+      captured.visible = false;
+      table.syncFromGroup(group);
+      for (const mesh of table.group.children) {
+        mesh.material = mesh.material.clone();
+        if (mesh.isBatchedMesh) mesh.perObjectFrustumCulled = false;
+      }
+      if (changeLevel) {
+        table.adapt('high',300,60,0);
+        table.adapt('high',300,60,2000);
+        for(let i=0;table.request&&i<300;i++)await new Promise(r=>setTimeout(r,10));
+        assert.ok(table.adapt('high',300,60,2600));
+        assert.equal(table.level,0);
+        table.syncFromGroup(group);
+      }
+      table.dispose();
+      assert.equal(disposals,0);
+      assert.equal(pool.group.children.length,meshes.length);
+      meshes.forEach((mesh,i)=>{
+        assert.equal(pool.group.children[i],mesh);
+        assert.equal(mesh.material,materials[i]);
+        if (mesh.isBatchedMesh) assert.equal(mesh.perObjectFrustumCulled,true);
+      });
+      captured.visible = true;
+      verify(2);
+    }
     for(const [time,tier,level] of [[0,'high',0],[8000,'medium',1],[16000,'low',2]]){
       const sample=now=>pool.adapt(tier,110,55,now);
       sample(time);
