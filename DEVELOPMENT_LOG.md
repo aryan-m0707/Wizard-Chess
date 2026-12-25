@@ -556,6 +556,17 @@ Fixed all 6 reported puzzle issues on `feature/phase-14a-puzzles`:
 
 Validation: `npm run build` (`3.02s`), 89/89 Node tests (all 19,800 puzzles valid), and live Edge desktop/mobile checks passed with 0 errors and `390/390` mobile dashboard width.
 
+### 2026-12-26 | Mobile video-diagnosed fixes (tap, stepper, crystal glow, 2500+ Master)
+
+Inspected 8 frames from the user's Redmi screen recording (`Tris 110.2k L2`) and resolved all 4 issues:
+- **Piece crystal/triangle rendering**: Kept GLB silhouettes intact (did *not* reduce triangles further). Lowered `low -> L1` close-up upgrade threshold in `src/game/geometryLod.ts` (`95 px / 28 FPS`) so full-width mobile boards render smooth `L1` instead of blocky `L2`, and calmed specular/emissive blowouts in `src/game/materials.ts` (`whiteTrim`/`blackTrim` roughness `0.28->0.38`, `goldMetal` `0.24->0.34`, `whiteAccentGlow` `3.1->1.35`, `blackAccentGlow` `2.6->1.25`).
+- **Touch tap-to-switch piece selection**: Increased touch drag slop from `6 px` to `18 px` (keeping `6 px` for mouse), accepted `pointerType === 'touch'` releases regardless of `e.button`, treated same-square releases as clean taps instead of clearing selection, and cleared stale `heldPointer` after `2.5s` or a new single touch.
+- **Mid-puzzle Forward/Backward navigation**: Wrapped move and opponent-reply animations in `try/finally` so `busy` cannot stick, prevented `loadPosition()` from resetting the camera (`setCameraPreset(0)`) while stepping or retrying, cancelled any pending reply timer on step, and added `touch-action: manipulation` + `@media (hover: hover)` to eliminate sticky blue highlights on touch.
+- **Harder Master 2500+ difficulty**: Rescanned `850,001` Lichess CC0 rows (`19,005` validated puzzles, `1100–3060`, `2.52 MB` raw / `923.7 KB` gzipped): Beginner `1100–1599`, Intermediate `1650–2049`, Advanced `2100–2499` (`>=4` plies), Master `2500+` (`>=6` plies on core themes, `4+` on rare themes; avg `7.1–8.0` plies).
+
+Validation: `npm run build` (`2.64s`), 89/89 Node tests (updated `test-geometry.mjs` for close-up `L1` threshold and `test-puzzles.mjs` validating all 19,005 puzzles), and live mobile (`390×844`) Edge check passed (Master fork `2544`, 8 move chips, `<`/`>` stepping `Rxf2 -> 2. Qxf2 -> Rxf2`, 0 errors).
+
+
 
 
 

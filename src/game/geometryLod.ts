@@ -21,7 +21,9 @@ export class GeometryPolicy {
     // effective tier under sustained load. Require headroom for close-ups.
     let next = initialLevel(tier);
     if (tier === 'low') {
-      if (pixels > (current === 1 ? 155 : 200) && fps >= (current === 1 ? 32 : 48)) next = 1;
+      // Close-up mobile boards look faceted/crystal-like at L2; step up to smooth L1
+      // whenever pieces fill a meaningful share of screen height and FPS has headroom.
+      if (pixels > (current === 1 ? 75 : 95) && fps >= (current === 1 ? 24 : 28)) next = 1;
     } else if (tier === 'medium') {
       if (pixels > (current === 0 ? 205 : 260) && fps >= (current === 0 ? 40 : 53)) next = 0;
       else if (pixels < (current === 2 ? 82 : 58) || fps < (current === 2 ? 39 : 30)) next = 2;

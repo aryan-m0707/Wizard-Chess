@@ -1549,10 +1549,14 @@ export class WizardChessGame {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (this.heldPointer !== null && performance.now() - this.heldAt > 5000) {
+        if (this.heldPointer !== null && performance.now() - this.heldAt > 2500) {
           this.clearDragState();
         }
-        if (e.button !== 0 || this.heldPointer !== null || this.mainMenuOpen || this.reviewActive) return;
+        if (e.pointerType === 'touch' && this.heldPointer !== null && e.pointerId !== this.heldPointer) {
+          this.clearDragState();
+        }
+        if (e.button !== 0 && e.pointerType !== 'touch') return;
+        if (this.heldPointer !== null || this.mainMenuOpen || this.reviewActive) return;
         this.pointerDownPos.set(e.clientX, e.clientY);
         this.dragOriginSquare = null;
         this.isDraggingPiece = false;
@@ -1580,7 +1584,9 @@ export class WizardChessGame {
 
       if (this.dragOriginSquare) {
         const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-        if (!this.isDraggingPiece && dist > 6) {
+        // Mobile thumb taps routinely drift 7-16 px; keep a larger slop on touch so taps never hijack into drags.
+        const slop = e.pointerType === 'touch' ? 18 : 6;
+        if (!this.isDraggingPiece && dist > slop) {
           this.startPieceDrag(this.dragOriginSquare);
         }
         if (this.isDraggingPiece) {
@@ -1605,13 +1611,21 @@ export class WizardChessGame {
         const targetSq = isCancel ? null : (this.pickBoardTileOnly(e) ?? this.dragHoverSquare);
         this.clearDragState();
 
+        if (!isCancel && fromSq && targetSq === fromSq) {
+          // Released on the same square -> treat as a clean tap to select/keep selection.
+          this.handleBoardClick(fromSq);
+          return;
+        }
         if (fromSq && targetSq && this.chooseBoardMove(fromSq, targetSq)) return;
-        this.clearSelection();
+        if (targetSq) this.handleBoardClick(targetSq);
+        else this.clearSelection();
         return;
       }
 
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-      const click = !isCancel && e.button === 0 && dist <= 6;
+      const slop = e.pointerType === 'touch' ? 18 : 6;
+      const primary = e.pointerType === 'touch' || e.button === 0;
+      const click = !isCancel && primary && dist <= slop;
       const square = click ? this.pickSquare(e) : null;
       this.clearDragState();
       if (click) this.handleBoardClick(square);
@@ -2633,12 +2647,12 @@ export class WizardChessGame {
             await this.revealArena();
           }
         },
-        loadPosition: (fen, playerColor) => {
+        loadPosition: (fen, playerColor, resetCamera = false) => {
           this.clearSelection();
           this.chess.load(fen);
           this.humanColor = playerColor;
           this.syncBoardFromChess();
-          this.setCameraPreset(0);
+          if (resetCamera) this.setCameraPreset(0);
         },
         animateMove: async (from, to, promotion, fast) => {
           this.clearSelection();

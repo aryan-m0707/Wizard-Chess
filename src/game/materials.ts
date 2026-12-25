@@ -316,15 +316,15 @@ export function createWizardMaterials(): WizardMaterials {
     }),
     whiteTrim: new THREE.MeshStandardMaterial({
       color: 0xd9ae4c,
-      roughness: 0.28,
-      metalness: 0.85,
+      roughness: 0.38,
+      metalness: 0.78,
     }),
     whiteAccentGlow: new THREE.MeshStandardMaterial({
       color: 0x70d8ff,
       emissive: 0x26a8ff,
-      emissiveIntensity: 3.1,
-      roughness: 0.15,
-      metalness: 0.15,
+      emissiveIntensity: 1.35,
+      roughness: 0.28,
+      metalness: 0.12,
     }),
     blackStone: new THREE.MeshStandardMaterial({
       map: blackTex,
@@ -342,15 +342,15 @@ export function createWizardMaterials(): WizardMaterials {
     }),
     blackTrim: new THREE.MeshStandardMaterial({
       color: 0xc8953d,
-      roughness: 0.28,
-      metalness: 0.86,
+      roughness: 0.38,
+      metalness: 0.78,
     }),
     blackAccentGlow: new THREE.MeshStandardMaterial({
       color: 0xff8c5a,
       emissive: 0xff3b1f,
-      emissiveIntensity: 2.6,
-      roughness: 0.18,
-      metalness: 0.2,
+      emissiveIntensity: 1.25,
+      roughness: 0.30,
+      metalness: 0.16,
     }),
     lightTile: new THREE.MeshPhysicalMaterial({
       map: lightTileTex,
@@ -401,8 +401,8 @@ export function createWizardMaterials(): WizardMaterials {
     }),
     goldMetal: new THREE.MeshStandardMaterial({
       color: 0xe2b656,
-      roughness: 0.24,
-      metalness: 0.88,
+      roughness: 0.34,
+      metalness: 0.80,
     }),
     bronzeMetal: new THREE.MeshStandardMaterial({
       color: 0x99653e,

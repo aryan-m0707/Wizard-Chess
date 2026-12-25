@@ -18,14 +18,14 @@ test('LOD selection accounts for XR scale, load, hysteresis and cooldown', () =>
   assert.deepEqual(['high','medium','low'].map(initialLevel),[0,1,2]);
   assert.equal(piecePixels(800,2,.8,.05),80);
   const p = new GeometryPolicy();
-  assert.equal(p.sample(2,'low',300,25,0),2);
+  assert.equal(p.sample(2,'low',300,20,0),2);
   assert.equal(p.sample(2,'low',300,60,2000),2);
   assert.equal(p.sample(2,'low',300,60,4000),1);
   p.committed(4000);
   assert.equal(p.sample(1,'low',165,50,5000),1);
-  assert.equal(p.sample(1,'low',125,25,5500),1);
-  assert.equal(p.sample(1,'low',125,25,6900),1);
-  assert.equal(p.sample(1,'low',125,25,8600),2);
+  assert.equal(p.sample(1,'low',60,20,5500),1);
+  assert.equal(p.sample(1,'low',60,20,6900),1);
+  assert.equal(p.sample(1,'low',60,20,8600),2);
   assert.equal(p.sample(1,'high',40,25,9000),1);
   assert.equal(p.sample(1,'high',40,25,11000),0);
 });
@@ -123,8 +123,8 @@ test('actual GLTFLoader, batching, transitions and disposal with a complete boar
       captured.visible = true;
       verify(2);
     }
-    for(const [time,tier,level] of [[0,'high',0],[8000,'medium',1],[16000,'low',2]]){
-      const sample=now=>pool.adapt(tier,110,55,now);
+    for(const [time,tier,pixels,level] of [[0,'high',110,0],[8000,'medium',110,1],[16000,'low',60,2]]){
+      const sample=now=>pool.adapt(tier,pixels,55,now);
       sample(time);
       sample(time+2000);
       for(let i=0;pool.request&&i<300;i++)await new Promise(r=>setTimeout(r,10));

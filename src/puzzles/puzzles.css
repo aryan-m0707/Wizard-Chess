@@ -566,10 +566,14 @@
   border: 1px solid var(--border-subtle);
   background: rgba(255, 255, 255, 0.04);
   color: var(--ink-primary);
+  touch-action: manipulation;
 }
 
 .puzzle-step-btn svg { width: 16px; height: 16px; }
-.puzzle-step-btn:hover:not(:disabled) { border-color: var(--gold-bright); color: var(--gold-bright); background: rgba(197, 155, 73, 0.16); }
+@media (hover: hover) {
+  .puzzle-step-btn:hover:not(:disabled) { border-color: var(--gold-bright); color: var(--gold-bright); background: rgba(197, 155, 73, 0.16); }
+}
+.puzzle-step-btn:active:not(:disabled) { transform: scale(0.94); border-color: var(--gold-bright); background: rgba(197, 155, 73, 0.22); }
 .puzzle-step-btn:disabled { opacity: 0.32; cursor: default; }
 
 .puzzle-moves-rail {
@@ -594,6 +598,7 @@
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid transparent;
   white-space: nowrap;
+  touch-action: manipulation;
 }
 
 .puzzle-move-chip.active {
@@ -630,6 +635,7 @@
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
+  touch-action: manipulation;
 }
 
 .puzzle-ctrl-btn svg {
@@ -638,10 +644,12 @@
   flex-shrink: 0;
 }
 
-.puzzle-ctrl-btn:hover:not(:disabled) {
-  border-color: var(--border-brass-strong);
-  color: var(--gold-bright);
-  background: rgba(197, 155, 73, 0.14);
+@media (hover: hover) {
+  .puzzle-ctrl-btn:hover:not(:disabled) {
+    border-color: var(--border-brass-strong);
+    color: var(--gold-bright);
+    background: rgba(197, 155, 73, 0.14);
+  }
 }
 
 .puzzle-ctrl-btn:disabled { opacity: 0.36; cursor: default; }

@@ -19,7 +19,7 @@ export interface PuzzleHost {
     visualStyle: 'classic' | 'manhwa';
     reducedAnimations: boolean;
   }): Promise<void>;
-  loadPosition(fen: string, playerColor: 'w' | 'b'): void;
+  loadPosition(fen: string, playerColor: 'w' | 'b', resetCamera?: boolean): void;
   animateMove(from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', fast?: boolean): Promise<void>;
   highlightSquares(squares: { from?: string; to?: string; lastFrom?: string; lastTo?: string; wrong?: string }): void;
   clearHighlights(): void;
@@ -246,7 +246,7 @@ export class PuzzleController {
       totalSteps: session.totalPlayerMoves,
     });
     this.host.clearHighlights();
-    this.host.loadPosition(puzzle.fen, session.playerColor);
+    this.host.loadPosition(puzzle.fen, session.playerColor, true);
 
     const fast = this.progress.prefs.reducedAnimations;
     await new Promise((r) => setTimeout(r, fast ? 120 : 240));
@@ -272,13 +272,17 @@ export class PuzzleController {
 
   private stepTo(index: number): void {
     const session = this.session;
-    if (!session || this.busy || !this.timeline.length) return;
+    if (!session || !this.timeline.length) return;
+    if (this.replyTimer) {
+      clearTimeout(this.replyTimer);
+      this.replyTimer = 0;
+    }
     const clamped = Math.max(0, Math.min(this.timeline.length - 1, index));
     if (clamped === this.navIndex) return;
     this.navIndex = clamped;
     const step = this.timeline[clamped];
     this.host.clearSelection();
-    this.host.loadPosition(step.fen, session.playerColor);
+    this.host.loadPosition(step.fen, session.playerColor, false);
     if (step.lastFrom && step.lastTo) {
       this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
     } else {
@@ -366,7 +370,14 @@ export class PuzzleController {
     }
 
     this.busy = true;
-    await this.host.animateMove(outcome.from!, outcome.to!, outcome.promotion, fast);
+    try {
+      await this.host.animateMove(outcome.from!, outcome.to!, outcome.promotion, fast);
+    } catch (err) {
+      console.error('Puzzle move animation failed', err);
+      this.host.loadPosition(session.chess.fen(), session.playerColor, false);
+    } finally {
+      if (token === this.token) this.busy = false;
+    }
     if (token !== this.token || !this.active) return;
     this.timeline.push({
       fen: session.chess.fen(),
@@ -380,7 +391,6 @@ export class PuzzleController {
     this.syncStepper();
 
     if (outcome.kind === 'complete' || outcome.kind === 'alternative') {
-      this.busy = false;
       this.finishPuzzle(outcome.message);
       return;
     }
@@ -396,15 +406,27 @@ export class PuzzleController {
     });
     this.ui.showFeedback(outcome.message, 'ok', 1600);
 
+    this.busy = true;
     this.replyTimer = window.setTimeout(async () => {
-      if (token !== this.token || !this.active || this.session !== session) return;
+      this.replyTimer = 0;
+      if (token !== this.token || !this.active || this.session !== session) {
+        if (token === this.token) this.busy = false;
+        return;
+      }
       const reply = session.applyOpponentReply();
       if (!reply) {
         this.busy = false;
         if (session.isSolved) this.finishPuzzle('Puzzle solved!');
         return;
       }
-      await this.host.animateMove(reply.from, reply.to, reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
+      try {
+        await this.host.animateMove(reply.from, reply.to, reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
+      } catch (err) {
+        console.error('Puzzle reply animation failed', err);
+        this.host.loadPosition(session.chess.fen(), session.playerColor, false);
+      } finally {
+        if (token === this.token) this.busy = false;
+      }
       if (token !== this.token || !this.active) return;
       this.timeline.push({
         fen: session.chess.fen(),
@@ -416,7 +438,6 @@ export class PuzzleController {
       this.navIndex = this.timeline.length - 1;
       this.host.highlightSquares({ lastFrom: reply.from, lastTo: reply.to });
       this.syncStepper();
-      this.busy = false;
       if (session.isSolved) {
         this.finishPuzzle('Puzzle solved!');
       }
@@ -495,7 +516,7 @@ export class PuzzleController {
     this.ui.hideCompletion();
     this.ui.setControlsDisabled(false, false);
     this.host.clearHighlights();
-    this.host.loadPosition(session.chess.fen(), session.playerColor);
+    this.host.loadPosition(session.chess.fen(), session.playerColor, false);
     this.host.highlightSquares({ lastFrom: session.setupMove.from, lastTo: session.setupMove.to });
     this.syncStepper();
     this.ui.updateHeader({
@@ -539,7 +560,7 @@ export class PuzzleController {
     this.navMode = 'solution';
     this.navIndex = 0;
     this.host.clearSelection();
-    this.host.loadPosition(this.timeline[0].fen, session.playerColor);
+    this.host.loadPosition(this.timeline[0].fen, session.playerColor, false);
     this.host.highlightSquares({ lastFrom: this.timeline[0].lastFrom, lastTo: this.timeline[0].lastTo });
     this.syncStepper();
     this.finishPuzzle('Use < and > (or Arrow keys) to step through the solution.');
@@ -559,7 +580,7 @@ export class PuzzleController {
     this.ui.hideCompletion();
     const step = this.timeline[this.navIndex];
     this.host.clearSelection();
-    this.host.loadPosition(step.fen, session.playerColor);
+    this.host.loadPosition(step.fen, session.playerColor, false);
     if (step.lastFrom && step.lastTo) {
       this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
     }
