@@ -281,10 +281,10 @@ test('progression tracking, Elo rating deltas, persistence, and cloud-sync merge
   assert.deepEqual(merged.recentIds.sort(), ['p1', 'p2', 'p3']);
 
   // Catalog helpers
-  assert.equal(ratingToTier(900), 'beginner');
-  assert.equal(ratingToTier(1400), 'intermediate');
-  assert.equal(ratingToTier(1750), 'advanced');
-  assert.equal(ratingToTier(2200), 'master');
+  assert.equal(ratingToTier(950), 'beginner');
+  assert.equal(ratingToTier(1550), 'intermediate');
+  assert.equal(ratingToTier(2050), 'advanced');
+  assert.equal(ratingToTier(2450), 'master');
   assert.equal(DIFFICULTY_OPTIONS.length, 5);
   assert.equal(formatObjective(['mateIn2'], 2), 'Mate in 2');
 });

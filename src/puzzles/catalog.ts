@@ -93,10 +93,10 @@ export const DIFFICULTY_OPTIONS: readonly {
   range: string;
 }[] = [
   { id: 'auto', label: 'Matched', range: 'Near your rating' },
-  { id: 'beginner', label: 'Beginner', range: '< 1200' },
-  { id: 'intermediate', label: 'Intermediate', range: '1200–1599' },
-  { id: 'advanced', label: 'Advanced', range: '1600–1999' },
-  { id: 'master', label: 'Master', range: '2000+' },
+  { id: 'beginner', label: 'Beginner', range: '900–1399' },
+  { id: 'intermediate', label: 'Intermediate', range: '1450–1849' },
+  { id: 'advanced', label: 'Advanced', range: '1900–2299' },
+  { id: 'master', label: 'Master', range: '2300+' },
 ];
 
 export const THEME_LABELS: Record<string, string> = {
@@ -157,9 +157,9 @@ export function formatThemeLabel(theme: string): string {
 }
 
 export function ratingToTier(rating: number): ConcretePuzzleTier {
-  if (rating < 1200) return 'beginner';
-  if (rating < 1600) return 'intermediate';
-  if (rating < 2000) return 'advanced';
+  if (rating < 1400) return 'beginner';
+  if (rating < 1850) return 'intermediate';
+  if (rating < 2300) return 'advanced';
   return 'master';
 }
 

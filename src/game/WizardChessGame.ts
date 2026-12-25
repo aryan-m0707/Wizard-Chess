@@ -1570,7 +1570,7 @@ export class WizardChessGame {
       { capture: true }
     );
 
-    this.canvas.addEventListener('pointermove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (this.heldPointer !== null && e.pointerId !== this.heldPointer) return;
       const color = this.boardInputColor();
       if (!color && !this.dragOriginSquare) {
@@ -1590,6 +1590,7 @@ export class WizardChessGame {
         }
       }
 
+      if (e.target !== this.canvas) return;
       const sq = this.pickSquare(e);
       const isSelectable =
         sq !== null &&
@@ -2683,7 +2684,11 @@ export class WizardChessGame {
           if (sq.wrong) this.board.setHighlight(sq.wrong, 'capture');
         },
         clearHighlights: () => {
+          this.clearSelection();
           this.board.clearHighlights();
+        },
+        clearSelection: () => {
+          this.clearSelection();
         },
         playSound: (kind) => {
           if (kind === 'correct') this.audio.playUiConfirm();
@@ -2789,6 +2794,8 @@ export class WizardChessGame {
     this.legalMovesForSelected = this.chess.moves({ square: sq as Square, verbose: true });
     this.audio.playSelect();
     this.refreshHighlights();
+    // Visually lift the original piece slightly so dragging reads clearly on desktop & mobile.
+    rig.root.position.y = 0.28;
 
     this.ghostGroup.clear();
     this.ghostRig = createWizardPiece(rig.type, rig.color, sq, this.mats);
@@ -2850,6 +2857,10 @@ export class WizardChessGame {
 
   private clearDragState(): void {
     const held = this.heldPointer !== null;
+    if (this.dragOriginSquare) {
+      const originRig = this.pieceRigs.get(this.dragOriginSquare);
+      if (originRig) originRig.root.position.y = 0;
+    }
     this.heldPointer = null;
     this.heldAt = 0;
     this.dragOriginSquare = null;
@@ -2916,12 +2927,17 @@ export class WizardChessGame {
     if (this.puzzles?.isActive) {
       const p = this.chess.get(from as Square);
       if (!p || p.color !== this.puzzles.playerColor || from === to) return false;
+      // If target is not a legal move (e.g. clicking another friendly piece or empty square),
+      // return false so handleBoardClick immediately switches selection or clears cleanly.
+      const legal = this.chess.moves({ square: from as Square, verbose: true }).some(m => m.to === to);
+      if (!legal) return false;
       if (p.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) {
         this.pendingPromotion = { from, to, premove: false };
         document.getElementById('promotion-ar')!.hidden = true;
         this.setClockModalVisible(this.promoModalEl, true);
         return true;
       }
+      this.clearSelection();
       void this.puzzles.submitMove(from, to);
       return true;
     }

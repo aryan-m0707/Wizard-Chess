@@ -4,7 +4,6 @@ import type {
   PuzzleCategory,
   PuzzleCompletionSummary,
   PuzzleDifficulty,
-  PuzzleManifest,
   PuzzleProgressState,
   TrainingPreset,
 } from './types';
@@ -13,6 +12,11 @@ import './puzzles.css';
 export interface ArenaOption {
   id: string;
   label: string;
+}
+
+export interface StepItem {
+  san?: string;
+  isPlayer?: boolean;
 }
 
 export interface PuzzleUIHandlers {
@@ -27,6 +31,11 @@ export interface PuzzleUIHandlers {
   onSolution(): void;
   onNext(): void;
   onReviewSolution(): void;
+  onStepTo(index: number): void;
+  onStepFirst(): void;
+  onStepPrev(): void;
+  onStepNext(): void;
+  onStepLast(): void;
   onOpenDashboard(): void;
   onExitToMenu(): void;
 }
@@ -59,6 +68,8 @@ export class PuzzleUI {
   private completeCardEl: HTMLElement;
   private feedbackEl: HTMLElement;
   private manhwaBannerEl: HTMLElement;
+  private stepperWrapEl: HTMLElement;
+  private movesRailEl: HTMLElement;
   private feedbackTimer = 0;
   private bannerTimer = 0;
   private arenas: readonly ArenaOption[];
@@ -78,23 +89,70 @@ export class PuzzleUI {
     this.hudEl.id = 'puzzle-hud';
     this.hudEl.innerHTML = `
       <div class="puzzle-top-banner" role="status" aria-live="polite">
-        <span class="puzzle-side-dot w" id="pz-side-dot" aria-hidden="true"></span>
-        <span class="puzzle-objective-text" id="pz-objective">Loading puzzle…</span>
-        <span class="puzzle-meta-line" id="pz-meta"></span>
-        <span class="puzzle-pips" id="pz-pips" aria-label="Move progress"></span>
+        <div class="puzzle-top-left">
+          <span class="puzzle-side-dot w" id="pz-side-dot" aria-hidden="true"></span>
+          <span class="puzzle-objective-text" id="pz-objective">Loading…</span>
+        </div>
+        <div class="puzzle-top-right">
+          <span class="puzzle-meta-line" id="pz-meta"></span>
+          <span class="puzzle-pips" id="pz-pips" aria-label="Move progress"></span>
+          <button type="button" class="puzzle-top-icon" id="pz-btn-menu" title="Main Menu" aria-label="Main Menu">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M5 5l10 10M15 5 5 15"/>
+            </svg>
+          </button>
+        </div>
       </div>
+
       <div class="puzzle-manhwa-banner" id="pz-manhwa-banner" aria-hidden="true"></div>
       <div class="puzzle-complete-card hidden" id="pz-complete-card" role="region" aria-label="Puzzle result"></div>
+
       <div class="puzzle-bottom-bar">
         <div class="puzzle-feedback" id="pz-feedback" role="status" aria-live="polite"></div>
+
+        <div class="puzzle-stepper hidden" id="pz-stepper" aria-label="Move navigation">
+          <div class="puzzle-step-btns">
+            <button type="button" class="puzzle-step-btn" id="pz-step-first" aria-label="Start" title="Start (Home)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4v12M14 5l-5 5 5 5"/></svg>
+            </button>
+            <button type="button" class="puzzle-step-btn" id="pz-step-prev" aria-label="Previous move" title="Back (←)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 5 7.5 10l5 5"/></svg>
+            </button>
+            <button type="button" class="puzzle-step-btn" id="pz-step-next" aria-label="Next move" title="Forward (→)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5l5 5-5 5"/></svg>
+            </button>
+            <button type="button" class="puzzle-step-btn" id="pz-step-last" aria-label="End" title="End (End)">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4v12M6 5l5 5-5 5"/></svg>
+            </button>
+          </div>
+          <div class="puzzle-moves-rail" id="pz-moves-rail"></div>
+        </div>
+
         <div class="puzzle-controls-row" role="toolbar" aria-label="Puzzle controls">
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-hint" title="Hint (H)">Hint</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-retry" title="Retry (R)">Retry</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-solution" title="Show solution">Solution</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-skip" title="Skip puzzle">Skip</button>
-          <button type="button" class="puzzle-ctrl-btn accent" id="pz-btn-next" title="Next puzzle (N)">Next</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-dash" title="Puzzle Dashboard">Topics</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-menu" title="Main Menu">Menu</button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-hint" title="Hint (H)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-3.2 8.8c.7.6 1.2 1.4 1.2 2.2v.5h4v-.5c0-.8.5-1.6 1.2-2.2A5 5 0 0 0 10 2.5ZM8.5 17h3"/></svg>
+            <span>Hint</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-retry" title="Retry (R)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9A5.5 5.5 0 1 1 6 14M4.5 5v4h4"/></svg>
+            <span>Retry</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-solution" title="View solution step by step">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10s3-5 7.5-5 7.5 5 7.5 5-3 5-7.5 5-7.5-5-7.5-5Z"/><circle cx="10" cy="10" r="2"/></svg>
+            <span>Solve</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-skip" title="Skip puzzle">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5l6 5-6 5V5ZM11 5l6 5-6 5V5Z"/></svg>
+            <span>Skip</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-dash" title="Categories">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z"/></svg>
+            <span>Topics</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn accent" id="pz-btn-next" title="Next puzzle (N)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>
+            <span>Next</span>
+          </button>
         </div>
       </div>`;
 
@@ -102,6 +160,8 @@ export class PuzzleUI {
     this.completeCardEl = this.hudEl.querySelector('#pz-complete-card')!;
     this.feedbackEl = this.hudEl.querySelector('#pz-feedback')!;
     this.manhwaBannerEl = this.hudEl.querySelector('#pz-manhwa-banner')!;
+    this.stepperWrapEl = this.hudEl.querySelector('#pz-stepper')!;
+    this.movesRailEl = this.hudEl.querySelector('#pz-moves-rail')!;
 
     this.hudEl.querySelector('#pz-btn-hint')!.addEventListener('click', () => this.handlers.onHint());
     this.hudEl.querySelector('#pz-btn-retry')!.addEventListener('click', () => this.handlers.onRetry());
@@ -110,15 +170,18 @@ export class PuzzleUI {
     this.hudEl.querySelector('#pz-btn-next')!.addEventListener('click', () => this.handlers.onNext());
     this.hudEl.querySelector('#pz-btn-dash')!.addEventListener('click', () => this.handlers.onOpenDashboard());
     this.hudEl.querySelector('#pz-btn-menu')!.addEventListener('click', () => this.handlers.onExitToMenu());
+    this.hudEl.querySelector('#pz-step-first')!.addEventListener('click', () => this.handlers.onStepFirst());
+    this.hudEl.querySelector('#pz-step-prev')!.addEventListener('click', () => this.handlers.onStepPrev());
+    this.hudEl.querySelector('#pz-step-next')!.addEventListener('click', () => this.handlers.onStepNext());
+    this.hudEl.querySelector('#pz-step-last')!.addEventListener('click', () => this.handlers.onStepLast());
   }
 
-  renderDashboard(progress: PuzzleProgressState, manifest?: PuzzleManifest): void {
+  renderDashboard(progress: PuzzleProgressState): void {
     const prov = isProvisional(progress);
     const acc = getAccuracy(progress);
     const avgMs = getAverageSolveMs(progress);
     const selectedCat = progress.prefs.category;
     const selectedDiff = progress.prefs.difficulty;
-    const totalCount = manifest?.totalPuzzles ?? 0;
 
     const diffButtons = DIFFICULTY_OPTIONS.map((d) => `
       <button type="button" class="puzzle-seg-btn" data-pz-diff="${d.id}"
@@ -134,18 +197,17 @@ export class PuzzleUI {
       <option value="${esc(a.id)}" ${progress.prefs.arenaId === a.id ? 'selected' : ''}>${esc(a.label)}</option>
     `).join('');
 
+    // Never expose raw total or per-category puzzle counts.
     const catCards = PUZZLE_CATEGORIES.map((c) => {
       const catStat = c.id === 'mixed' ? undefined : progress.byCategory[c.id];
-      const statLabel = c.id === 'mixed'
-        ? (totalCount ? `${(totalCount / 1000).toFixed(1)}k` : 'All')
-        : catStat && catStat.attempted > 0
-          ? `${catStat.solved}/${catStat.attempted}`
-          : '1,800';
+      const statLabel = catStat && catStat.attempted > 0
+        ? `${catStat.solved}/${catStat.attempted}`
+        : '';
       return `
         <button type="button" class="puzzle-cat-card" data-pz-cat="${c.id}" aria-pressed="${selectedCat === c.id}">
           <div class="puzzle-cat-top">
             <svg viewBox="0 0 24 24" aria-hidden="true">${c.icon}</svg>
-            <span class="puzzle-cat-stat">${statLabel}</span>
+            ${statLabel ? `<span class="puzzle-cat-stat">${statLabel}</span>` : ''}
           </div>
           <span class="puzzle-cat-name">${esc(c.label)}</span>
           <span class="puzzle-cat-desc">${esc(c.shortDesc)}</span>
@@ -170,7 +232,7 @@ export class PuzzleUI {
         <header class="puzzle-header">
           <div class="puzzle-title-group">
             <h2 id="pz-dash-title">Tactical Archive</h2>
-            <p class="puzzle-subtitle">${totalCount ? `${totalCount.toLocaleString()} validated puzzles` : 'Loading puzzle catalog…'} · Independent of match clocks &amp; Elo</p>
+            <p class="puzzle-subtitle">Focused tactical training · Independent of match clocks &amp; Elo</p>
           </div>
           <div class="puzzle-header-right">
             <div class="puzzle-rating-plate" title="Puzzle training rating (distinct from competitive match Elo)">
@@ -191,17 +253,17 @@ export class PuzzleUI {
               <strong>Continue Training</strong>
               <small>${esc(getCategoryInfo(selectedCat).label)} · ${esc(DIFFICULTY_OPTIONS.find((d) => d.id === selectedDiff)?.label ?? 'Matched')}</small>
             </div>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l6 6-6 6"/></svg>
           </button>
           <button type="button" class="puzzle-cta-btn" id="pz-quick-btn">
             <div>
               <strong>Quick Puzzle</strong>
-              <small>Instant mixed tactic near ${progress.rating}</small>
+              <small>Mixed tactic near ${progress.rating}</small>
             </div>
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 4 11h5l-1 7 7-9h-5l1-7Z"/></svg>
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 4 11h5l-1 7 7-9h-5l1-7Z"/></svg>
           </button>
           <div class="puzzle-difficulty-group">
-            <span class="puzzle-field-label">Difficulty band</span>
+            <span class="puzzle-field-label">Difficulty</span>
             <div class="puzzle-seg-row">${diffButtons}</div>
           </div>
         </div>
@@ -228,19 +290,21 @@ export class PuzzleUI {
               <div class="puzzle-preset-controls">
                 <div>
                   <span class="puzzle-field-label">Preset</span>
-                  <div class="puzzle-seg-row" style="margin-top:5px">${presetButtons}</div>
+                  <div class="puzzle-seg-row" style="margin-top:6px">${presetButtons}</div>
                 </div>
-                <label class="puzzle-inline-select">
-                  <span>Visual mode</span>
-                  <select id="pz-visual-select">
-                    <option value="classic" ${progress.prefs.visualStyle === 'classic' ? 'selected' : ''}>Classic</option>
-                    <option value="manhwa" ${progress.prefs.visualStyle === 'manhwa' ? 'selected' : ''}>Manhwa</option>
-                  </select>
-                </label>
-                <label class="puzzle-inline-select">
-                  <span>Arena</span>
-                  <select id="pz-arena-select">${arenaOptions}</select>
-                </label>
+                <div class="puzzle-select-pair">
+                  <label class="puzzle-inline-select">
+                    <span>Style</span>
+                    <select id="pz-visual-select">
+                      <option value="classic" ${progress.prefs.visualStyle === 'classic' ? 'selected' : ''}>Classic</option>
+                      <option value="manhwa" ${progress.prefs.visualStyle === 'manhwa' ? 'selected' : ''}>Manhwa</option>
+                    </select>
+                  </label>
+                  <label class="puzzle-inline-select">
+                    <span>Arena</span>
+                    <select id="pz-arena-select">${arenaOptions}</select>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -252,8 +316,7 @@ export class PuzzleUI {
         </div>
 
         <footer class="puzzle-attribution">
-          <span>Dataset: Lichess Puzzle Database (CC0 1.0 Public Domain) · Lazy-loaded &amp; cached offline</span>
-          <span>Range: ${manifest ? `${manifest.ratingRange[0]}–${manifest.ratingRange[1]}` : '400–3000+'}</span>
+          <span>Source: Lichess Puzzle Database (CC0 1.0 Public Domain) · Cached for offline play</span>
         </footer>
       </div>`;
 
@@ -263,8 +326,7 @@ export class PuzzleUI {
 
     this.dashboardEl.querySelectorAll<HTMLButtonElement>('[data-pz-diff]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const diff = btn.dataset.pzDiff as PuzzleDifficulty;
-        this.handlers.onPrefChange({ difficulty: diff });
+        this.handlers.onPrefChange({ difficulty: btn.dataset.pzDiff as PuzzleDifficulty });
       });
     });
 
@@ -292,13 +354,39 @@ export class PuzzleUI {
     });
 
     this.dashboardEl.querySelector<HTMLSelectElement>('#pz-visual-select')!.addEventListener('change', (e) => {
-      const val = (e.currentTarget as HTMLSelectElement).value as 'classic' | 'manhwa';
-      this.handlers.onPrefChange({ visualStyle: val });
+      this.handlers.onPrefChange({ visualStyle: (e.currentTarget as HTMLSelectElement).value as 'classic' | 'manhwa' });
     });
 
     this.dashboardEl.querySelector<HTMLSelectElement>('#pz-arena-select')!.addEventListener('change', (e) => {
-      const val = (e.currentTarget as HTMLSelectElement).value;
-      this.handlers.onPrefChange({ arenaId: val });
+      this.handlers.onPrefChange({ arenaId: (e.currentTarget as HTMLSelectElement).value });
+    });
+  }
+
+  updateStepper(steps: readonly StepItem[], activeIndex: number, mode: 'play' | 'solution'): void {
+    const show = steps.length > 1 || mode === 'solution';
+    this.stepperWrapEl.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    (this.hudEl.querySelector('#pz-step-first') as HTMLButtonElement).disabled = activeIndex <= 0;
+    (this.hudEl.querySelector('#pz-step-prev') as HTMLButtonElement).disabled = activeIndex <= 0;
+    (this.hudEl.querySelector('#pz-step-next') as HTMLButtonElement).disabled = activeIndex >= steps.length - 1;
+    (this.hudEl.querySelector('#pz-step-last') as HTMLButtonElement).disabled = activeIndex >= steps.length - 1;
+
+    this.movesRailEl.innerHTML = steps.map((s, idx) => {
+      if (idx === 0) {
+        return `<button type="button" class="puzzle-move-chip ${activeIndex === 0 ? 'active' : ''}" data-step="0">Start</button>`;
+      }
+      const num = Math.ceil(idx / 2);
+      const label = idx % 2 === 1 ? `${num}. ${s.san ?? ''}` : `${s.san ?? ''}`;
+      return `<button type="button" class="puzzle-move-chip ${activeIndex === idx ? 'active' : ''}" data-step="${idx}">${esc(label)}</button>`;
+    }).join('');
+
+    this.movesRailEl.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((btn) => {
+      btn.addEventListener('click', () => this.handlers.onStepTo(Number(btn.dataset.step)));
+    });
+    this.movesRailEl.querySelector<HTMLButtonElement>('.puzzle-move-chip.active')?.scrollIntoView({
+      inline: 'nearest',
+      block: 'nearest',
     });
   }
 
@@ -337,7 +425,7 @@ export class PuzzleUI {
     const dot = this.hudEl.querySelector('#pz-side-dot')!;
     dot.className = `puzzle-side-dot ${info.playerColor}`;
     this.hudEl.querySelector('#pz-objective')!.textContent =
-      `${info.objective} · ${info.playerColor === 'w' ? 'White' : 'Black'} to move`;
+      `${info.objective} · ${info.playerColor === 'w' ? 'White' : 'Black'}`;
     this.hudEl.querySelector('#pz-meta')!.textContent =
       `${getCategoryInfo(info.category).label} · ${info.rating}`;
     const pipsEl = this.hudEl.querySelector('#pz-pips')!;
@@ -383,7 +471,7 @@ export class PuzzleUI {
   showCompletion(summary: PuzzleCompletionSummary): void {
     const sign = summary.ratingDelta >= 0 ? '+' : '';
     const themeLabel = summary.themes.slice(0, 2).map(formatThemeLabel).join(' · ') || getCategoryInfo(summary.category).label;
-    const title = summary.solved ? 'Puzzle Solved' : summary.revealed ? 'Solution Revealed' : 'Puzzle Missed';
+    const title = summary.solved ? 'Puzzle Solved' : summary.revealed ? 'Solution Ready' : 'Puzzle Missed';
     this.completeCardEl.innerHTML = `
       <div class="puzzle-complete-head ${summary.solved ? 'solved' : 'failed'}">
         <h3>${title}</h3>
@@ -397,8 +485,8 @@ export class PuzzleUI {
       <div class="puzzle-explanation">${esc(summary.explanation)}</div>
       <div class="puzzle-solution-line">Line: ${esc(summary.solutionSan.join(' '))}</div>
       <div class="puzzle-complete-actions">
-        <button type="button" class="puzzle-ctrl-btn" id="pz-res-review">Review Solution</button>
-        <button type="button" class="puzzle-ctrl-btn accent" id="pz-res-next">Next Puzzle</button>
+        <button type="button" class="puzzle-ctrl-btn" id="pz-res-review"><span>Step Through</span></button>
+        <button type="button" class="puzzle-ctrl-btn accent" id="pz-res-next"><span>Next Puzzle</span></button>
       </div>`;
     this.completeCardEl.classList.remove('hidden');
     this.completeCardEl.querySelector('#pz-res-review')!.addEventListener('click', () => this.handlers.onReviewSolution());

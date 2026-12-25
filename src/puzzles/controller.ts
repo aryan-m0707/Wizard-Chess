@@ -23,15 +23,24 @@ export interface PuzzleHost {
   animateMove(from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', fast?: boolean): Promise<void>;
   highlightSquares(squares: { from?: string; to?: string; lastFrom?: string; lastTo?: string; wrong?: string }): void;
   clearHighlights(): void;
+  clearSelection(): void;
   playSound(kind: 'correct' | 'wrong' | 'complete' | 'hint' | 'select'): void;
   checkAlternative?: AlternativeChecker;
   onEnterPuzzleMode(): void;
   onExitPuzzleMode(): void;
 }
 
+interface TimelineStep {
+  fen: string;
+  lastFrom?: string;
+  lastTo?: string;
+  san?: string;
+  isPlayer?: boolean;
+}
+
 /**
  * Coordinates the Puzzle Dashboard, lazy-loaded PuzzleStore, headless PuzzleSession,
- * persistent local progression, and thin 3D board host callbacks.
+ * step-by-step move timeline navigation, persistent local progression, and thin 3D board host.
  */
 export class PuzzleController {
   readonly store = new PuzzleStore();
@@ -43,9 +52,14 @@ export class PuzzleController {
   private active = false;
   private recorded = false;
   private busy = false;
-  private demoAbort = 0;
-  private keyHandler: (e: KeyboardEvent) => void;
+  private token = 0;
   private replyTimer = 0;
+  private keyHandler: (e: KeyboardEvent) => void;
+
+  // Step-by-step timeline for manual Forward/Backward inspection (play & solution review).
+  private timeline: TimelineStep[] = [];
+  private navIndex = 0;
+  private navMode: 'play' | 'solution' = 'play';
 
   constructor(host: PuzzleHost) {
     this.host = host;
@@ -59,9 +73,14 @@ export class PuzzleController {
       onHint: () => this.triggerHint(),
       onRetry: () => this.retryCurrent(),
       onSkip: () => void this.skipCurrent(),
-      onSolution: () => void this.showSolution(),
+      onSolution: () => this.showSolution(),
       onNext: () => void this.startPuzzle(this.progress.prefs.category, this.progress.prefs.difficulty),
-      onReviewSolution: () => void this.reviewSolution(),
+      onReviewSolution: () => this.reviewSolution(),
+      onStepTo: (idx) => this.stepTo(idx),
+      onStepFirst: () => this.stepTo(0),
+      onStepPrev: () => this.stepTo(this.navIndex - 1),
+      onStepNext: () => this.stepTo(this.navIndex + 1),
+      onStepLast: () => this.stepTo(this.timeline.length - 1),
       onOpenDashboard: () => void this.openDashboard(),
       onExitToMenu: () => this.exit(),
     });
@@ -78,6 +97,18 @@ export class PuzzleController {
         }
       } else if (!this.ui.dashboardEl.classList.contains('hidden')) {
         return;
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.stepTo(this.navIndex - 1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.stepTo(this.navIndex + 1);
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        this.stepTo(0);
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        this.stepTo(this.timeline.length - 1);
       } else if (e.key.toLowerCase() === 'h') {
         this.triggerHint();
       } else if (e.key.toLowerCase() === 'r') {
@@ -106,9 +137,16 @@ export class PuzzleController {
   }
 
   get canPlayerMove(): boolean {
-    return this.active && !!this.session && !this.session.isFinished && !this.busy &&
+    return (
+      this.active &&
+      !!this.session &&
+      !this.session.isFinished &&
+      this.navMode === 'play' &&
+      this.navIndex === this.timeline.length - 1 &&
+      !this.busy &&
       this.ui.dashboardEl.classList.contains('hidden') &&
-      this.session.chess.turn() === this.session.playerColor;
+      this.session.chess.turn() === this.session.playerColor
+    );
   }
 
   get playerColor(): 'w' | 'b' {
@@ -120,21 +158,18 @@ export class PuzzleController {
   }
 
   async openDashboard(): Promise<void> {
-    this.demoAbort++;
+    this.token++;
     clearTimeout(this.replyTimer);
     this.busy = false;
     if (!this.active) {
       this.active = true;
       this.host.onEnterPuzzleMode();
     }
-    this.ui.renderDashboard(this.progress, this.manifest);
+    this.ui.renderDashboard(this.progress);
     this.ui.showDashboard();
     if (!this.manifest) {
       try {
         this.manifest = await this.store.getManifest();
-        if (this.active && !this.ui.dashboardEl.classList.contains('hidden')) {
-          this.ui.renderDashboard(this.progress, this.manifest);
-        }
       } catch {
         // Offline before initial download; UI remains graceful.
       }
@@ -144,11 +179,11 @@ export class PuzzleController {
   private updatePrefs(partial: Partial<PuzzleProgressState['prefs']>): void {
     this.progress.prefs = { ...this.progress.prefs, ...partial };
     saveProgress(this.progress);
-    this.ui.renderDashboard(this.progress, this.manifest);
+    this.ui.renderDashboard(this.progress);
   }
 
   private async startPuzzle(category: PuzzleCategory, difficulty: PuzzleDifficulty): Promise<void> {
-    const token = ++this.demoAbort;
+    const token = ++this.token;
     clearTimeout(this.replyTimer);
     this.busy = true;
     this.recorded = false;
@@ -159,6 +194,7 @@ export class PuzzleController {
     this.ui.showHud();
     this.ui.hideCompletion();
     this.ui.setControlsDisabled(true);
+    this.ui.updateStepper([], 0, 'play');
     this.ui.showFeedback('Loading puzzle…', 'neutral', 0);
 
     try {
@@ -175,10 +211,10 @@ export class PuzzleController {
         recentIds: this.progress.recentIds,
         excludeId,
       });
-      if (token !== this.demoAbort || !this.active) return;
+      if (token !== this.token || !this.active) return;
       await this.mountPuzzle(puzzle, token);
     } catch {
-      if (token !== this.demoAbort) return;
+      if (token !== this.token) return;
       this.busy = false;
       this.ui.showFeedback('Puzzle pack unavailable offline. Check connection and retry.', 'bad', 0);
       this.ui.setControlsDisabled(false, true);
@@ -186,10 +222,20 @@ export class PuzzleController {
   }
 
   private async mountPuzzle(puzzle: PuzzleRecord, token: number): Promise<void> {
-    // Load the pre-setup FEN briefly so the player sees the opponent's triggering move animate.
     const session = new PuzzleSession(puzzle);
     this.session = session;
     this.recorded = false;
+    this.navMode = 'play';
+    const setup = session.setupMove;
+    this.timeline = [
+      {
+        fen: session.chess.fen(),
+        lastFrom: setup.from,
+        lastTo: setup.to,
+      },
+    ];
+    this.navIndex = 0;
+
     this.ui.hideCompletion();
     this.ui.updateHeader({
       objective: session.objective,
@@ -202,71 +248,136 @@ export class PuzzleController {
     this.host.clearHighlights();
     this.host.loadPosition(puzzle.fen, session.playerColor);
 
-    const setup = session.setupMove;
     const fast = this.progress.prefs.reducedAnimations;
-    await new Promise((r) => setTimeout(r, fast ? 140 : 280));
-    if (token !== this.demoAbort || !this.active) return;
+    await new Promise((r) => setTimeout(r, fast ? 120 : 240));
+    if (token !== this.token || !this.active) return;
 
     await this.host.animateMove(setup.from, setup.to, setup.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
-    if (token !== this.demoAbort || !this.active) return;
+    if (token !== this.token || !this.active) return;
 
     this.host.highlightSquares({ lastFrom: setup.from, lastTo: setup.to });
     this.busy = false;
     this.ui.setControlsDisabled(false, false);
+    this.syncStepper();
     this.ui.showFeedback(
-      `${session.playerColor === 'w' ? 'White' : 'Black'} to move — find the best reply.`,
+      `${session.playerColor === 'w' ? 'White' : 'Black'} to move`,
       'neutral',
-      2200
+      1800
     );
+  }
+
+  private syncStepper(): void {
+    this.ui.updateStepper(this.timeline, this.navIndex, this.navMode);
+  }
+
+  private stepTo(index: number): void {
+    const session = this.session;
+    if (!session || this.busy || !this.timeline.length) return;
+    const clamped = Math.max(0, Math.min(this.timeline.length - 1, index));
+    if (clamped === this.navIndex) return;
+    this.navIndex = clamped;
+    const step = this.timeline[clamped];
+    this.host.clearSelection();
+    this.host.loadPosition(step.fen, session.playerColor);
+    if (step.lastFrom && step.lastTo) {
+      this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+    } else {
+      this.host.clearHighlights();
+    }
+    this.host.playSound('select');
+    this.syncStepper();
+    if (this.navMode === 'play' && this.navIndex < this.timeline.length - 1 && !session.isFinished) {
+      this.ui.showFeedback('Viewing earlier move — step forward to resume.', 'neutral', 1800);
+    }
+  }
+
+  private buildSolutionTimeline(session: PuzzleSession): TimelineStep[] {
+    const full = session.getFullSolution();
+    const chess = new Chess(full.fen);
+    const steps: TimelineStep[] = [
+      {
+        fen: chess.fen(),
+        lastFrom: session.setupMove.from,
+        lastTo: session.setupMove.to,
+      },
+    ];
+    for (let i = 0; i < full.uciMoves.length; i++) {
+      const uci = full.uciMoves[i];
+      const move = chess.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        promotion: uci[4] as 'q' | 'r' | 'b' | 'n' | undefined,
+      });
+      if (!move) break;
+      steps.push({
+        fen: chess.fen(),
+        lastFrom: move.from,
+        lastTo: move.to,
+        san: move.san,
+        isPlayer: i % 2 === 0,
+      });
+    }
+    return steps;
   }
 
   /** Handles a player move coming from the 3D board (drag, click, promotion, or future voice/AR). */
   async submitMove(from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n'): Promise<void> {
     const session = this.session;
     if (!session || !this.canPlayerMove) return;
-    const token = this.demoAbort;
+    const token = this.token;
     const fast = this.progress.prefs.reducedAnimations;
 
-    // Validate against current position.
     const outcome = session.submitMove(from, to, promotion);
     if (outcome.kind === 'inactive') return;
     if (outcome.kind === 'illegal') {
+      this.host.clearSelection();
       this.host.playSound('wrong');
       this.ui.showFeedback(outcome.message, 'bad', 1600);
       return;
     }
 
     if (outcome.kind === 'wrong') {
-      // Check Stockfish only for plausible tactical alternatives (capture/check) to avoid wasted compute.
       const prevFen = session.chess.fen();
       let isAlt = false;
       if (this.host.checkAlternative && outcome.san && (outcome.san.includes('x') || outcome.san.includes('+'))) {
         const expected = session.expectedUci;
         if (expected) {
           this.busy = true;
-          this.ui.showFeedback('Evaluating move…', 'neutral', 0);
+          this.ui.showFeedback('Checking move…', 'neutral', 0);
           isAlt = await session.verifyAlternative(from, to, promotion, this.host.checkAlternative);
           this.busy = false;
-          if (token !== this.demoAbort || !this.active) return;
+          if (token !== this.token || !this.active) return;
         }
       }
       if (isAlt && session.chess.fen() !== prevFen) {
         await this.host.animateMove(from, to, promotion, fast);
+        this.timeline.push({ fen: session.chess.fen(), lastFrom: from, lastTo: to, san: outcome.san, isPlayer: true });
+        this.navIndex = this.timeline.length - 1;
         this.host.highlightSquares({ lastFrom: from, lastTo: to });
+        this.syncStepper();
         this.finishPuzzle('Alternative winning move accepted!');
         return;
       }
+      this.host.clearSelection();
       this.host.playSound('wrong');
       this.host.highlightSquares({ wrong: to });
       this.ui.showFeedback(outcome.message, 'bad', 2200);
       return;
     }
 
-    // Correct, complete, or immediate checkmate alternative.
     this.busy = true;
     await this.host.animateMove(outcome.from!, outcome.to!, outcome.promotion, fast);
-    if (token !== this.demoAbort || !this.active) return;
+    if (token !== this.token || !this.active) return;
+    this.timeline.push({
+      fen: session.chess.fen(),
+      lastFrom: outcome.from,
+      lastTo: outcome.to,
+      san: outcome.san,
+      isPlayer: true,
+    });
+    this.navIndex = this.timeline.length - 1;
     this.host.highlightSquares({ lastFrom: outcome.from, lastTo: outcome.to });
+    this.syncStepper();
 
     if (outcome.kind === 'complete' || outcome.kind === 'alternative') {
       this.busy = false;
@@ -285,9 +396,8 @@ export class PuzzleController {
     });
     this.ui.showFeedback(outcome.message, 'ok', 1600);
 
-    // Automatically play the opponent's response after a crisp beat.
     this.replyTimer = window.setTimeout(async () => {
-      if (token !== this.demoAbort || !this.active || this.session !== session) return;
+      if (token !== this.token || !this.active || this.session !== session) return;
       const reply = session.applyOpponentReply();
       if (!reply) {
         this.busy = false;
@@ -295,8 +405,17 @@ export class PuzzleController {
         return;
       }
       await this.host.animateMove(reply.from, reply.to, reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
-      if (token !== this.demoAbort || !this.active) return;
+      if (token !== this.token || !this.active) return;
+      this.timeline.push({
+        fen: session.chess.fen(),
+        lastFrom: reply.from,
+        lastTo: reply.to,
+        san: reply.san,
+        isPlayer: false,
+      });
+      this.navIndex = this.timeline.length - 1;
       this.host.highlightSquares({ lastFrom: reply.from, lastTo: reply.to });
+      this.syncStepper();
       this.busy = false;
       if (session.isSolved) {
         this.finishPuzzle('Puzzle solved!');
@@ -348,6 +467,8 @@ export class PuzzleController {
   private triggerHint(): void {
     const session = this.session;
     if (!session || session.isFinished || this.busy) return;
+    // Snap back to live position if inspecting an earlier ply.
+    if (this.navIndex !== this.timeline.length - 1) this.stepTo(this.timeline.length - 1);
     const hint = session.getHint();
     if (!hint) return;
     this.host.playSound('hint');
@@ -358,15 +479,25 @@ export class PuzzleController {
   private retryCurrent(): void {
     const session = this.session;
     if (!session) return;
-    this.demoAbort++;
+    this.token++;
     clearTimeout(this.replyTimer);
     this.busy = false;
+    this.navMode = 'play';
     session.retry();
+    this.timeline = [
+      {
+        fen: session.chess.fen(),
+        lastFrom: session.setupMove.from,
+        lastTo: session.setupMove.to,
+      },
+    ];
+    this.navIndex = 0;
     this.ui.hideCompletion();
     this.ui.setControlsDisabled(false, false);
     this.host.clearHighlights();
     this.host.loadPosition(session.chess.fen(), session.playerColor);
     this.host.highlightSquares({ lastFrom: session.setupMove.from, lastTo: session.setupMove.to });
+    this.syncStepper();
     this.ui.updateHeader({
       objective: session.objective,
       playerColor: session.playerColor,
@@ -397,49 +528,53 @@ export class PuzzleController {
     await this.startPuzzle(this.progress.prefs.category, this.progress.prefs.difficulty);
   }
 
-  private async showSolution(): Promise<void> {
+  /** Enter manual step-by-step Solution inspection (no forced fast auto-animation). */
+  private showSolution(): void {
     const session = this.session;
     if (!session || this.busy) return;
-    const token = ++this.demoAbort;
+    this.token++;
     clearTimeout(this.replyTimer);
-    const remaining = session.revealSolution();
-    this.finishPuzzle(`Solution: ${session.solutionSan.join(' ')}`);
-    await this.playDemoMoves(remaining, token);
+    session.revealSolution();
+    this.timeline = this.buildSolutionTimeline(session);
+    this.navMode = 'solution';
+    this.navIndex = 0;
+    this.host.clearSelection();
+    this.host.loadPosition(this.timeline[0].fen, session.playerColor);
+    this.host.highlightSquares({ lastFrom: this.timeline[0].lastFrom, lastTo: this.timeline[0].lastTo });
+    this.syncStepper();
+    this.finishPuzzle('Use < and > (or Arrow keys) to step through the solution.');
   }
 
-  private async reviewSolution(): Promise<void> {
+  /** Review the solution line manually step-by-step from the start position. */
+  private reviewSolution(): void {
     const session = this.session;
     if (!session) return;
-    const token = ++this.demoAbort;
+    this.token++;
     clearTimeout(this.replyTimer);
-    const full = session.getFullSolution();
-    this.host.clearHighlights();
-    this.host.loadPosition(full.fen, session.playerColor);
-    await this.playDemoMoves(full.uciMoves, token);
-  }
-
-  private async playDemoMoves(uciList: string[], token: number): Promise<void> {
-    this.busy = true;
-    const fast = this.progress.prefs.reducedAnimations;
-    for (const uci of uciList) {
-      await new Promise((r) => setTimeout(r, fast ? 320 : 620));
-      if (token !== this.demoAbort || !this.active) return;
-      const from = uci.slice(0, 2);
-      const to = uci.slice(2, 4);
-      const promo = uci[4] as 'q' | 'r' | 'b' | 'n' | undefined;
-      await this.host.animateMove(from, to, promo, true);
-      if (token !== this.demoAbort || !this.active) return;
-      this.host.highlightSquares({ lastFrom: from, lastTo: to });
-    }
     this.busy = false;
+    this.timeline = this.buildSolutionTimeline(session);
+    this.navMode = 'solution';
+    // Step right to the first solution move when opening Review, keeping Back available.
+    this.navIndex = Math.min(1, this.timeline.length - 1);
+    this.ui.hideCompletion();
+    const step = this.timeline[this.navIndex];
+    this.host.clearSelection();
+    this.host.loadPosition(step.fen, session.playerColor);
+    if (step.lastFrom && step.lastTo) {
+      this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+    }
+    this.syncStepper();
+    this.ui.showFeedback('Step through with < and > or tap a move.', 'hint', 2800);
   }
 
   exit(): void {
-    this.demoAbort++;
+    this.token++;
     clearTimeout(this.replyTimer);
     this.busy = false;
     this.active = false;
     this.session = undefined;
+    this.timeline = [];
+    this.navIndex = 0;
     this.ui.hideAll();
     this.host.clearHighlights();
     this.host.onExitPuzzleMode();

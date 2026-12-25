@@ -544,6 +544,19 @@ Added a lazy-loaded chess puzzle platform built on the Lichess CC0 1.0 Public Do
 
 Validation: `npm run build` passed, 88/88 Node tests passed (including all 19,800 puzzles validated via `chess.js`), and Edge Playwright verified desktop (1280×720) and mobile (390×844) flows with 0 eager requests, 1 lazy shard fetched on Quick Puzzle, 0 overflow, and 0 console errors. Pushed to `feature/phase-14a-puzzles`; no merge or deploy.
 
+### 2026-12-26 | Phase 14A UX & difficulty follow-up
+
+Fixed all 6 reported puzzle issues on `feature/phase-14a-puzzles`:
+- Enabled reliable dragging via window-level `pointermove` tracking during active drags and visual piece lift (`y = 0.28`), restoring cleanly on release.
+- Fixed friendly piece re-selection in `chooseBoardMove()` by checking move legality before calling `submitMove()`, and clearing selection on wrong/illegal moves.
+- Added manual step-by-step navigation (`|<`, `<`, `>`, `>|`, Arrow/Home/End keys, clickable SAN move chips) replacing fast auto-animation in Solve/Review.
+- Overhauled mobile layout (48px bottom 6-slot icon+label dock, horizontal scrollable difficulty/preset rails, compact header, safe-area offset completion card above stepper, `390/390` exact width with 0 overflow).
+- Removed all raw total/per-category puzzle counts from the dashboard UI.
+- Rebuilt harder, sharply separated Lichess packs (`701,792` rows scanned, 44/44 buckets full, 19,800 validated puzzles, 900–3049, multi-move required for Advanced/Master): Beginner 900–1399 (med ~1120), Intermediate 1450–1849 (med ~1613), Advanced 1900–2299 (med ~2050), Master 2300+ (med ~2380–2460, max 3010).
+
+Validation: `npm run build` (`3.02s`), 89/89 Node tests (all 19,800 puzzles valid), and live Edge desktop/mobile checks passed with 0 errors and `390/390` mobile dashboard width.
+
+
 
 
 
