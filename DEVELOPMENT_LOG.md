@@ -525,3 +525,13 @@ Added two derived mesh sets, reproducible generation, adaptive board-level batch
 ### 2026-12-25 | Phase 13B Manhwa portrait memory
 
 Reuse at most two idle readback arrays per size, keep pending reads independent and cache model joint lookups. Production build and 83 tests passed. In Chromium software WebGL with the arena loop paused, 14 nonblank portrait pixel hashes matched Phase 13A (all six attackers and king in check, low and standard sizes). After this sequence retained readback arrays fell from 10,616,832 to 3,063,808 bytes. This excludes canvas, texture and render target memory. No physical FPS claim.
+
+### 2026-12-25 | Phase 13D voice performance
+
+Profiled the untouched Phase 13B voice pipeline and eliminated three measured bottlenecks without modifying `node_modules/` or Phase 12F command parsing:
+- Added a pre-roll circular buffer (~384 ms) and adaptive RMS silence gate in `public/voice/input.js`, plus a 16 kHz fast path, pre-endpoint tail flushing, post-endpoint cooldown, and `ready` notification on first frame so silence sends 0 chunks/sec without clipping soft consonants.
+- Moved `Float32Array` int16-range scaling (`* 32768`) into the AudioWorklet and transferred chunks directly to the Vosk worker in `src/voice/vosk.ts` (bypassing `vosk-browser`'s main-thread `buffer.map()` allocation and copy, with safe fallback), cached serialized grammar JSON, used `Set` lookups for files/ranks, and short-circuited unchanged `partialresult` callbacks.
+- Cached `hints()` and `positionKey()` by board revision in `src/ar/voice.ts`, and added optional `chunkSamples` / `performanceTier` batching (`1024` High, `2048` Medium/Low/AR) in `src/voice/speech.ts`, `src/voice/panel.ts`, and `src/game/WizardChessGame.ts`.
+
+Validation: `npm run build`, 83/83 Node tests (including 351 transcript cases at 100.00% / 0 wrong moves and 1,538 SAN/LAN round trips), and bundled `test-ar-voice-model.py` passed. In Edge on Iris Xe: silence and ambient-noise IPC dropped from 15.6–15.8 chunks/sec and 15.6 `partialresult`/sec (64 KB/s) to 0.0/sec (-100%), concurrent Stockfish silence IPC dropped from 39 chunks / 38 partials to 0, 5s-silence wake chunks dropped from 109–111 to 16–17 (-85%), and active-speech chunks across the 35-clip opening set fell from 1,241 to 606 (-51.2%) with identical 25/30 direct, 5 clarifications, 0 missed, 0 wrong. Under desktop Chromium 6× CPU throttling (NOT physical Redmi 11T testing): continuous 1024-sample streaming lost 3.36% FPS (P95 66.8→83.3 ms), while Phase 13D showed 0% FPS loss (P95 66.7→66.8 ms) and 0 chunks/sec during silence. Pushed to `perf/phase-13d-voice-performance`; no merge or deploy.
+
