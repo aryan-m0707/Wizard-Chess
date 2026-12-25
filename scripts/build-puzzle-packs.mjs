@@ -30,10 +30,10 @@ const OUT_DIR = path.resolve('public/puzzles');
 const PACKS_DIR = path.join(OUT_DIR, 'packs');
 
 const TIERS = [
-  { id: 'beginner', label: 'Beginner', min: 0, max: 1199 },
-  { id: 'intermediate', label: 'Intermediate', min: 1200, max: 1599 },
-  { id: 'advanced', label: 'Advanced', min: 1600, max: 1999 },
-  { id: 'master', label: 'Master', min: 2000, max: 4000 },
+  { id: 'beginner', label: 'Beginner', min: 900, max: 1399 },
+  { id: 'intermediate', label: 'Intermediate', min: 1450, max: 1849 },
+  { id: 'advanced', label: 'Advanced', min: 1900, max: 2299 },
+  { id: 'master', label: 'Master', min: 2300, max: 3500 },
 ];
 
 // Concrete categories (the 12th category "mixed" draws across these packs at runtime).
@@ -67,7 +67,7 @@ function getTier(rating) {
   for (const tier of TIERS) {
     if (rating >= tier.min && rating <= tier.max) return tier.id;
   }
-  return 'master';
+  return null;
 }
 
 function validatePuzzle(fen, movesStr, themeSet) {
@@ -268,6 +268,14 @@ function main() {
     const rawThemes = themesRaw.split(' ').filter(Boolean);
     const themeSet = new Set(rawThemes);
     const tierId = getTier(rating);
+    if (!tierId) return;
+    // Skip trivial 1-move puzzles in higher tiers so difficulty truly escalates.
+    const moveTokens = movesStr.trim().split(' ').filter(Boolean);
+    if ((tierId === 'advanced' || tierId === 'master') && moveTokens.length < 4) return;
+    if (tierId === 'intermediate' && moveTokens.length < 4 && !themeSet.has('defensiveMove')) {
+      // Allow occasional sharp 1-movers only for rare defensive puzzles.
+      if (Math.random() < 0.75) return;
+    }
 
     // Find the first matching concrete category whose bucket isn't full (prefer rarer categories first!).
     // Order: rare tactical motifs first so every category hits target without getting starved by middlegame/endgame.
