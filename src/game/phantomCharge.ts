@@ -8,14 +8,19 @@ import { cracks, ink, cream, sun, palette, noise, stroke, spike, type Brush, wor
 
 const { smoothstep: ease, clamp } = T.MathUtils;
 
-// Hand-cut K R A K ! lettering with an offset ink extrusion.
+// Cache the hand-cut K R A K ! Path2D once instead of rebuilding per frame.
+let krakPath: Path2D | null = null;
 function lettering(c: Brush, colors: typeof sun) {
-  const k = 'M0 4L14 2L11 25L27 0L43 -2L20 30L33 62L16 59L9 36L6 61L-6 64Z';
-  const word = new Path2D(k);
-  word.addPath(new Path2D(k),new DOMMatrix().translate(124,-3));
-  word.addPath(new Path2D('M43 2L71 -2L82 8L77 26L64 33L76 61L60 58L53 37L49 62L36 61ZM56 13L55 23L65 19L67 10Z'
-    +'M74 65L101 -4L118 -6L117 57L102 61L104 45L94 47L89 59ZM99 33L106 31L107 14Z'
-    +'M169 -6L190 -11L171 37L160 41ZM158 48L171 43L168 57L153 60Z'));
+  if (!krakPath) {
+    const k = 'M0 4L14 2L11 25L27 0L43 -2L20 30L33 62L16 59L9 36L6 61L-6 64Z';
+    const word = new Path2D(k);
+    word.addPath(new Path2D(k),new DOMMatrix().translate(124,-3));
+    word.addPath(new Path2D('M43 2L71 -2L82 8L77 26L64 33L76 61L60 58L53 37L49 62L36 61ZM56 13L55 23L65 19L67 10Z'
+      +'M74 65L101 -4L118 -6L117 57L102 61L104 45L94 47L89 59ZM99 33L106 31L107 14Z'
+      +'M169 -6L190 -11L171 37L160 41ZM158 48L171 43L168 57L153 60Z'));
+    krakPath = word;
+  }
+  const word = krakPath;
   c.lineJoin = 'round';
   c.strokeStyle = ink;
   c.translate(-3,6);
@@ -116,7 +121,8 @@ export class InkCapture {
     c.fillRect(-10,-height,width+10,height*2);
     c.fillStyle = this.dots ?? ink;
     c.fillRect(-10,-height,width+10,height*2);
-    for (let i=0;i<84;i++) {
+    const rays = this.low ? 36 : 84;
+    for (let i=0;i<rays;i++) {
       const at = (noise(i)-.5)*height*1.7;
       const len = width*(.14+noise(i+37)*.25+.05*Math.cos(i+t*17));
       const left = i%2 === 0;
@@ -149,9 +155,11 @@ export class InkCapture {
       }
       c.restore();
     }
-    c.shadowColor = ink;
-    c.shadowOffsetX = first ? -6 : 5;
-    c.shadowOffsetY = 4;
+    if (!this.low) {
+      c.shadowColor = ink;
+      c.shadowOffsetX = first ? -6 : 5;
+      c.shadowOffsetY = 4;
+    }
     c.drawImage(portrait,-size*.5,-size*.66,size,size);
     c.restore();
   }

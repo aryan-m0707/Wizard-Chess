@@ -10,24 +10,36 @@ import type { WizardMaterials } from './materials';
 export class InkOutput extends OutputPass {
   private readonly classic = this.material.fragmentShader;
   private readonly texel = new T.Vector2();
+  private mode: 'off' | 'medium' | 'high' = 'off';
 
   override setSize(width: number, height: number) {
     this.texel.set(1 / width, 1 / height);
   }
 
-  configure(composer: EffectComposer, enabled: boolean) {
+  configure(composer: EffectComposer, enabled: boolean, detail: 'medium' | 'high' = 'high') {
+    const next: 'off' | 'medium' | 'high' = enabled ? detail : 'off';
     const buffer = composer.readBuffer;
-    if (enabled === !!buffer.depthTexture) return;
+    if (next === this.mode && enabled === !!buffer.depthTexture) return;
+    this.mode = next;
     // This is always the final pass to screen. Keep the depth attachment on
     // the same buffer between frames, including when bloom is bypassed.
     this.needsSwap = false;
-    buffer.dispose();
-    buffer.depthTexture = enabled ? new T.DepthTexture(buffer.width, buffer.height) : null;
+    if (enabled !== !!buffer.depthTexture) {
+      buffer.dispose();
+      buffer.depthTexture = enabled ? new T.DepthTexture(buffer.width, buffer.height) : null;
+    }
     this.material.uniforms.sceneDepth = { value: buffer.depthTexture };
     this.material.uniforms.texel = { value: this.texel };
-    this.material.fragmentShader = enabled ? this.classic
-      .replace('uniform sampler2D tDiffuse;', 'uniform highp sampler2D tDiffuse, sceneDepth; uniform vec2 texel;')
-      .replace('// tone mapping', `
+    const sampleBlock = detail === 'medium' ? `
+        float here = texture2D(sceneDepth,vUv).r;
+        float a = texture2D(sceneDepth,vUv+vec2(texel.x,0.)).r;
+        float b = texture2D(sceneDepth,vUv+vec2(0.,texel.y)).r;
+        float dz = max(abs(here-a), abs(here-b));
+        float ink = smoothstep(.007,.034,dz/max(.0001,1.-here));
+        ink *= smoothstep(.0015,.004,1.-here);
+        float fire = smoothstep(1.1,2.3,max(gl_FragColor.r,gl_FragColor.b));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(.005,.002,.014),ink*.76*(1.-fire));
+      ` : `
         vec2 dx = vec2(texel.x,0.);
         vec2 dy = vec2(0.,texel.y);
         float here = texture2D(sceneDepth,vUv).r;
@@ -38,7 +50,10 @@ export class InkOutput extends OutputPass {
         ink *= smoothstep(.0015,.004,1.-here);
         float fire = smoothstep(1.1,2.3,max(gl_FragColor.r,gl_FragColor.b));
         gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(.005,.002,.014),ink*.79*(1.-fire));
-      `) : this.classic;
+      `;
+    this.material.fragmentShader = enabled ? this.classic
+      .replace('uniform sampler2D tDiffuse;', 'uniform highp sampler2D tDiffuse, sceneDepth; uniform vec2 texel;')
+      .replace('// tone mapping', sampleBlock) : this.classic;
     this.material.needsUpdate = true;
   }
 }
@@ -66,7 +81,7 @@ const figure = `
   vec3 glint = vec3(.77,.88,1.);
 `;
 
-const armor = figure + printScreen + `
+const armor = figure + `
   vec3 enamel = mix(inkShade,inkMid,shade);
   enamel = mix(enamel,inkLight,lightBand);
   enamel += shine*inkLight*.21;
@@ -75,7 +90,9 @@ const armor = figure + printScreen + `
   float direct = dot(totalDiffuse,vec3(.3,.6,.1));
   enamel *= .80 + .28*clamp(grain*inkGain,0.,1.5);
   enamel *= .68 + .42*smoothstep(.16,.62,direct*inkGain);
-  enamel *= 1. - (.31*hatch+.18*dots)*(1.-lightBand);
+  if (lightBand < 0.99) {` + printScreen + `
+    enamel *= 1. - (.31*hatch+.18*dots)*(1.-lightBand);
+  }
   outgoingLight = enamel + min(outgoingLight*.095,vec3(.17)) + glint*flash*.28;
   outgoingLight += edge*mix(inkRim,glint,shade)*(.32+.13*shade);
   outgoingLight = mix(outgoingLight,vec3(.004,.003,.014),outline*.94);
@@ -88,7 +105,7 @@ const metal = figure + `
   outgoingLight = mix(outgoingLight,vec3(.009,.004,.015),outline*.87);
 `;
 
-const tile = printScreen + `
+const tile = `
   // Hairline frame with clipped corners. Derivative coverage fades at a distance.
   vec2 inset = .5-abs(vMapUv-.5);
   float seam = min(min(inset.x,inset.y),.707*(inset.x+inset.y-.082));
@@ -99,19 +116,23 @@ const tile = printScreen + `
   vec3 marble = mix(inkShade,inkLight,lit);
   marble *= .72+.35*clamp(relief,0.,1.);
   outgoingLight = marble*.78 + outgoingLight*.22;
-  outgoingLight *= 1.-(.15*dots+.12*hatch)*(1.-lit);
+  if (lit < 0.99) {` + printScreen + `
+    outgoingLight *= 1.-(.15*dots+.12*hatch)*(1.-lit);
+  }
   outgoingLight = mix(outgoingLight,inkMid,line*.56*(1.-smoothstep(.015,.05,pixel)));
 `;
 
 // Parameterized stylized shadow banding & halftone glazing for all 4 playable arenas.
-const arenaStone = printScreen + `
+const arenaStone = `
   float washLight = dot(outgoingLight,vec3(.3,.6,.1));
   float facet = smoothstep(.036,.049,washLight);
   float windowLight = smoothstep(.105,.14,washLight);
   vec3 glaze = mix(inkShade,inkMid,facet);
   glaze = mix(glaze,inkLight,windowLight);
   outgoingLight = outgoingLight*vec3(inkGain*.33+.34,.48,.62) + glaze*.52;
-  outgoingLight *= 1.-(.15*hatch+.11*dots)*(1.-windowLight);
+  if (windowLight < 0.99) {` + printScreen + `
+    outgoingLight *= 1.-(.15*hatch+.11*dots)*(1.-windowLight);
+  }
 `;
 
 type Palette = [shadow: number, mid: number, light: number, rim?: number, gain?: number];

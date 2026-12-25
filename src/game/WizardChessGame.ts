@@ -1084,7 +1084,7 @@ export class WizardChessGame {
     const ink = !!this.finish && tier !== 'low' && this.renderer.extensions.has('EXT_color_buffer_float');
     this.useComposer = this.useBloom || ink;
     this.bloomPass.enabled = this.useBloom;
-    this.output.configure(this.composer, ink);
+    this.output.configure(this.composer, ink, tier === 'high' ? 'high' : 'medium');
     const w = this.useComposer ? this.canvas.width : 1;
     const h = this.useComposer ? this.canvas.height : 1;
     if (forceComposer || this.composer.readBuffer.width !== w || this.composer.readBuffer.height !== h) {

@@ -10,7 +10,8 @@ export class InkPortraits {
   private readonly pending = new Set<string>();
   private readonly models = new Map<string,NonNullable<ReturnType<typeof pieceAssets.clonePieceScene>>>();
   private readonly rest = new WeakMap<T.Object3D,T.Euler>();
-  private readonly targets = new Map<number,T.WebGLRenderTarget>();
+  private readonly targets = new Map<string,T.WebGLRenderTarget>();
+  private readonly scratchClear = new T.Color();
   // Only idle pixel buffers live here. Concurrent fighters need separate storage
   // until their asynchronous GPU readbacks and canvas uploads have finished.
   private readonly buffers = new Map<number, Uint8Array<ArrayBuffer>[]>();
@@ -54,10 +55,12 @@ export class InkPortraits {
     const renderer = this.renderer;
     const knight = attacking && type === 'n';
     const size = low ? 320 : attacking || warning ? 576 : 416;
-    let target = this.targets.get(size);
+    const samples = low ? 0 : 2;
+    const targetKey = size + ':' + samples;
+    let target = this.targets.get(targetKey);
     if (!target) {
-      target = new T.WebGLRenderTarget(size,size,{ colorSpace:T.SRGBColorSpace, samples: 2 });
-      this.targets.set(size,target);
+      target = new T.WebGLRenderTarget(size,size,{ colorSpace:T.SRGBColorSpace, samples });
+      this.targets.set(targetKey,target);
     }
     let idle = this.buffers.get(size);
     if (!idle) this.buffers.set(size, idle = []);
@@ -67,7 +70,7 @@ export class InkPortraits {
       if (!this.disposed && idle.length < 2 && pixels.byteLength === size * size * 4) idle.push(pixels);
     };
     const old = renderer.getRenderTarget();
-    const clear = renderer.getClearColor(new T.Color());
+    const clear = renderer.getClearColor(this.scratchClear);
     const alpha = renderer.getClearAlpha();
     const shadow = renderer.shadowMap.needsUpdate;
     this.stage.add(scene);
