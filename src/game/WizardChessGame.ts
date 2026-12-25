@@ -178,6 +178,18 @@ const PIECE_SILHOUETTE_PATHS: Record<PieceType, string> = {
 
 // Only reduce the glow pyramid. The scene and output retain the requested resolution.
 class ScaledBloomPass extends UnrealBloomPass {
+  constructor(...args: ConstructorParameters<typeof UnrealBloomPass>) {
+    super(...args);
+    // r174 reads bright into horizontal[0] before writing vertical[0].
+    // Both images have the same extent and never need to coexist.
+    this.renderTargetBright.dispose();
+    this.renderTargetBright = this.renderTargetsVertical[0];
+    // These full-screen filters only read color. Keep scene depth for InkOutput.
+    for (const target of [...this.renderTargetsHorizontal, ...this.renderTargetsVertical]) {
+      target.depthBuffer = false;
+    }
+  }
+
   override setSize(width: number, height: number): void {
     // Keep native bloom through 1080p. Limit bandwidth on high-DPI screens.
     const factor = Math.min(1, Math.sqrt((1920 * 1080) / (width * height)));
@@ -324,6 +336,7 @@ export class WizardChessGame {
   private currentFps = 60;
   private shadowDirty = true;
   private shadowIdleCounter = 0;
+  private lastShadowTime = -Infinity;
   private modalThrottleCounter = 0;
   private contextLost = false;
   private isDiscreteGpu = false;
@@ -525,6 +538,9 @@ export class WizardChessGame {
     this.scene.add(this.board.group);
     this.scene.add(this.piecesGroup);
     this.scene.add(this.pieceInstances.group);
+    // Three updates world matrices before this hook, ahead of both shadow
+    // and color submission. Avoid a second walk of the entire articulated tree.
+    this.scene.onBeforeRender = () => this.pieceInstances.syncFromGroup(this.piecesGroup);
     this.scene.add(this.ghostGroup);
     this.scene.add(this.vfx.group);
 
@@ -3976,9 +3992,6 @@ export class WizardChessGame {
       this.ghostRig.root.position.y = 0.08 + Math.sin(elapsed * 5.0) * 0.04;
     }
 
-    this.piecesGroup.updateMatrixWorld(true);
-    this.pieceInstances.syncFromGroup(this.piecesGroup);
-
     // Slow, controlled cinematic camera drift while Main Menu is open
     if (this.mainMenuOpen && (!this.camTween || !this.camTween.active) && !this.prefs.reducedMotion) {
       const angle = elapsed * 0.09;
@@ -4083,15 +4096,15 @@ export class WizardChessGame {
 
     const renderFrame = () => {
       if (this.renderer.shadowMap.enabled) {
-        if (this.shadowDirty || this.isAnimating || this.isEndingCinematic || this.isDraggingPiece) {
+        // Idle breathing needs no more than eight shadow refreshes per
+        // second on touch devices. Moves and direct manipulation stay live.
+        const live = this.shadowDirty || this.isAnimating || this.isEndingCinematic || this.isDraggingPiece;
+        if (live || (++this.shadowIdleCounter >= 4 &&
+            (!this.isCoarseTouch || elapsed - this.lastShadowTime >= .125))) {
           this.renderer.shadowMap.needsUpdate = true;
           this.shadowDirty = false;
           this.shadowIdleCounter = 0;
-        } else {
-          this.shadowIdleCounter = (this.shadowIdleCounter + 1) % 4;
-          if (this.shadowIdleCounter === 0) {
-            this.renderer.shadowMap.needsUpdate = true;
-          }
+          this.lastShadowTime = elapsed;
         }
       }
       this.renderer.info.reset();
