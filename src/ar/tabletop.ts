@@ -367,7 +367,8 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       const text = !tracking ? 'Tracking lost' :
         (placed ? 'Tracked' : 'Scanning')+' · '+table.battle.quality.tier+
         (count ? ' · '+Math.round(count*1000/elapsed)+' FPS · p95 '+ms(timings[Math.ceil(count*.95)-1])+
-          ' · '+renderer.info.render.calls+' draws · Voice '+ms(voice.latencyMs)+' · AI '+ms(play.searchMs) : '');
+          ' · '+renderer.info.render.calls+' draws · L'+table.geometryLevel+
+          ' · '+Math.round(renderer.info.render.triangles/1000)+'k tris · Voice '+ms(voice.latencyMs)+' · AI '+ms(play.searchMs) : '');
       if (perf.textContent !== text) perf.textContent = text;
       perf.hidden = false;
       elapsed = count = 0;
@@ -413,7 +414,8 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
         yaw = Math.atan2(eye.x - placement.point.x, eye.z - placement.point.z);
       }
     }
-    if (table.root.visible) table.update(time, viewer.transform.matrix, viewer.views.length === 1 ? viewer.views[0] : undefined);
+    if (table.root.visible) table.update(time, viewer.transform.matrix, viewer.views.length === 1 ? viewer.views[0] : undefined,
+      renderer.getRenderTarget()?.height ?? renderer.domElement.height);
     renderer.info.reset();
     renderer.render(table.scene, camera);
   };

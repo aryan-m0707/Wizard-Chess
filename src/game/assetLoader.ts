@@ -1,3 +1,4 @@
+import type { GeometryLevel } from './geometryLod';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -330,67 +331,77 @@ class PieceAssetRegistry {
     return royal;
   }
 
-  public async preloadAll(onProgress?: (loaded: number, total: number) => void): Promise<void> {
+  public baseLevel: GeometryLevel = 0;
+
+  private async readModel(key: string, type: PieceType, level: GeometryLevel, loader: GLTFLoader, signal?: AbortSignal) {
+    const base = '/assets/models/chess/';
+    const url = base + (level ? 'lod' + level + '/' : '') + key + '.glb';
+    const resp = await fetch(url, {signal});
+    if (!resp.ok || resp.headers.get('content-type')?.includes('text/html')) throw Error(url);
+    // Texture URIs in all variants are relative to the unchanged masters.
+    const gltf = await loader.parseAsync(await resp.arrayBuffer(), base);
+    const root = gltf.scene;
+    root.traverse(obj => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const canonical = (m: THREE.Material) => this.pieceMaterial(m, type, mesh.name);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(canonical) : canonical(mesh.material);
+    });
+    optimizeArticulatedHierarchy(root);
+    const box = new THREE.Box3().setFromObject(root);
+    const parts = extractPartTemplates(root);
+    if (!parts.length) throw Error('Empty model ' + key);
+    return {scene: root, animations: gltf.animations, height: Math.max(0.6, box.max.y-box.min.y), parts};
+  }
+
+  public preloadAll(level: GeometryLevel = 0): Promise<void> {
     if (this.preloadPromise) return this.preloadPromise;
-
-    const entries: Array<{ color: PieceColor; type: PieceType }> = [];
-    for (const color of ALL_COLORS) {
-      for (const type of ALL_PIECE_TYPES) {
-        entries.push({ color, type });
-      }
-    }
-
-    let done = 0;
-    const total = entries.length;
-
-    this.preloadPromise = Promise.all(
-      entries.map(async ({ color, type }) => {
-        const key = this.getKey(color, type);
-        const url = `/assets/models/chess/${key}.glb`;
+    this.baseLevel = level;
+    this.preloadPromise = Promise.all(ALL_COLORS.flatMap(color => ALL_PIECE_TYPES.map(async type => {
+      const key = this.getKey(color, type);
+      for (const choice of level ? [level, 0] as const : [0] as const) {
         try {
-          const resp = await fetch(url, { method: 'GET' });
-          if (!resp.ok) return;
-          const ct = resp.headers.get('content-type') || '';
-          if (ct.includes('text/html')) return;
-
-          const buffer = await resp.arrayBuffer();
-          const gltf = await this.loader.parseAsync(buffer, '/assets/models/chess/');
-
-          const root = gltf.scene;
-          // Deduplicate materials by name across all GLBs so duplicate slots merge cleanly
-          root.traverse((obj) => {
-            const mesh = obj as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            if (Array.isArray(mesh.material)) {
-              mesh.material = mesh.material.map(m => this.pieceMaterial(m, type, mesh.name));
-            } else if (mesh.material) {
-              mesh.material = this.pieceMaterial(mesh.material, type, mesh.name);
-            }
-          });
-
-          // Merge static sub-meshes per articulated bone/node using canonicalized materials
-          optimizeArticulatedHierarchy(root);
-
-          const box = new THREE.Box3().setFromObject(root);
-          const height = Math.max(0.6, box.max.y - box.min.y);
-          const parts = extractPartTemplates(root);
-
-          this.cache.set(key, {
-            scene: root,
-            animations: gltf.animations ?? [],
-            height,
-            parts,
-          });
+          this.cache.set(key, await this.readModel(key, type, choice, this.loader));
+          return;
         } catch (err) {
-          console.warn(`[AssetRegistry] Skipping ${url}:`, err);
-        } finally {
-          done += 1;
-          onProgress?.(done, total);
+          console.warn('[AssetRegistry] Failed to load', key, choice, err);
         }
-      })
-    ).then(() => undefined);
-
+      }
+      // createWizardPiece retains its procedural fallback.
+    }))).then(() => undefined);
     return this.preloadPromise;
+  }
+
+  public primaryParts() {
+    return new Map(Array.from(this.cache, ([key, model]) => [key, model.parts]));
+  }
+
+  // A pool owns its alternate buffers, never the shared rig or its materials.
+  // Avoid decoding textures again for a geometry-only change.
+  public async alternateParts(level: GeometryLevel, signal: AbortSignal) {
+    if (level === this.baseLevel) return this.primaryParts();
+    const loader = new GLTFLoader().register(parser => ({
+      name: 'reuse-piece-finishes',
+      loadMaterial: async index => {
+        const name = parser.json.materials[index].name;
+        if (!this.sharedMaterialsByName.has(name)) throw Error('Unknown finish ' + name);
+        const slot = new THREE.MeshStandardMaterial();
+        slot.name = name;
+        return slot;
+      },
+    }));
+    const parts = new Map<string, PieceMeshPartTemplate[]>();
+    for (const [key, original] of this.cache) {
+      if (signal.aborted) throw new Error('Geometry request cancelled');
+      const model = await this.readModel(key, key[2] as PieceType, level, loader, signal);
+      if (model.parts.length !== original.parts.length || model.parts.some((part,i) =>
+        part.nodeName !== original.parts[i].nodeName || part.material !== original.parts[i].material ||
+        !part.localMatrix.equals(original.parts[i].localMatrix))) throw Error('Unexpected rig for ' + key);
+      parts.set(key, model.parts);
+      // Yield between decodes. Never stall the render loop on the whole set.
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    return parts;
   }
 
   public clonePieceScene(color: PieceColor, type: PieceType): { scene: THREE.Group; height: number } | null {

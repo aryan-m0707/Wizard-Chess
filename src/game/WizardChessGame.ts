@@ -11,6 +11,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { EngineStatus, StockfishEngineController } from './ai';
 import { PieceAnimator } from './animations';
+import { initialLevel, piecePixels } from './geometryLod';
 import { pieceAssets } from './assetLoader';
 import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
@@ -724,7 +725,7 @@ export class WizardChessGame {
 
   private async initAssetsAndStart(): Promise<void> {
     this.showLoading(this.prefs.environment);
-    await Promise.all([pieceAssets.preloadAll(), this.installArena(this.prefs.environment)]);
+    await Promise.all([pieceAssets.preloadAll(initialLevel(this.effectiveQuality)), this.installArena(this.prefs.environment)]);
     this.board.setCathedralEnvironmentActive(true);
     this.pieceInstances.initFromAssets(this.renderer.extensions.has('WEBGL_multi_draw'));
     this.assetsReady = true;
@@ -4139,6 +4140,7 @@ export class WizardChessGame {
         frameMs: Number(avgMs),
         quality: this.prefs.quality,
         effectiveQuality: this.effectiveQuality,
+        geometryLevel: this.pieceInstances.level,
         pieceCount: this.pieceRigs.size,
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
@@ -4151,12 +4153,21 @@ export class WizardChessGame {
         (window as unknown as { __WIZARD_CHESS_DEBUG__?: unknown }).__WIZARD_CHESS_DEBUG__ = stats;
       }
       this.updateAutoQuality(this.currentFps, p95Ms, elapsed);
+      if (!this.isAnimating && !this.isEndingCinematic && !this.isDraggingPiece &&
+          !this.camTween?.active && !this.pendingTier && !this.mainMenuOpen && !this.appEl.inert) {
+        const height = piecePixels(this.canvas.height, this.camera.projectionMatrix.elements[5],
+          this.camera.position.distanceTo(this.controls.target));
+        if (this.pieceInstances.adapt(this.effectiveQuality, height, this.currentFps, elapsed * 1000)) {
+          this.shadowDirty = true;
+          this.skipFrameSample = true;
+        }
+      }
 
       if (this.prefs.showPerfOverlay) {
         this.perfFpsEl.textContent = String(stats.fps);
         this.perfMsEl.textContent = `${avgMs} ms`;
         this.perfCallsEl.textContent = String(stats.drawCalls);
-        this.perfTrisEl.textContent = `${(stats.triangles / 1000).toFixed(1)}k`;
+        this.perfTrisEl.textContent = `${(stats.triangles / 1000).toFixed(1)}k L${stats.geometryLevel}`;
         this.perfMemEl.textContent = `${stats.geometries}g / ${stats.textures}t`;
       }
     }

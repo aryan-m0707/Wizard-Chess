@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Chess, Move, Square } from 'chess.js';
+import { piecePixels } from '../game/geometryLod';
 import { pieceAssets } from '../game/assetLoader';
 import { WizardBoard } from '../game/board';
 import type { WizardMaterials } from '../game/materials';
@@ -46,6 +47,9 @@ export class TableScene {
   notify = () => {};
   private disposed = false;
   private idleAt = 0;
+  get geometryLevel() { return this.pool.level; }
+  private sampleStart = 0;
+  private sampleFrames = 0;
   private readonly frustum = new T.Frustum();
   private readonly viewProjection = new T.Matrix4();
   private readonly batches: T.BatchedMesh[] = [];
@@ -60,20 +64,13 @@ export class TableScene {
     }
     // Material.clone retains the cached texture maps without copying live
     // Manhwa shader hooks. Never mutate the user's selected finish.
-    const clean = (material: T.Material) => {
-      if (!this.finishes.has(material)) this.finishes.set(material, material.clone());
-      return this.finishes.get(material)!;
-    };
     const boardMats = {...mats};
     for (const key of ['lightTile', 'darkTile', 'boardFrame'] as const) {
-      Object.assign(boardMats, {[key]: clean(mats[key])});
+      Object.assign(boardMats, {[key]: this.clean(mats[key])});
     }
     this.board = new WizardBoard(boardMats, true);
     this.pool.initFromAssets(multiDraw);
-    for (const mesh of this.pool.group.children) {
-      if (mesh instanceof T.BatchedMesh) this.batches.push(mesh);
-      if (mesh instanceof T.Mesh) mesh.material = clean(mesh.material);
-    }
+    this.bindPool();
     this.root.add(this.board.group, this.pool.group, this.shadow);
     this.root.visible = this.reticle.visible = false;
     this.scene.environment = env;
@@ -86,6 +83,20 @@ export class TableScene {
     this.sync();
     this.highlight();
     this.battle = new Battle(this.root, effects, reduced);
+  }
+
+  private clean(material: T.Material) {
+    if (!this.finishes.has(material)) this.finishes.set(material, material.clone());
+    return this.finishes.get(material)!;
+  }
+
+  private bindPool() {
+    this.batches.length = 0;
+    this.culling = true;
+    for (const mesh of this.pool.group.children) {
+      if (mesh instanceof T.BatchedMesh) this.batches.push(mesh);
+      if (mesh instanceof T.Mesh) mesh.material = this.clean(mesh.material);
+    }
   }
 
   place(point: T.Vector3, yaw: number) {
@@ -215,7 +226,25 @@ export class TableScene {
   }
   private readonly projection = new T.Matrix4();
 
-  update(time: number, viewer: Float32Array, view?: XRView) {
+  update(time: number, viewer: Float32Array, view?: XRView, height = 0) {
+    if (!this.sampleStart || time - this.sampleStart > 2000 || this.busy) {
+      this.sampleStart = time;
+      this.sampleFrames = 0;
+    } else {
+      this.sampleFrames++;
+    }
+    if (time - this.sampleStart >= 500) {
+      const fps = this.sampleFrames * 1000 / (time - this.sampleStart);
+      this.sampleStart = time;
+      this.sampleFrames = 0;
+      const distance = Math.hypot(viewer[12]-this.root.position.x, viewer[13]-this.root.position.y,
+        viewer[14]-this.root.position.z);
+      const pixels = piecePixels(height, view?.projectionMatrix[5] ?? 1, distance, this.root.scale.x);
+      if (this.pool.adapt(this.battle.quality.tier, pixels, fps, time)) {
+        this.bindPool();
+        this.pool.syncFromGroup(this.proxies);
+      }
+    }
     this.updateCulling(view);
     this.battle.frame(time, viewer, this.busy);
     if (!this.busy && (this.reduced || time < this.idleAt)) return;

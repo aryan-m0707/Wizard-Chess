@@ -1,3 +1,4 @@
+import { GeometryPolicy, type GeometryLevel, type GeometryTier } from './geometryLod';
 import * as THREE from 'three';
 import { PieceMeshPartTemplate, pieceAssets } from './assetLoader';
 import { PieceColor, PieceRig, PieceType } from './types';
@@ -31,7 +32,54 @@ export class PieceInstancePool {
   private readonly tmpMatrix = new THREE.Matrix4();
   private initialized = false;
 
+  private readonly policy = new GeometryPolicy();
+  private multiDraw = false;
+  public level = pieceAssets.baseLevel;
+  private request?: AbortController;
+  private requestedLevel?: GeometryLevel;
+  private pending?: {level: GeometryLevel; parts: Map<string, PieceMeshPartTemplate[]>};
+  private retryAt = 0;
+
   public initFromAssets(multiDraw: boolean): void {
+    if (this.initialized) return;
+    this.level = pieceAssets.baseLevel;
+    this.multiDraw = multiDraw;
+    this.install(pieceAssets.primaryParts());
+  }
+
+  // Only called at safe, idle boundaries. Keep the previous batch alive while
+  // loading, and recheck the requested tier before changing any visible mesh.
+  public adapt(tier: GeometryTier, pixels: number, fps: number, now: number): boolean {
+    if (!this.initialized || now < this.retryAt) return false;
+    const next = this.policy.sample(this.level, tier, pixels, fps, now);
+    if (this.pending && this.pending.level !== next) this.pending = undefined;
+    if (this.request && this.requestedLevel !== next) this.request.abort();
+    if (next === this.level || this.request) return false;
+    if (!this.pending) {
+      this.requestedLevel = next;
+      const controller = this.request = new AbortController();
+      void pieceAssets.alternateParts(next, controller.signal).then(parts => {
+        if (!controller.signal.aborted) this.pending = {level: next, parts};
+      }).catch(error => {
+        if (!controller.signal.aborted) {
+          console.warn('Keeping current chess geometry', error);
+          this.retryAt = now + 60000;
+        }
+      }).finally(() => {
+        if (controller === this.request) this.request = undefined;
+      });
+      return false;
+    }
+    const {parts} = this.pending;
+    this.pending = undefined;
+    this.release();
+    this.install(parts);
+    this.level = next;
+    this.policy.committed(now);
+    return true;
+  }
+
+  private install(models: Map<string, PieceMeshPartTemplate[]>) {
     if (this.initialized) return;
     this.initialized = true;
 
@@ -39,14 +87,14 @@ export class PieceInstancePool {
     for (const color of COLORS) {
       for (const type of INSTANCED_TYPES) {
         const key = `${color}_${type}`;
-        const cached = pieceAssets.getCached(color, type);
-        if (!cached || cached.parts.length === 0) continue;
+        const parts = models.get(key);
+        if (!parts?.length) continue;
 
         const capacity = type === 'k' ? 1 : type === 'p' ? 8 : 10;
         const pool: PieceTypePool = { slots: [], capacity, active: 0 };
         this.pools.set(key, pool);
-        for (const part of cached.parts) {
-          if (multiDraw && !part.material.transparent) {
+        for (const part of parts) {
+          if (this.multiDraw && !part.material.transparent) {
             const list = groups.get(part.material) ?? [];
             list.push({ part, pool });
             groups.set(part.material, list);
@@ -165,6 +213,16 @@ export class PieceInstancePool {
   }
 
   public dispose(): void {
+    this.request?.abort();
+    this.request = undefined;
+    this.pending = undefined;
+    this.release();
+  }
+
+  private release() {
+    if (this.level !== pieceAssets.baseLevel) {
+      for (const pool of this.pools.values()) for (const slot of pool.slots) slot.part.geometry.dispose();
+    }
     for (const mesh of this.group.children) {
       if (mesh instanceof THREE.BatchedMesh || mesh instanceof THREE.InstancedMesh) mesh.dispose();
     }

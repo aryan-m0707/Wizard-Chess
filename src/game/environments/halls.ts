@@ -60,7 +60,7 @@ function vault(
   h.section = 'Groin vault';
   const crown = (t: number) => spring + rise * Math.sqrt(Math.max(0, 1 - t * t));
   const web = h.shape('web', () => {
-    const n = h.quality === 'low' ? 16 : 32;
+    const n = h.quality === 'low' ? 16 : h.quality === 'medium' ? 24 : 32;
     const geometry = new T.PlaneGeometry(2, 2, n, n);
     const pos = geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -147,7 +147,9 @@ function rose(h: Hall, at: XYZ, r: number) {
 
 function banner(h: Hall, x: number, y: number, z: number, w: number, height: number) {
   const cloth = h.shape('silk', () => {
-    const geo = new T.PlaneGeometry(1, 1, 32, 10);
+    // Four folds across the width. Vertical phase changes by only one radian.
+    const geo = h.quality === 'high' ? new T.PlaneGeometry(1, 1, 32, 10)
+      : new T.PlaneGeometry(1, 1, h.quality === 'low' ? 20 : 24, 5);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i),
@@ -289,10 +291,13 @@ function observatory(h: Hall) {
     h.ring('astral', [0, 0, 0], 1.79, 0.064);
     h.ring('bronze', [0, 0, 0], 2.03, 0.039);
     h.plane('dial', [0, 0, 0.1], 5.92, 5.92);
+    // The eight satellites are a tenth of the eclipse diameter.
+    const satellite = h.quality === 'high' ? orb : h.shape('satellite',
+      () => new T.SphereGeometry(1, h.quality === 'low' ? 12 : 20, h.quality === 'low' ? 8 : 12));
     for (let i = 0; i < 8; i++) {
       const t = (i * pi) / 4;
       h.add(
-        orb,
+        satellite,
         i % 2 ? 'bronze' : 'astral',
         [4.48 * Math.cos(t), 4.48 * Math.sin(t), 0],
         [0.18, 0.18, 0.18]
