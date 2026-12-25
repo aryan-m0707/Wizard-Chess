@@ -25,12 +25,12 @@ export const english: Lexicon = {
     e: 'e', ee: 'e', echo: 'e',
     f: 'f', eff: 'f', foxtrot: 'f',
     g: 'g', gee: 'g', ji: 'g', golf: 'g',
-    h: 'h', aitch: 'h', haitch: 'h', hach: 'h', hotel: 'h',
+    h: 'h', aitch: 'h', haitch: 'h', hach: 'h', age: 'h', hotel: 'h',
   },
   ranks: {
-    one: '1', won: '1', two: '2', too: '2', to: '2', three: '3', tree: '3', free: '3', threee: '3',
-    four: '4', for: '4', fore: '4', five: '5', faiv: '5', six: '6', siks: '6', sic: '6',
-    seven: '7', eight: '8', ate: '8',
+    one: '1', won: '1', two: '2', too: '2', to: '2', tu: '2', three: '3', tree: '3', free: '3', threee: '3',
+    four: '4', for: '4', fore: '4', five: '5', faiv: '5', fife: '5', six: '6', siks: '6', sic: '6', sics: '6',
+    seven: '7', eight: '8', ate: '8', ait: '8',
   },
   pieces: {
     k: 'k', king: 'k', q: 'q', queen: 'q', r: 'r', rook: 'r', rukh: 'r',
@@ -43,8 +43,10 @@ export const english: Lexicon = {
   castles: {
     castle: 'either', 'castle kingside': 'short', 'castle king side': 'short',
     'short castle': 'short', 'castle short': 'short', 'kingside castle': 'short',
+    'short castling': 'short', 'oh oh': 'short', 'o o': 'short', 'double oh': 'short', 'zero zero': 'short',
     'castle queenside': 'long', 'castle queen side': 'long', 'long castle': 'long',
-    'castle long': 'long', 'queenside castle': 'long',
+    'castle long': 'long', 'queenside castle': 'long', 'long castling': 'long',
+    'oh oh oh': 'long', 'o o o': 'long', 'triple oh': 'long', 'zero zero zero': 'long',
   },
   endings: { check: '+', checkmate: '#', mate: '#', 'check mate': '#', 'en passant': 'ep', 'e.p': 'ep' },
   ordinals: { first: 1, second: 2, third: 3, fourth: 4 },

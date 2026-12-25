@@ -167,7 +167,9 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             end({ error: 'audio-capture' });
           }
         };
-        const decoder = recognizer = new model.KaldiRecognizer(context.sampleRate, JSON.stringify([...restricted, ...hints]));
+        const downsample = Math.max(1, Math.floor(context.sampleRate / 16000));
+        let workletRate = Math.round(context.sampleRate / downsample);
+        const decoder = recognizer = new model.KaldiRecognizer(workletRate, JSON.stringify([...restricted, ...hints]));
         decoder.setWords(true);
         const fragments = new Fragments();
         const hold = !handsFree && !clarifying();
@@ -225,6 +227,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         node.port.onmessage = e => {
           if (done) return;
           if (e.data === 'flushed') decoder.retrieveFinalResult();
+          else if (e.data.sampleRate) workletRate = e.data.sampleRate;
           else if (e.data.endpointMs) {
             if (handsFree && !stopping && endpoint === undefined) {
               endpoint = performance.now();
@@ -233,7 +236,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
               decoder.retrieveFinalResult();
             }
           } else {
-            decoder.acceptWaveformFloat(e.data, context.sampleRate);
+            decoder.acceptWaveformFloat(e.data, workletRate);
             // The audio graph can be connected before it delivers any frames.
             if (!streaming && !stopping) {
               streaming = true;

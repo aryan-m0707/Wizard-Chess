@@ -111,7 +111,9 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
   const last = lookup(dict.pieces, words.at(-1) ?? '');
   if (last && words.length > 1) {
     const prefix = words.slice(0, -1);
-    if (removeSuffix(prefix, dict.promotions)) {
+    const prevSq = square(prefix.slice(-1), dict) ?? square(prefix.slice(-2), dict);
+    const barePromo = 'qrbn'.includes(last) && !!prevSq && /[18]$/.test(prevSq);
+    if (removeSuffix(prefix, dict.promotions) || barePromo) {
       if (!'qrbn'.includes(last)) return 'invalid';
       if (!prefix.length) return 'insufficient';
       intent.promotion = last;

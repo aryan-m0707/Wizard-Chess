@@ -415,3 +415,57 @@ test('live speech never auto-plays a weak, corrected or stale interpretation', (
   current.canMove=false;
   assert.equal(say('king d8').kind,'inactive');
 });
+
+test('Phase 12F: universal commands, bare promotion, spoken castling and multi-pause fragments', () => {
+  const start = new Chess();
+  for (const [phrase, san] of [
+    ['e4', 'e4'], ['pawn e4', 'e4'], ['pawn to e4', 'e4'], ['e2 e4', 'e4'],
+    ['Nc3', 'Nc3'], ['N C three', 'Nc3'], ['knight c3', 'Nc3'], ['night c3', 'Nc3'], ['knight to c3', 'Nc3'],
+  ]) {
+    assert.equal(interpret(start, phrase).move.san, san, phrase);
+  }
+  const ruyStart = new Chess('r1bqk2r/pppp1ppp/2n2n2/2b1p3/4P3/2N2N2/PPPP1PPP/R1BQKB1R w KQkq - 4 4');
+  for (const [phrase, san] of [
+    ['Bb5', 'Bb5'], ['bishop b5', 'Bb5'], ['bishop to b5', 'Bb5'],
+  ]) {
+    assert.equal(interpret(ruyStart, phrase).move.san, san, phrase);
+  }
+  const mid = new Chess('r1bqk2r/pppp1ppp/2n2n2/1Bb1p3/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 4 4');
+  for (const [phrase, san] of [
+    ['bishop takes c6', 'Bxc6'], ['Bxc6', 'Bxc6'], ['bishop capture c6', 'Bxc6'],
+    ['castle kingside', 'O-O'], ['short castle', 'O-O'], ['O-O', 'O-O'], ['oh oh', 'O-O'], ['zero zero', 'O-O'],
+  ]) {
+    assert.equal(interpret(mid, phrase).move.san, san, phrase);
+  }
+  const royals = new Chess('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1');
+  for (const [phrase, san] of [
+    ['Kd2', 'Kd2'], ['king d2', 'Kd2'], ['king to d2', 'Kd2'],
+    ['long castle', 'O-O-O'], ['O-O-O', 'O-O-O'], ['oh oh oh', 'O-O-O'], ['zero zero zero', 'O-O-O'],
+  ]) {
+    assert.equal(interpret(royals, phrase).move.san, san, phrase);
+  }
+  const rq = new Chess('4k3/8/8/8/8/8/K7/3Q3R w - - 0 1');
+  for (const [phrase, san] of [
+    ['Re1', 'Re1+'], ['rook e1', 'Re1+'], ['rook to e1', 'Re1+'],
+    ['Qh5', 'Qh5+'], ['queen h5', 'Qh5+'], ['queen to h5', 'Qh5+'],
+  ]) {
+    assert.equal(interpret(rq, phrase).move.san, san, phrase);
+  }
+  const disambig = new Chess('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+  assert.equal(interpret(disambig, 'Nbd2').move.san, 'Nbd2');
+  assert.equal(interpret(disambig, 'knight from b1 to d2').move.san, 'Nbd2');
+  const promo = new Chess('7k/4P3/8/8/8/8/8/K7 w - - 0 1');
+  assert.equal(interpret(promo, 'e8 queen').move.san, 'e8=Q+');
+  assert.equal(interpret(promo, 'e eight knight').move.san, 'e8=N');
+  assert.equal(interpret(promo, 'promote to knight').kind, 'insufficient');
+  assert.equal(interpret(promo, 'e8=Q').move.san, 'e8=Q+');
+  assert.ok(hints(promo).includes('e eight queen'));
+
+  // Multi-pause fragment stitching (natural >350ms pauses across 4000ms window)
+  const f = new Fragments();
+  assert.equal(f.read('night', false, 0), undefined);
+  assert.equal(f.read('to f', false, 900), undefined);
+  assert.equal(f.read('three', false, 1800).text, 'night to f three');
+  assert.equal(f.read('e eight promote', false, 2000), undefined);
+  assert.equal(f.read('to queen', false, 2900).text, 'e eight promote to queen');
+});

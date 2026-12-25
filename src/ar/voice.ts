@@ -58,7 +58,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
       mic = provider.listen({lang:'en-IN', local:false, handsFree:true, hints:hints(table.match.chess),
         processing: () => {
           if (token !== generation) return;
-          processingUntil = performance.now()+1200;
+          processingUntil = performance.now()+1800;
           label('Processing…');
         }, clarifying: () => clarifying}, () => {
         if (token !== generation) return;

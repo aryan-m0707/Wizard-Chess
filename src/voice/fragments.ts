@@ -2,10 +2,11 @@
 // chess phrases within one capture, never join two complete commands.
 const file = '(?:[a-h]|alpha|bravo|charlie|delta|echo|foxtrot|golf|hotel)';
 const rank = '(?:one|two|three|four|five|six|seven|eight|[1-8])';
-const piece = '(?:knight|bishop|king|queen|rook|pawn|horse|n|r|q|k)';
+const piece = '(?:knight|night|nite|bishop|king|queen|rook|pawn|horse|n|r|q|k)';
 const verb = '(?:takes?|captures?|x|into|to)';
 const prefix = new RegExp('^(?:wizard )?(?:' + file + '|' + piece + '(?: ' + file + ')?|(?:' +
-  piece + '|' + file + ') ' + verb + '(?: on)?(?: ' + file + ')?|(?:king|queen)s? side)$');
+  piece + '|' + file + ') ' + verb + '(?: on| at)?(?: ' + file + ')?|(?:king|queen)s? side|(?:pawn )?(?:to )?' +
+  file + ' (?:one|eight|[18]) promotes?(?: to)?)$');
 const coordinatePrefix = new RegExp('^(?:wizard )?(?:' + piece + ' )?(?:from )?' + file + ' ' + rank + ' ' + verb + '(?: ' + file + ')?$');
 const originPrefix = new RegExp('^(?:wizard )?(?:' + piece + ' )?from(?: ' + file + '(?: ' + rank + ')?)?$');
 const natoFile: Record<string, string> = {
@@ -14,7 +15,8 @@ const natoFile: Record<string, string> = {
 const fileLetter = (word: string) => natoFile[word] ?? word;
 const pawnFileCapture = new RegExp('^(?:wizard )?(' + file + ') (?:pawn )?(?:takes?|captures?|x|into)(?: on| at)?(?: the)? (' + file + ')(?: file)?$');
 const missingVerb = new RegExp('^(wizard )?(' + file + ') (' + file + ' ' + rank + ')$');
-const continuation = new RegExp('^(?:' + file + '|' + rank + '|' + verb + '|from|on|castle)(?: |$)');
+const continuation = new RegExp('^(?:' + file + '|' + rank + '|' + verb +
+  '|from|on|at|onto|two|too|castle|short|long|kingside|queenside|promote|promotes|equals|queen|rook|bishop|knight|night|passant|en|check|checkmate|mate)(?: |$)');
 const newMove = new RegExp('^' + file + ' ' + verb + ' ');
 
 export class Fragments {
@@ -36,7 +38,7 @@ export class Fragments {
     const adjacentCapture = pawnCapture &&
       Math.abs(fileLetter(pawnCapture[1]).charCodeAt(0) - fileLetter(pawnCapture[2]).charCodeAt(0)) === 1;
     if (!adjacentCapture && (text === 'wizard' || prefix.test(text) || coordinatePrefix.test(text) || originPrefix.test(text))) {
-      this.held = { text, until: now + 3200, uncertain };
+      this.held = { text, until: now + 4000, uncertain };
       return;
     }
     // Preserve the source file so only a legal pawn capture can match.

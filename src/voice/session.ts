@@ -39,7 +39,11 @@ export function hints(chess: Chess) {
     const target = spoken(m.to);
     const join = m.captured ? ' takes ' : ' to ';
     if (m.piece === 'p' && !m.captured) secondary.add('pawn ' + target);
-    if (m.captured) {
+    if (m.promotion) {
+      const promoWord = pieces[m.promotion];
+      priority.add(target + ' ' + promoWord);
+      priority.add(target + ' promote to ' + promoWord);
+    } else if (m.captured) {
       if (m.piece === 'p') {
         priority.add(m.from[0] + ' takes ' + m.to[0]);
         priority.add(m.from[0] + ' takes on ' + m.to[0]);
@@ -48,6 +52,7 @@ export function hints(chess: Chess) {
         priority.add(m.from[0] + ' takes on ' + target);
         priority.add(nato[m.from[0]] + ' takes ' + nato[m.to[0]]);
         priority.add(spoken(m.from) + ' takes ' + target);
+        if (m.isEnPassant()) priority.add(m.from[0] + ' takes ' + target + ' en passant');
       } else {
         priority.add(pieces[m.piece] + ' takes ' + target);
         priority.add(pieces[m.piece] + ' takes on ' + target);
@@ -56,8 +61,8 @@ export function hints(chess: Chess) {
     } else {
       priority.add((m.piece === 'p' ? target : pieces[m.piece] + ' to ' + target));
       if (m.piece !== 'p') {
+        priority.add(pieces[m.piece] + ' ' + target);
         priority.add(pieces[m.piece] + ' on ' + target);
-        secondary.add(pieces[m.piece] + ' ' + target);
       }
     }
     if (m.isKingsideCastle() || m.isQueensideCastle()) priority.add(m.isKingsideCastle() ? 'castle king side' : 'castle queen side');
