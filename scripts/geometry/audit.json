@@ -1,0 +1,741 @@
+{
+  "pieces": {
+    "w_p": [
+      {
+        "vertices": 6856,
+        "triangles": 8080,
+        "primitives": 37,
+        "buffer_bytes": 261176,
+        "file_bytes": 289960,
+        "sha256": "98f3ef9a5d1163a00c87e7904c7a736051d8c62254fa3dd3207cb5426a120867"
+      },
+      {
+        "vertices": 5573,
+        "triangles": 5496,
+        "primitives": 37,
+        "buffer_bytes": 204772,
+        "file_bytes": 233560,
+        "sha256": "ad09f9ad0b6a5763d56390f79b46b2cf93edd1f8a5f284f3873ca7bd2a97d4d7",
+        "silhouette_iou": [
+          0.99477,
+          0.99628,
+          0.99477,
+          0.99628,
+          0.99801,
+          0.9978,
+          0.99737,
+          0.99684,
+          0.99642
+        ]
+      },
+      {
+        "vertices": 4698,
+        "triangles": 3714,
+        "primitives": 37,
+        "buffer_bytes": 166388,
+        "file_bytes": 195176,
+        "sha256": "0626ef576298ddf13820fb9823b518d2c66213af554042350bf8755a7de62336",
+        "silhouette_iou": [
+          0.98874,
+          0.99031,
+          0.98874,
+          0.99029,
+          0.99612,
+          0.99403,
+          0.99459,
+          0.99555,
+          0.99361
+        ]
+      }
+    ],
+    "b_p": [
+      {
+        "vertices": 6862,
+        "triangles": 8083,
+        "primitives": 37,
+        "buffer_bytes": 261386,
+        "file_bytes": 290156,
+        "sha256": "da227c673b896691f0518069be9916a52d2a1035445f3cd87430321a8682e529"
+      },
+      {
+        "vertices": 5574,
+        "triangles": 5498,
+        "primitives": 37,
+        "buffer_bytes": 204816,
+        "file_bytes": 233592,
+        "sha256": "732ffb59790c46c6283dc981ec2a41f4fc7431390d4aa770c56191323f623364",
+        "silhouette_iou": [
+          0.99417,
+          0.99521,
+          0.99418,
+          0.99518,
+          0.99775,
+          0.99784,
+          0.9974,
+          0.99778,
+          0.99729
+        ]
+      },
+      {
+        "vertices": 4696,
+        "triangles": 3715,
+        "primitives": 37,
+        "buffer_bytes": 166330,
+        "file_bytes": 195104,
+        "sha256": "8791bbe6941f447994243126a0b0d277939201d12a900cb2cc7875c7ffc2fc8c",
+        "silhouette_iou": [
+          0.98825,
+          0.98908,
+          0.98827,
+          0.98906,
+          0.99585,
+          0.99464,
+          0.99575,
+          0.99452,
+          0.99249
+        ]
+      }
+    ],
+    "w_b": [
+      {
+        "vertices": 6509,
+        "triangles": 7130,
+        "primitives": 9,
+        "buffer_bytes": 250636,
+        "file_bytes": 259296,
+        "sha256": "c87d8030cd869d22e563cce77153d661fcde5ca036740abdb41f936008c70645"
+      },
+      {
+        "vertices": 5254,
+        "triangles": 4793,
+        "primitives": 9,
+        "buffer_bytes": 196454,
+        "file_bytes": 205116,
+        "sha256": "298aa0758baba65acfaf742f299920aff8e571093854ddab768e126d56c3fe5f",
+        "silhouette_iou": [
+          0.99762,
+          0.99126,
+          0.99765,
+          0.99128,
+          0.99717,
+          0.9962,
+          0.99699,
+          0.99521,
+          0.9965
+        ]
+      },
+      {
+        "vertices": 4262,
+        "triangles": 3164,
+        "primitives": 9,
+        "buffer_bytes": 154936,
+        "file_bytes": 163592,
+        "sha256": "fe57877ebcd38e60caecab3fa5c8c4764fafb7a5a9ee4943968e0d61e000221a",
+        "silhouette_iou": [
+          0.99191,
+          0.98239,
+          0.99194,
+          0.98239,
+          0.99164,
+          0.99051,
+          0.99129,
+          0.99045,
+          0.99011
+        ]
+      }
+    ],
+    "b_b": [
+      {
+        "vertices": 6524,
+        "triangles": 7130,
+        "primitives": 9,
+        "buffer_bytes": 251116,
+        "file_bytes": 259760,
+        "sha256": "b182698e854a76867f3779ddfed408a7d595c9a39ed101c44627e1a5fa9749d3"
+      },
+      {
+        "vertices": 5269,
+        "triangles": 4794,
+        "primitives": 9,
+        "buffer_bytes": 196940,
+        "file_bytes": 205584,
+        "sha256": "4e3bbf9df61b431499a0836fcd5b2e2a0cd8e62a4293341906287a0ef6fb43fe",
+        "silhouette_iou": [
+          0.99762,
+          0.99128,
+          0.99763,
+          0.9913,
+          0.99717,
+          0.99631,
+          0.9969,
+          0.99468,
+          0.99649
+        ]
+      },
+      {
+        "vertices": 4267,
+        "triangles": 3164,
+        "primitives": 9,
+        "buffer_bytes": 155096,
+        "file_bytes": 163736,
+        "sha256": "106a1a5477ad2839d5a81158f8e7e96a1cf20b01446856204f800179773c22dd",
+        "silhouette_iou": [
+          0.9914,
+          0.98234,
+          0.99142,
+          0.98234,
+          0.99163,
+          0.99054,
+          0.99107,
+          0.99013,
+          0.99005
+        ]
+      }
+    ],
+    "w_n": [
+      {
+        "vertices": 12414,
+        "triangles": 12793,
+        "primitives": 15,
+        "buffer_bytes": 472070,
+        "file_bytes": 486124,
+        "sha256": "26c82c753741a05068d8c73e0ff5031d5b989e57c204aeddd9752ad247cb0565"
+      },
+      {
+        "vertices": 10081,
+        "triangles": 8529,
+        "primitives": 15,
+        "buffer_bytes": 371830,
+        "file_bytes": 385856,
+        "sha256": "ba317fc13e722ae2082fa780e1c49de52a52eeae6307c36f132384828af4e519",
+        "silhouette_iou": [
+          0.99316,
+          0.99073,
+          0.99319,
+          0.99064,
+          0.99463,
+          0.995,
+          0.99423,
+          0.99528,
+          0.99504
+        ]
+      },
+      {
+        "vertices": 8149,
+        "triangles": 5518,
+        "primitives": 15,
+        "buffer_bytes": 291972,
+        "file_bytes": 305988,
+        "sha256": "39a0b11534c958419f8c7c4ffab6fcb062e60b647c95c87ddec24e72619b2c21",
+        "silhouette_iou": [
+          0.97876,
+          0.97633,
+          0.9787,
+          0.97621,
+          0.985,
+          0.98837,
+          0.98437,
+          0.98643,
+          0.98653
+        ]
+      }
+    ],
+    "b_n": [
+      {
+        "vertices": 12414,
+        "triangles": 12793,
+        "primitives": 15,
+        "buffer_bytes": 472070,
+        "file_bytes": 486112,
+        "sha256": "301470b2ab9a382c4fcf9004d604655dd9256f3a83ee954687b65553f629e209"
+      },
+      {
+        "vertices": 10081,
+        "triangles": 8529,
+        "primitives": 15,
+        "buffer_bytes": 371830,
+        "file_bytes": 385844,
+        "sha256": "56a321560798c2395b0682e83e0758ebdc51a6408d7fde73202d04c47a8f6072",
+        "silhouette_iou": [
+          0.99316,
+          0.99073,
+          0.99319,
+          0.99064,
+          0.99463,
+          0.995,
+          0.99423,
+          0.99528,
+          0.99504
+        ]
+      },
+      {
+        "vertices": 8149,
+        "triangles": 5518,
+        "primitives": 15,
+        "buffer_bytes": 291972,
+        "file_bytes": 305976,
+        "sha256": "1a049102a1374e166a0ae5116d5b26c46a8ff4fb270a6351a576c0d3670fad99",
+        "silhouette_iou": [
+          0.97876,
+          0.97633,
+          0.9787,
+          0.97621,
+          0.985,
+          0.98837,
+          0.98437,
+          0.98643,
+          0.98653
+        ]
+      }
+    ],
+    "w_q": [
+      {
+        "vertices": 9223,
+        "triangles": 11369,
+        "primitives": 30,
+        "buffer_bytes": 342670,
+        "file_bytes": 365788,
+        "sha256": "ef13504c627126650d803794f1947806a1dece5a1b910cc00793bb8925d3fb06"
+      },
+      {
+        "vertices": 7676,
+        "triangles": 7531,
+        "primitives": 30,
+        "buffer_bytes": 271350,
+        "file_bytes": 294448,
+        "sha256": "bbdcb6fbf60557958d1bbe83d14306eb0bb9e03dd5aecaab171c60fc89762b5a",
+        "silhouette_iou": [
+          0.99738,
+          0.99745,
+          0.99729,
+          0.99737,
+          0.99789,
+          0.99726,
+          0.99676,
+          0.9977,
+          0.9963
+        ]
+      },
+      {
+        "vertices": 6757,
+        "triangles": 4979,
+        "primitives": 30,
+        "buffer_bytes": 228322,
+        "file_bytes": 251412,
+        "sha256": "3d4e0c668bbf789405a53a1cd83b410939e834f5843782dbd7c7f898242646fb",
+        "silhouette_iou": [
+          0.98903,
+          0.98988,
+          0.98909,
+          0.98988,
+          0.99245,
+          0.99268,
+          0.99029,
+          0.99207,
+          0.99225
+        ]
+      }
+    ],
+    "b_q": [
+      {
+        "vertices": 9211,
+        "triangles": 11369,
+        "primitives": 30,
+        "buffer_bytes": 342286,
+        "file_bytes": 365432,
+        "sha256": "91efee6b229510fe136215b5c38aa60598c629d1694b44f175d8bf9fbbfa7a3c"
+      },
+      {
+        "vertices": 7670,
+        "triangles": 7530,
+        "primitives": 30,
+        "buffer_bytes": 271152,
+        "file_bytes": 294276,
+        "sha256": "264435e6d0fc40544eca4c4cd851e1aa8a7f460b4de36e03eac14c018c578204",
+        "silhouette_iou": [
+          0.99738,
+          0.99742,
+          0.99729,
+          0.99733,
+          0.99763,
+          0.99746,
+          0.99721,
+          0.99684,
+          0.99591
+        ]
+      },
+      {
+        "vertices": 6750,
+        "triangles": 4978,
+        "primitives": 30,
+        "buffer_bytes": 228092,
+        "file_bytes": 251208,
+        "sha256": "a519a22e7b982f908a17dcf84ef682beb0c9fa147ad7ef33cc1d493817b47222",
+        "silhouette_iou": [
+          0.99007,
+          0.9899,
+          0.99013,
+          0.9899,
+          0.99236,
+          0.99286,
+          0.98993,
+          0.99119,
+          0.99151
+        ]
+      }
+    ],
+    "w_k": [
+      {
+        "vertices": 8193,
+        "triangles": 10875,
+        "primitives": 53,
+        "buffer_bytes": 305378,
+        "file_bytes": 345188,
+        "sha256": "380665403ec5d375ccc9813f3b9d99c7de7a69771a8a7df227e8f6599d7df01f"
+      },
+      {
+        "vertices": 7153,
+        "triangles": 7451,
+        "primitives": 53,
+        "buffer_bytes": 252318,
+        "file_bytes": 292132,
+        "sha256": "be9b5da876decd35509e3b6ee23669ba35f45259262eccc1a6b0bde5f42463bd",
+        "silhouette_iou": [
+          0.99731,
+          0.9961,
+          0.99735,
+          0.99603,
+          0.99767,
+          0.99854,
+          0.9978,
+          0.9966,
+          0.99719
+        ]
+      },
+      {
+        "vertices": 6214,
+        "triangles": 5008,
+        "primitives": 53,
+        "buffer_bytes": 208820,
+        "file_bytes": 248656,
+        "sha256": "a2bfa02d29ebef36eeaa7b33243576ca6f4044cc348b89cc525a8c71ce17fe5c",
+        "silhouette_iou": [
+          0.98942,
+          0.98653,
+          0.98944,
+          0.98656,
+          0.99417,
+          0.99406,
+          0.991,
+          0.9935,
+          0.99009
+        ]
+      }
+    ],
+    "b_k": [
+      {
+        "vertices": 8186,
+        "triangles": 10869,
+        "primitives": 53,
+        "buffer_bytes": 305118,
+        "file_bytes": 344900,
+        "sha256": "64d2eca62109a00b1652435edd0e65a42b2e685e6e5844e843dfb7de2dbb6251"
+      },
+      {
+        "vertices": 7148,
+        "triangles": 7449,
+        "primitives": 53,
+        "buffer_bytes": 252146,
+        "file_bytes": 291932,
+        "sha256": "f397be07cf9de7175c52a338ce3d526539cebd22a51a2090f43d1fe6730c2352",
+        "silhouette_iou": [
+          0.99717,
+          0.9961,
+          0.99722,
+          0.99603,
+          0.99834,
+          0.99846,
+          0.99816,
+          0.99748,
+          0.9982
+        ]
+      },
+      {
+        "vertices": 6215,
+        "triangles": 5006,
+        "primitives": 53,
+        "buffer_bytes": 208840,
+        "file_bytes": 248660,
+        "sha256": "52f80bcb143c9999382c08e6c5cc4f0cf71a0fc64b857cc364ffdc692e06f5c1",
+        "silhouette_iou": [
+          0.98937,
+          0.98642,
+          0.98937,
+          0.98646,
+          0.9931,
+          0.99474,
+          0.99159,
+          0.99186,
+          0.99056
+        ]
+      }
+    ],
+    "w_r": [
+      {
+        "vertices": 7967,
+        "triangles": 9467,
+        "primitives": 43,
+        "buffer_bytes": 299786,
+        "file_bytes": 331824,
+        "sha256": "a5ea698f44e30fdac1c9e756020bdf11c4afcf844234d52ac4b81b0feec1eb42"
+      },
+      {
+        "vertices": 6339,
+        "triangles": 6404,
+        "primitives": 43,
+        "buffer_bytes": 229516,
+        "file_bytes": 261544,
+        "sha256": "e39b8e9fa121f2da8b2adfd254dd649c71573fad85d5c2a04b05847691afd835",
+        "silhouette_iou": [
+          0.99816,
+          0.99763,
+          0.99816,
+          0.99761,
+          0.99912,
+          0.99908,
+          0.99865,
+          0.99925,
+          0.99793
+        ]
+      },
+      {
+        "vertices": 5114,
+        "triangles": 4391,
+        "primitives": 43,
+        "buffer_bytes": 178610,
+        "file_bytes": 210616,
+        "sha256": "34c1f22c814ec22d87c842d5f5c1eb45c18d744c508ec6eb2b3bd0df6e65bec4",
+        "silhouette_iou": [
+          0.99727,
+          0.99656,
+          0.99727,
+          0.99656,
+          0.99833,
+          0.99744,
+          0.99697,
+          0.99816,
+          0.99718
+        ]
+      }
+    ],
+    "b_r": [
+      {
+        "vertices": 7969,
+        "triangles": 9472,
+        "primitives": 43,
+        "buffer_bytes": 299880,
+        "file_bytes": 331896,
+        "sha256": "b8cf9d53c05428247ced92506fe46a2b5824e0389bcf691b2f549e292c1ad278"
+      },
+      {
+        "vertices": 6337,
+        "triangles": 6408,
+        "primitives": 43,
+        "buffer_bytes": 229476,
+        "file_bytes": 261480,
+        "sha256": "cad2f6dae7c92614e97cb3a03baef9924d1724d1e730220c7372d642e1d84d8a",
+        "silhouette_iou": [
+          0.99812,
+          0.99745,
+          0.99814,
+          0.99745,
+          0.99899,
+          0.99908,
+          0.9988,
+          0.99929,
+          0.99819
+        ]
+      },
+      {
+        "vertices": 5104,
+        "triangles": 4395,
+        "primitives": 43,
+        "buffer_bytes": 178314,
+        "file_bytes": 210300,
+        "sha256": "6b20a58035e874f8cc13bc1030eb2495fce225b7f49fefbc55c2bd2d8aa59d2d",
+        "silhouette_iou": [
+          0.99728,
+          0.99641,
+          0.99728,
+          0.99641,
+          0.99721,
+          0.99798,
+          0.99636,
+          0.99725,
+          0.99724
+        ]
+      }
+    ]
+  },
+  "board": {
+    "lod0": {
+      "vertices": 252151,
+      "triangles": 291356,
+      "primitives": 1026,
+      "buffer_bytes": 3863572,
+      "file_bytes": 4156436
+    },
+    "lod1": {
+      "vertices": 205545,
+      "triangles": 196827,
+      "primitives": 1026,
+      "buffer_bytes": 3052600,
+      "file_bytes": 3345364
+    },
+    "lod2": {
+      "vertices": 171178,
+      "triangles": 131703,
+      "primitives": 1026,
+      "buffer_bytes": 2457692,
+      "file_bytes": 2750424
+    }
+  },
+  "arena_files": {
+    "altar_candelabra.glb": {
+      "vertices": 2347,
+      "triangles": 2200,
+      "primitives": 2,
+      "buffer_bytes": 107080,
+      "file_bytes": 259188,
+      "sha256": "19cf50c37da733ff34f37887db58016357a871811c5b246c4f3d107229cb91f2"
+    },
+    "altar_chalice.glb": {
+      "vertices": 524,
+      "triangles": 700,
+      "primitives": 1,
+      "buffer_bytes": 20968,
+      "file_bytes": 42048,
+      "sha256": "8ec1933a602bd7083a343ac7acb8a0eca7d90fba4df2f19328da3d283bf96b28"
+    },
+    "cathedral_bay.glb": {
+      "vertices": 1772,
+      "triangles": 1498,
+      "primitives": 3,
+      "buffer_bytes": 79868,
+      "file_bytes": 83704,
+      "sha256": "ec566b3275ab02b638ba8edebd606aa7c7cc84538479a3b22f1310035511e23f"
+    },
+    "cathedral_floor.glb": {
+      "vertices": 1051,
+      "triangles": 1752,
+      "primitives": 3,
+      "buffer_bytes": 60960,
+      "file_bytes": 64908,
+      "sha256": "fff6e3bc704b6a3ca3d6e3f3321d2f12fe61a2099636cb4bb4e0ca0117e53ad3"
+    },
+    "chandelier_lantern.glb": {
+      "vertices": 3189,
+      "triangles": 2580,
+      "primitives": 3,
+      "buffer_bytes": 145512,
+      "file_bytes": 284748,
+      "sha256": "42e01f310cdb8feebb9e4c1ea3efa2cac613b28d5dac802fd9d70d8dee6a4403"
+    },
+    "chandelier_ornate.glb": {
+      "vertices": 4093,
+      "triangles": 3892,
+      "primitives": 2,
+      "buffer_bytes": 171328,
+      "file_bytes": 254128,
+      "sha256": "d823b5875c1acb54e5f4cdf0356bc16faf20acf454c797be493a45d4c06dfdc1"
+    },
+    "forbidden_apse.glb": {
+      "vertices": 3482,
+      "triangles": 2926,
+      "primitives": 7,
+      "buffer_bytes": 156764,
+      "file_bytes": 165012,
+      "sha256": "ed1928820d187dc04309a1baaa6c8ce9651807f49fa846b92bb5a8cd861704f1"
+    },
+    "forbidden_gate.glb": {
+      "vertices": 3169,
+      "triangles": 3599,
+      "primitives": 1,
+      "buffer_bytes": 148354,
+      "file_bytes": 237452,
+      "sha256": "62f688a87ad2e5f713fa74ca7d754ca947fc0f0562411f5c345c00d18e5f5f23"
+    },
+    "gothic_brazier.glb": {
+      "vertices": 872,
+      "triangles": 596,
+      "primitives": 5,
+      "buffer_bytes": 38456,
+      "file_bytes": 44488,
+      "sha256": "e3b3e746a47d0a19394abc1a610f6f119b980d47b99b6c031c5b1a9af3ee3cf3"
+    },
+    "guardian_statue.glb": {
+      "vertices": 4693,
+      "triangles": 3710,
+      "primitives": 2,
+      "buffer_bytes": 208444,
+      "file_bytes": 429308,
+      "sha256": "cdd02e84234d635627aa71c11695ffb85ce4a365d7c71ea4844f8b7542be2029"
+    },
+    "hanging_banner.glb": {
+      "vertices": 109,
+      "triangles": 132,
+      "primitives": 3,
+      "buffer_bytes": 5152,
+      "file_bytes": 8776,
+      "sha256": "aee680b68262324d6057831d95b4bd42cded23d4ce8eeeeeb5538488c98c96bf"
+    },
+    "lion_medallion.glb": {
+      "vertices": 1357,
+      "triangles": 1888,
+      "primitives": 1,
+      "buffer_bytes": 65608,
+      "file_bytes": 159660,
+      "sha256": "6fe5fb1d4cb2f52168889e0dfa6fa0884edeba3f5b4d997a1c1c4137db09d802"
+    },
+    "pier_compound.glb": {
+      "vertices": 1044,
+      "triangles": 804,
+      "primitives": 3,
+      "buffer_bytes": 46584,
+      "file_bytes": 50236,
+      "sha256": "d7a40535b603fc3d5b9f2b709ee2e1d443790e61712b4e905dc697bffebd2cce"
+    },
+    "rune_stele.glb": {
+      "vertices": 104,
+      "triangles": 88,
+      "primitives": 2,
+      "buffer_bytes": 4688,
+      "file_bytes": 7388,
+      "sha256": "c2709c9337cccb1ce6b75b7c65b339e6b1458012ae5043d8aeb2cc0424909cb3"
+    },
+    "sanctuary_dais.glb": {
+      "vertices": 696,
+      "triangles": 464,
+      "primitives": 4,
+      "buffer_bytes": 30624,
+      "file_bytes": 35428,
+      "sha256": "2bb286416570901f19244d1fc0e31a355a3c6dc3b4cae534238c73eac9f68beb"
+    },
+    "south_choir.glb": {
+      "vertices": 2014,
+      "triangles": 1632,
+      "primitives": 4,
+      "buffer_bytes": 90352,
+      "file_bytes": 95256,
+      "sha256": "f372658cb5398dae50acf9bd82b04ec2dfe8e0c1ace2ffe894c758ddcbfb3032"
+    },
+    "vault_bay.glb": {
+      "vertices": 1137,
+      "triangles": 800,
+      "primitives": 3,
+      "buffer_bytes": 50280,
+      "file_bytes": 53904,
+      "sha256": "3edd0513c92d01e458d0a1b1c809afc9ee09f5c6c5faf9efeb9dd17d315eb312"
+    }
+  }
+}
