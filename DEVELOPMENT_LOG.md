@@ -545,3 +545,16 @@ Added a lazy-loaded chess puzzle platform built on the Lichess CC0 1.0 Public Do
 Validation: `npm run build` passed, 88/88 Node tests passed (including all 19,800 puzzles validated via `chess.js`), and Edge Playwright verified desktop (1280×720) and mobile (390×844) flows with 0 eager requests, 1 lazy shard fetched on Quick Puzzle, 0 overflow, and 0 console errors. Pushed to `feature/phase-14a-puzzles`; no merge or deploy.
 
 
+
+
+### 2026-12-25 | Phase 13C mobile and WebXR
+
+Based on Phase 13D 4543995. Sync the piece batches from Three's existing matrix traversal. Limit idle touch shadows to eight updates per second while leaving motion, dragging and dirty refreshes live. Reuse bloom's first vertical target for brightness and remove filter depth buffers. No change to render scale or scene depth.
+
+XR borrows the suspended arena batches at matching startup LOD, returning them before an independent LOD switch or session teardown. Release desktop HDR and shadow targets during XR. Cancel the hit-test source after placement, restart on reset, and use TablePlay's existing game-over gate for voice.
+
+Chromium 133 SwiftShader, synthetic poses. Low initial XR board stayed at 30 calls / 132,405 triangles. Renderer geometry/texture counts fell from 79/119 to 61/83 and returned to 58/82 after each of two exits following a capture. A separate Manhwa round trip restored all 24 batches, HDR and shadows. Injected browser speech, touch, repositioning and lock/reset exercised. A 60 Hz simulation over 3,600 idle ticks requested 900 → 450 shadow passes, then 60/60 while dragging. Median CPU update time across warmed 180-frame blocks (no GPU submission) was 0.481 → 0.404 ms. At 390×844, Classic and Manhwa fixed-pose comparisons each differed at one pixel. Build and 84 Node tests passed. Physical mobile, XR compositing, sustained thermals and Iris Xe remain unmeasured.
+
+All four arenas loaded at 390×844, 820×720, 1280×720 or 1440×900. Classic and Manhwa captures completed. The bundled Vosk model passed its synthetic stream check. At 1080p High 85% (1632×918, L0), the bloom pyramid lost one 374,544-pixel RGBA16F target and 11 depth attachments, with unchanged draw and triangle counts. SwiftShader GPU queries varied substantially. At 320×480 with bloom, the eight warmed frame medians went from 652 to 425 ms Classic and 793 to 597 ms Manhwa. Six desktop High samples during overlapping browser checks went from 9.41 to 10.29 seconds median. These timings do not establish hardware FPS gains.
+
+With mock XR and browser speech enabled, the first 16 intervals averaged 2.13 → 1.83 FPS. Repeating at 320×480 for 50 frames (10 warm-up) yielded 2.60 → 2.79 FPS, median submission intervals 376 → 352 ms and median software GPU query times 465 → 625 ms. Game-over checks dropped from 100 to zero across the 50 unchanged frames. Timing results are mixed. Verify on-device with both voice states.

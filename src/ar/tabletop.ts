@@ -1,5 +1,7 @@
 import * as T from 'three';
+import type { PieceInstancePool } from '../game/pieceInstances';
 import type { WizardMaterials } from '../game/materials';
+import { SurfaceScan } from './surfaceScan';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
@@ -57,6 +59,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     ongoing: boolean;
     online: boolean;
     engine: StockfishEngineController;
+    pieces: PieceInstancePool;
     begin: (elo: number, seconds: number) => Setup;
   }) {
   const dialog = document.createElement('dialog');
@@ -128,7 +131,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
         dialog.close();
         hud.hidden = false;
         try {
-          await runSession(session, renderer, mats, env, reduced, effects, hud, setup);
+          await runSession(session, renderer, mats, env, reduced, effects, hud, setup, host.pieces);
         } finally {
           hud.hidden = true;
         }
@@ -159,7 +162,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
 }
 
 async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: WizardMaterials,
-  env: T.Texture | null, reduced: boolean, effects: Effects, hud: HTMLElement, setup: Setup) {
+  env: T.Texture | null, reduced: boolean, effects: Effects, hud: HTMLElement, setup: Setup, pieces: PieceInstancePool) {
   const oldShadow = renderer.shadowMap.enabled;
   const oldAlpha = renderer.getClearAlpha();
   const xr = renderer.xr;
@@ -180,14 +183,15 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
   renderer.domElement.addEventListener('webglcontextlost', fail, {signal});
   window.addEventListener('pagehide', stop, {signal});
   hud.querySelector<HTMLButtonElement>('[data-action=exit]')!.onclick = stop;
-  let source: XRHitTestSource | undefined;
   let table: TableScene | undefined;
+  let pool: PieceInstancePool | undefined;
   try {
     const viewer = await session.requestReferenceSpace('viewer');
-    source = await session.requestHitTestSource?.({space: viewer});
+    const scan = new SurfaceScan(session, viewer, signal);
+    await scan.start();
     if (ended || stopping) return;
-    if (!source) throw new DOMException('Hit testing unavailable', 'NotSupportedError');
-    table = new TableScene(mats, env, renderer.extensions.has('WEBGL_multi_draw'), reduced, effects, setup.chess);
+    pool = pieces.forTabletop();
+    table = new TableScene(mats, env, pool, reduced, effects, setup.chess);
     renderer.shadowMap.enabled = false;
     renderer.setClearAlpha(0);
     xr.enabled = true;
@@ -197,7 +201,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     await xr.setSession(session);
     if (ended || stopping) return;
     const space = xr.getReferenceSpace()!;
-    const frame = bindGame(session, renderer, space, source, table, hud, signal, setup, stop);
+    const frame = bindGame(session, renderer, space, scan, table, hud, signal, setup, stop, fail);
     xr.setAnimationLoop((time, f) => {
       if (ended || stopping) return;
       try { frame(time, f); } catch (error) { console.error('AR frame failed', error); fail(); }
@@ -206,7 +210,6 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     if (failed) throw Error('XR interrupted');
   } finally {
     events.abort();
-    try { source?.cancel(); } catch { /* Runtime already reclaimed the source. */ }
     hud.querySelector<HTMLButtonElement>('[data-action=exit]')!.onclick = null;
     xr.setAnimationLoop(null);
     if (!ended) {
@@ -222,13 +225,15 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     renderer.setClearAlpha(oldAlpha);
     renderer.shadowMap.enabled = oldShadow;
     renderer.info.reset();
-    table?.dispose();
+    // Also return the loan if session setup failed partway through.
+    try { table?.dispose(); } finally { pool?.dispose(); }
     hud.querySelector('footer')!.hidden = true;
   }
 }
 
 function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRReferenceSpace,
-  source: XRHitTestSource, table: TableScene, hud: HTMLElement, signal: AbortSignal, setup: Setup, stop: () => void) {
+  scan: SurfaceScan, table: TableScene, hud: HTMLElement, signal: AbortSignal, setup: Setup,
+  stop: () => void, fail: () => void) {
   const camera = new T.PerspectiveCamera(55, 1, .015, 20);
   const placement = new Placement();
   const status = hud.querySelector('strong')!;
@@ -255,8 +260,9 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   const retry = hud.querySelector<HTMLButtonElement>('[data-action=retry]')!;
   undo.hidden = !!setup.online;
   const canPlay = () => placed && tracking && !adjust && play.human();
-  const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion &&
-    !table.match.chess.isGameOver(), refresh, signal, setup.voice);
+  // TablePlay.human() already checks game-over state cached by match revision.
+  const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion,
+    refresh, signal, setup.voice);
 
   function refresh() {
     lock.textContent = locked ? 'Unlock board' : 'Lock board';
@@ -289,6 +295,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
 
   function reset() {
     locked = placed = adjust = false;
+    void scan.start().catch(fail);
     tracking = false;
     voice.interrupt();
     table.battle.suspend();
@@ -338,6 +345,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
       if (!placement.fresh()) return;
       table.place(placement.point, yaw + (setup.human === 'b' ? Math.PI : 0));
       placed = true;
+      scan.stop();
     } else {
       if (!canPlay()) return;
       const pose = e.frame.getPose(e.inputSource.targetRaySpace, space);
@@ -404,7 +412,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     table.reticle.visible = false;
     if (!placed && valid) {
       const before = placement.ready;
-      const hit = frame.getHitTestResults(source)[0]?.getPose(space);
+      const hit = scan.sample(frame, space);
       placement.sample(hit?.transform.matrix);
       if (before !== placement.ready) refresh();
       if (placement.ready) {

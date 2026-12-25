@@ -4,7 +4,7 @@ import { piecePixels } from '../game/geometryLod';
 import { pieceAssets } from '../game/assetLoader';
 import { WizardBoard } from '../game/board';
 import type { WizardMaterials } from '../game/materials';
-import { PieceInstancePool } from '../game/pieceInstances';
+import type { PieceInstancePool } from '../game/pieceInstances';
 import { createWizardPiece } from '../game/pieces';
 import { BOARD_SIZE, squareToWorld, type PieceRig } from '../game/types';
 import { Battle, type Effects } from './battle';
@@ -39,7 +39,6 @@ export class TableScene {
   // Proxies stay unparented. The instance pool consumes their local matrices,
   // and only the visible batch inherits the tabletop pose.
   private readonly proxies = new T.Group();
-  private readonly pool = new PieceInstancePool();
   private readonly rigs = new Map<Square, PieceRig>();
   private readonly finishes = new Map<T.Material, T.Material>();
   readonly battle: Battle;
@@ -56,7 +55,7 @@ export class TableScene {
   private culling = true;
   width = 0.48;
 
-  constructor(private readonly mats: WizardMaterials, env: T.Texture | null, multiDraw: boolean,
+  constructor(private readonly mats: WizardMaterials, env: T.Texture | null, private readonly pool: PieceInstancePool,
     private readonly reduced: boolean, effects: Effects, chess: Chess) {
     this.match = new TableMatch(chess);
     for (const cell of this.match.chess.board().flat()) {
@@ -69,7 +68,6 @@ export class TableScene {
       Object.assign(boardMats, {[key]: this.clean(mats[key])});
     }
     this.board = new WizardBoard(boardMats, true);
-    this.pool.initFromAssets(multiDraw);
     this.bindPool();
     this.root.add(this.board.group, this.pool.group, this.shadow);
     this.root.visible = this.reticle.visible = false;
@@ -271,7 +269,6 @@ export class TableScene {
   dispose() {
     this.disposed = true;
     this.battle.dispose();
-    this.pool.dispose();
     this.board.dispose();
     this.finishes.forEach(m => m.dispose());
     this.shadow.material.map?.dispose();
