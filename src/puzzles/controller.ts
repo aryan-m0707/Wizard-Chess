@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import type { AnalysisResult } from '../game/ai';
 import { PuzzleSession, type AlternativeChecker } from './engine';
 import { isProvisional, loadProgress, recordAttempt, saveProgress } from './progression';
 import { PuzzleStore } from './store';
@@ -21,6 +22,11 @@ export interface PuzzleHost {
   }): Promise<void>;
   loadPosition(fen: string, playerColor: 'w' | 'b', resetCamera?: boolean): void;
   animateMove(from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', fast?: boolean): Promise<void>;
+  slideMove(from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n', durationSec?: number): Promise<void>;
+  setAnalysisArrows(arrows: readonly { from: string; to: string }[]): void;
+  clearAnalysisArrows(): void;
+  analyzePosition?(fen: string): Promise<AnalysisResult | null>;
+  cancelAnalysis?(): void;
   highlightSquares(squares: { from?: string; to?: string; lastFrom?: string; lastTo?: string; wrong?: string }): void;
   clearHighlights(): void;
   clearSelection(): void;
@@ -34,6 +40,7 @@ interface TimelineStep {
   fen: string;
   lastFrom?: string;
   lastTo?: string;
+  promotion?: 'q' | 'r' | 'b' | 'n';
   san?: string;
   isPlayer?: boolean;
 }
@@ -60,6 +67,8 @@ export class PuzzleController {
   private timeline: TimelineStep[] = [];
   private navIndex = 0;
   private navMode: 'play' | 'solution' = 'play';
+  private analysisEnabled = false;
+  private analysisToken = 0;
 
   constructor(host: PuzzleHost) {
     this.host = host;
@@ -83,6 +92,7 @@ export class PuzzleController {
       onStepLast: () => this.stepTo(this.timeline.length - 1),
       onOpenDashboard: () => void this.openDashboard(),
       onExitToMenu: () => this.exit(),
+      onToggleAnalysis: () => this.toggleAnalysis(),
     });
 
     this.keyHandler = (e: KeyboardEvent) => {
@@ -115,6 +125,8 @@ export class PuzzleController {
         this.retryCurrent();
       } else if (e.key.toLowerCase() === 'n') {
         void this.startPuzzle(this.progress.prefs.category, this.progress.prefs.difficulty);
+      } else if (e.key.toLowerCase() === 'a') {
+        this.toggleAnalysis();
       }
     };
     window.addEventListener('keydown', this.keyHandler);
@@ -221,11 +233,47 @@ export class PuzzleController {
     }
   }
 
+  private toggleAnalysis(): void {
+    this.analysisEnabled = !this.analysisEnabled;
+    if (!this.analysisEnabled) {
+      this.analysisToken++;
+      this.host.cancelAnalysis?.();
+      this.host.clearAnalysisArrows();
+      this.ui.setAnalysisState(false);
+      return;
+    }
+    this.ui.setAnalysisState(true, { whiteCp: 0, pending: true });
+    this.refreshAnalysis();
+  }
+
+  private refreshAnalysis(): void {
+    if (!this.analysisEnabled || !this.active || !this.host.analyzePosition) return;
+    const step = this.timeline[this.navIndex];
+    const fen = step?.fen ?? this.session?.chess.fen();
+    if (!fen) return;
+    const myToken = ++this.analysisToken;
+    this.ui.setAnalysisState(true, { whiteCp: 0, pending: true });
+    void this.host.analyzePosition(fen).then((res) => {
+      if (myToken !== this.analysisToken || !this.analysisEnabled || !this.active) return;
+      if (!res) {
+        this.ui.setAnalysisState(true, { whiteCp: 0, pending: false });
+        return;
+      }
+      this.ui.setAnalysisState(true, { whiteCp: res.whiteCp, whiteMate: res.whiteMate });
+      const arrows = res.lines.slice(0, 2).map((l) => ({
+        from: l.uci.slice(0, 2),
+        to: l.uci.slice(2, 4),
+      }));
+      this.host.setAnalysisArrows(arrows);
+    });
+  }
+
   private async mountPuzzle(puzzle: PuzzleRecord, token: number): Promise<void> {
     const session = new PuzzleSession(puzzle);
     this.session = session;
     this.recorded = false;
     this.navMode = 'play';
+    this.host.clearAnalysisArrows();
     const setup = session.setupMove;
     this.timeline = [
       {
@@ -242,23 +290,22 @@ export class PuzzleController {
       playerColor: session.playerColor,
       category: puzzle.category,
       rating: puzzle.rating,
-      step: 0,
-      totalSteps: session.totalPlayerMoves,
     });
     this.host.clearHighlights();
     this.host.loadPosition(puzzle.fen, session.playerColor, true);
 
     const fast = this.progress.prefs.reducedAnimations;
-    await new Promise((r) => setTimeout(r, fast ? 120 : 240));
+    await new Promise((r) => setTimeout(r, fast ? 120 : 260));
     if (token !== this.token || !this.active) return;
 
-    await this.host.animateMove(setup.from, setup.to, setup.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
+    await this.host.slideMove(setup.from, setup.to, setup.promotion as 'q' | 'r' | 'b' | 'n' | undefined, fast ? 0.16 : 0.28);
     if (token !== this.token || !this.active) return;
 
     this.host.highlightSquares({ lastFrom: setup.from, lastTo: setup.to });
     this.busy = false;
     this.ui.setControlsDisabled(false, false);
     this.syncStepper();
+    this.refreshAnalysis();
     this.ui.showFeedback(
       `${session.playerColor === 'w' ? 'White' : 'Black'} to move`,
       'neutral',
@@ -279,15 +326,57 @@ export class PuzzleController {
     }
     const clamped = Math.max(0, Math.min(this.timeline.length - 1, index));
     if (clamped === this.navIndex) return;
-    this.navIndex = clamped;
+    const prevIndex = this.navIndex;
+    const prevStep = this.timeline[prevIndex];
     const step = this.timeline[clamped];
+    this.navIndex = clamped;
     this.host.clearSelection();
-    this.host.loadPosition(step.fen, session.playerColor, false);
-    if (step.lastFrom && step.lastTo) {
-      this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+    this.host.clearAnalysisArrows();
+    const myToken = ++this.token;
+
+    if (clamped === prevIndex + 1 && step.lastFrom && step.lastTo) {
+      // Smoothly walk/slide the piece forward when stepping 1 ply ahead.
+      this.host.loadPosition(prevStep.fen, session.playerColor, false);
+      this.busy = true;
+      void this.host.slideMove(step.lastFrom, step.lastTo, step.promotion, 0.22)
+        .finally(() => {
+          if (myToken === this.token) this.busy = false;
+        })
+        .then(() => {
+          if (myToken !== this.token || !this.active) return;
+          this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+          this.refreshAnalysis();
+        });
+    } else if (clamped === prevIndex - 1 && prevStep.lastFrom && prevStep.lastTo) {
+      // Smoothly slide the moved piece back when stepping 1 ply backward.
+      this.host.loadPosition(prevStep.fen, session.playerColor, false);
+      this.busy = true;
+      void this.host.slideMove(prevStep.lastTo, prevStep.lastFrom, undefined, 0.18)
+        .catch(() => {})
+        .finally(() => {
+          if (myToken === this.token) this.busy = false;
+        })
+        .then(() => {
+          if (myToken !== this.token || !this.active) return;
+          this.host.loadPosition(step.fen, session.playerColor, false);
+          if (step.lastFrom && step.lastTo) {
+            this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+          } else {
+            this.host.clearHighlights();
+          }
+          this.refreshAnalysis();
+        });
     } else {
-      this.host.clearHighlights();
+      this.busy = false;
+      this.host.loadPosition(step.fen, session.playerColor, false);
+      if (step.lastFrom && step.lastTo) {
+        this.host.highlightSquares({ lastFrom: step.lastFrom, lastTo: step.lastTo });
+      } else {
+        this.host.clearHighlights();
+      }
+      this.refreshAnalysis();
     }
+
     this.host.playSound('select');
     this.syncStepper();
     if (this.navMode === 'play' && this.navIndex < this.timeline.length - 1 && !session.isFinished) {
@@ -317,6 +406,7 @@ export class PuzzleController {
         fen: chess.fen(),
         lastFrom: move.from,
         lastTo: move.to,
+        promotion: move.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
         san: move.san,
         isPlayer: i % 2 === 0,
       });
@@ -401,8 +491,6 @@ export class PuzzleController {
       playerColor: session.playerColor,
       category: session.puzzle.category,
       rating: session.puzzle.rating,
-      step: session.currentStep,
-      totalSteps: session.totalPlayerMoves,
     });
     this.ui.showFeedback(outcome.message, 'ok', 1600);
 
@@ -420,7 +508,7 @@ export class PuzzleController {
         return;
       }
       try {
-        await this.host.animateMove(reply.from, reply.to, reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined, true);
+        await this.host.slideMove(reply.from, reply.to, reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined, fast ? 0.16 : 0.28);
       } catch (err) {
         console.error('Puzzle reply animation failed', err);
         this.host.loadPosition(session.chess.fen(), session.playerColor, false);
@@ -432,16 +520,18 @@ export class PuzzleController {
         fen: session.chess.fen(),
         lastFrom: reply.from,
         lastTo: reply.to,
+        promotion: reply.promotion as 'q' | 'r' | 'b' | 'n' | undefined,
         san: reply.san,
         isPlayer: false,
       });
       this.navIndex = this.timeline.length - 1;
       this.host.highlightSquares({ lastFrom: reply.from, lastTo: reply.to });
       this.syncStepper();
+      this.refreshAnalysis();
       if (session.isSolved) {
         this.finishPuzzle('Puzzle solved!');
       }
-    }, fast ? 180 : 380);
+    }, fast ? 180 : 340);
   }
 
   private finishPuzzle(feedbackText: string): void {
@@ -474,11 +564,9 @@ export class PuzzleController {
       playerColor: session.playerColor,
       category: session.puzzle.category,
       rating: session.puzzle.rating,
-      step: session.totalPlayerMoves,
-      totalSteps: session.totalPlayerMoves,
-      finished: true,
     });
     this.ui.setControlsDisabled(false, true);
+    this.refreshAnalysis();
     this.ui.showFeedback(feedbackText, session.isSolved ? 'ok' : 'hint', 2400);
     this.ui.showCompletion(
       session.buildCompletionSummary(delta, this.progress.rating, isProvisional(this.progress))
@@ -524,9 +612,8 @@ export class PuzzleController {
       playerColor: session.playerColor,
       category: session.puzzle.category,
       rating: session.puzzle.rating,
-      step: 0,
-      totalSteps: session.totalPlayerMoves,
     });
+    this.refreshAnalysis();
     this.ui.showFeedback('Position reset — try again.', 'neutral', 1800);
   }
 
@@ -590,12 +677,16 @@ export class PuzzleController {
 
   exit(): void {
     this.token++;
+    this.analysisToken++;
     clearTimeout(this.replyTimer);
     this.busy = false;
     this.active = false;
     this.session = undefined;
     this.timeline = [];
     this.navIndex = 0;
+    this.host.cancelAnalysis?.();
+    this.host.clearAnalysisArrows();
+    this.ui.setAnalysisState(false);
     this.ui.hideAll();
     this.host.clearHighlights();
     this.host.onExitPuzzleMode();

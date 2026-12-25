@@ -566,6 +566,18 @@ Inspected 8 frames from the user's Redmi screen recording (`Tris 110.2k L2`) and
 
 Validation: `npm run build` (`2.64s`), 89/89 Node tests (updated `test-geometry.mjs` for close-up `L1` threshold and `test-puzzles.mjs` validating all 19,005 puzzles), and live mobile (`390×844`) Edge check passed (Master fork `2544`, 8 move chips, `<`/`>` stepping `Rxf2 -> 2. Qxf2 -> Rxf2`, 0 errors).
 
+### 2026-12-26 | Puzzle Analysis bar, 3D move arrows, smooth sliding, and anisotropy
+
+- Added bounded `StockfishEngineController.analyzeTopMoves()` (`MultiPV = 2`, depth 12 / 500 ms) and `cancelAnalysis()` in `src/game/ai.ts`.
+- Added reusable flat 3D analysis arrows (emerald `#4ee6a2` best, cyan `#5ec2e6` 2nd best) in `src/game/board.ts` (`setAnalysisArrows` / `clearAnalysisArrows`).
+- Added an `Analysis` toggle button (`A` shortcut, icon-only below `560 px`) and horizontal White/Black evaluation bar in `src/puzzles/ui.ts` / `puzzles.css` / `controller.ts`; re-evaluates automatically on moves, retries, and `<`/`>` steps; removed progress dots (`#pz-pips`).
+- Added `slideMove()` in `src/game/WizardChessGame.ts` so setup moves, computer replies, and 1-ply `<`/`>` steps smoothly walk/slide pieces across the board without slow capture cutscenes.
+- Clarified the `Preset` label in the dashboard (`Animation speed & graphics style`).
+- Set `anisotropy = 4` across board tiles, stone, floor, and rune emissive maps in `src/game/materials.ts` to reduce oblique/dashed line aliasing on tilted mobile screens.
+
+Validation: `npm run build` (`2.96s`), 89/89 Node tests, and live mobile (`390×844`) Edge check passed (`pipsRemoved: true`, Stockfish eval `+1.3` -> `+1.5`, `whiteWidth: 64.7%`, `overflow: false`, `bannerOverflow: false`, `errors: []`).
+
+
 
 
 

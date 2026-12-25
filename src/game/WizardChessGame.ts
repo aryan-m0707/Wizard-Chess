@@ -2689,6 +2689,36 @@ export class WizardChessGame {
             this.syncBoardFromChess();
           }
         },
+        slideMove: async (from, to, promotion, durationSec = 0.24) => {
+          this.clearSelection();
+          const attacker = this.pieceRigs.get(from);
+          const legalMove = this.chess.moves({ square: from as Square, verbose: true })
+            .find((m) => m.to === to && (!m.promotion || m.promotion === (promotion ?? 'q')));
+          if (!attacker) {
+            if (legalMove) this.chess.move(legalMove);
+            this.syncBoardFromChess();
+            return;
+          }
+          this.isAnimating = true;
+          try {
+            // Smoothly walk/slide the 3D piece (zero long capture cutscene).
+            await this.movePiece(attacker, from, to, Math.max(0.14, durationSec));
+            if (legalMove) {
+              this.chess.move(legalMove);
+              if (legalMove.captured) this.audio.playUiConfirm();
+              else this.audio.playSelect();
+            } else {
+              this.audio.playSelect();
+            }
+          } finally {
+            this.isAnimating = false;
+            this.syncBoardFromChess();
+          }
+        },
+        setAnalysisArrows: (arrows) => this.board.setAnalysisArrows(arrows),
+        clearAnalysisArrows: () => this.board.clearAnalysisArrows(),
+        analyzePosition: (fen) => this.engine.analyzeTopMoves(fen, 500, 2),
+        cancelAnalysis: () => this.engine.cancelAnalysis(),
         highlightSquares: (sq) => {
           this.board.clearHighlights();
           if (sq.lastFrom) this.board.setHighlight(sq.lastFrom, 'last');

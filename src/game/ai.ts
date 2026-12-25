@@ -10,10 +10,30 @@ export interface EngineMoveResult {
   source: 'stockfish' | 'fallback';
 }
 
+export interface AnalysisLine {
+  multipv: number;
+  uci: string;
+  /** Centipawns from side-to-move perspective. */
+  cp: number;
+  /** Mate-in from side-to-move perspective (if forced mate). */
+  mate?: number;
+}
+
+export interface AnalysisResult {
+  fen: string;
+  turn: 'w' | 'b';
+  /** Centipawns normalized to WHITE's perspective for the eval bar. */
+  whiteCp: number;
+  /** Mate-in normalized to WHITE's perspective (+ = White mates, - = Black mates). */
+  whiteMate?: number;
+  lines: AnalysisLine[];
+}
+
 interface CandidateLine {
   multipv: number;
   uciMove: string;
   cp: number; // Centipawns from side-to-move perspective
+  mate?: number;
 }
 
 const STOCKFISH_WORKER_URL = '/engine/stockfish-17.1-lite-single-03e3232.js';
@@ -146,6 +166,8 @@ export class StockfishEngineController {
   lastSearchMs?: number;
   private activeResolve: ((result: EngineMoveResult | null) => void) | null = null;
   private activeEvalResolve: ((cp: number | null) => void) | null = null;
+  private activeAnalysisResolve: ((result: AnalysisResult | null) => void) | null = null;
+  private activeAnalysisFen = '';
   private activeChess: Chess | null = null;
   private activeElo = ELO_DEFAULT;
   private activeCandidates = new Map<number, CandidateLine>();
@@ -258,16 +280,19 @@ export class StockfishEngineController {
         const pvMatch = trimmed.match(/\bpv ([a-h][1-8][a-h][1-8][qrbn]?)/);
         if (pvMatch) {
           let cp = 0;
+          let mate: number | undefined;
           if (cpMatch) {
             cp = Number(cpMatch[1]);
           } else if (mateMatch) {
             const mateIn = Number(mateMatch[1]);
+            mate = mateIn;
             cp = mateIn > 0 ? 100000 - mateIn * 100 : -100000 - mateIn * 100;
           }
           this.activeCandidates.set(multipv, {
             multipv,
             uciMove: pvMatch[1],
             cp,
+            mate,
           });
         }
         continue;
@@ -290,6 +315,33 @@ export class StockfishEngineController {
 
   private finishActiveSearch(uciBest: string, failed = false): void {
     clearTimeout(this.searchTimer);
+    if (this.activeAnalysisResolve) {
+      const done = this.activeAnalysisResolve;
+      const fen = this.activeAnalysisFen;
+      const turn: 'w' | 'b' = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+      const sign = turn === 'w' ? 1 : -1;
+      const lines = Array.from(this.activeCandidates.values())
+        .sort((a, b) => a.multipv - b.multipv)
+        .map((c) => ({ multipv: c.multipv, uci: c.uciMove, cp: c.cp, mate: c.mate }));
+      this.activeAnalysisResolve = null;
+      this.activeAnalysisFen = '';
+      this.activeChess = null;
+      this.activeCandidates.clear();
+      if (this.status === 'thinking') this.setStatus('ready');
+      if (failed || !lines.length) {
+        done(null);
+        return;
+      }
+      const best = lines[0];
+      done({
+        fen,
+        turn,
+        whiteCp: best.cp * sign,
+        whiteMate: best.mate !== undefined ? best.mate * sign : undefined,
+        lines,
+      });
+      return;
+    }
     if (this.activeEvalResolve) {
       const evalDone = this.activeEvalResolve;
       const top = this.activeCandidates.get(1);
@@ -561,7 +613,80 @@ export class StockfishEngineController {
     }
   }
 
+  public cancelAnalysis(): void {
+    if (!this.activeAnalysisResolve) return;
+    clearTimeout(this.searchTimer);
+    const done = this.activeAnalysisResolve;
+    this.activeAnalysisResolve = null;
+    this.activeAnalysisFen = '';
+    this.activeChess = null;
+    this.activeCandidates.clear();
+    this.stoppedSearches++;
+    this.send('stop');
+    if (this.status === 'thinking') this.setStatus('ready');
+    done(null);
+  }
+
+  /**
+   * Bounded MultiPV=2 position analysis for the Puzzle Analysis bar and board arrows.
+   * Ensures rendering stays smooth by capping movetime and depth.
+   */
+  public async analyzeTopMoves(fen: string, movetimeMs = 480, multipv = 2): Promise<AnalysisResult | null> {
+    this.cancelAnalysis();
+    const ready = await this.ensureReady();
+    if (!ready || !this.worker || this.activeResolve || this.activeEvalResolve) return null;
+
+    const chess = new Chess(fen);
+    if (chess.isGameOver()) {
+      const turn = chess.turn();
+      const isMate = chess.isCheckmate();
+      return {
+        fen,
+        turn,
+        whiteCp: isMate ? (turn === 'w' ? -100000 : 100000) : 0,
+        whiteMate: isMate ? (turn === 'w' ? -0 : 0) : undefined,
+        lines: [],
+      };
+    }
+
+    const pvCount = Math.min(multipv, Math.max(1, chess.moves().length));
+    return new Promise<AnalysisResult | null>((resolve) => {
+      const go = () => {
+        this.pendingGo = undefined;
+        clearTimeout(this.searchTimer);
+        this.activeAnalysisResolve = resolve;
+        this.activeAnalysisFen = fen;
+        this.activeChess = chess;
+        this.activeCandidates.clear();
+        this.setStatus('thinking');
+        if (this.lastSentLimitStrength !== false) {
+          this.send('setoption name UCI_LimitStrength value false');
+          this.lastSentLimitStrength = false;
+        }
+        if (this.lastSentSkill !== 20) {
+          this.send('setoption name Skill Level value 20');
+          this.lastSentSkill = 20;
+        }
+        if (this.lastSentMultiPv !== pvCount) {
+          this.send(`setoption name MultiPV value ${pvCount}`);
+          this.lastSentMultiPv = pvCount;
+        }
+        this.send(`position fen ${fen}`);
+        this.send(`go depth 12 movetime ${movetimeMs}`);
+        this.searchTimer = window.setTimeout(() => {
+          if (this.activeAnalysisResolve === resolve) this.send('stop');
+        }, movetimeMs + 700);
+      };
+      if (this.stoppedSearches) {
+        this.pendingGo = go;
+      } else {
+        go();
+      }
+    });
+  }
+
   public dispose(): void {
+    this.cancelAnalysis();
     this.cancelSearch();
     this.releaseWorker();
     this.setStatus('unloaded');

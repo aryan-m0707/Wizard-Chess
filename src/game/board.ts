@@ -20,6 +20,9 @@ export class WizardBoard {
   private readonly highlightMeshes = new Map<string, THREE.Mesh>();
   private readonly activeHighlights: THREE.Mesh[] = [];
   private readonly highlightMaterials: Record<HighlightKind, THREE.MeshBasicMaterial>;
+  private readonly arrowGroup = new THREE.Group();
+  private readonly arrowMeshes: THREE.Mesh[] = [];
+  private readonly arrowMaterials: THREE.MeshBasicMaterial[] = [];
   private readonly torches: TorchItem[] = [];
   private readonly fallbackEnvGroup = new THREE.Group();
   private fallbackBrazierMeshes: THREE.InstancedMesh[] = [];
@@ -39,10 +42,13 @@ export class WizardBoard {
     this.buildSquares();
     if (!tabletop) this.buildCornerBraziers();
     this.buildHighlightPool();
+    this.buildAnalysisArrows();
   }
 
   // The material registry and its textures belong to the host game.
   public dispose(): void {
+    for (const mesh of this.arrowMeshes) mesh.geometry.dispose();
+    for (const mat of this.arrowMaterials) mat.dispose();
     const geometries = new Set<THREE.BufferGeometry>();
     this.group.traverse(node => {
       if (node instanceof THREE.Mesh) geometries.add(node.geometry);
@@ -290,6 +296,79 @@ export class WizardBoard {
         this.highlightMeshes.set(sq, ring);
       }
     }
+  }
+
+  private buildAnalysisArrows(): void {
+    this.arrowGroup.name = 'analysisArrows';
+    const colors = [0x4ee6a2, 0x5ec2e6];
+    const opacities = [0.84, 0.62];
+    const widths = [0.14, 0.10];
+    for (let i = 0; i < 2; i++) {
+      // Unit arrow in XZ plane pointing along +X (length 1.0, scaled per move).
+      const mat = new THREE.MeshBasicMaterial({
+        color: colors[i],
+        transparent: true,
+        opacity: opacities[i],
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+      mesh.visible = false;
+      mesh.userData.shaftWidth = widths[i];
+      mesh.renderOrder = 6 + (1 - i);
+      this.arrowGroup.add(mesh);
+      this.arrowMeshes.push(mesh);
+      this.arrowMaterials.push(mat);
+    }
+    this.group.add(this.arrowGroup);
+  }
+
+  /** Draw up to 2 flat analysis arrows (best = emerald, second = cyan) over the 3D board. */
+  public setAnalysisArrows(arrows: readonly { from: string; to: string }[]): void {
+    for (let i = 0; i < this.arrowMeshes.length; i++) {
+      const mesh = this.arrowMeshes[i];
+      const item = arrows[i];
+      if (!item || item.from === item.to) {
+        mesh.visible = false;
+        continue;
+      }
+      const a = squareToWorld(item.from);
+      const b = squareToWorld(item.to);
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) {
+        mesh.visible = false;
+        continue;
+      }
+      const w = (mesh.userData.shaftWidth as number) || 0.12;
+      const hw = w * 0.5;
+      const headW = w * 2.15;
+      const headLen = Math.min(0.46, len * 0.42);
+      const start = 0.22;
+      const end = len - 0.18;
+      const shaftEnd = Math.max(start + 0.05, end - headLen);
+      const shape = new THREE.Shape();
+      shape.moveTo(start, -hw);
+      shape.lineTo(shaftEnd, -hw);
+      shape.lineTo(shaftEnd, -headW * 0.5);
+      shape.lineTo(end, 0);
+      shape.lineTo(shaftEnd, headW * 0.5);
+      shape.lineTo(shaftEnd, hw);
+      shape.lineTo(start, hw);
+      shape.closePath();
+      mesh.geometry.dispose();
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2);
+      mesh.geometry = geo;
+      mesh.position.set(a.x, 0.065 + (i === 0 ? 0.008 : 0), a.z);
+      mesh.rotation.set(0, Math.atan2(-dz, dx), 0);
+      mesh.visible = true;
+    }
+  }
+
+  public clearAnalysisArrows(): void {
+    for (const mesh of this.arrowMeshes) mesh.visible = false;
   }
 
   public clearHighlights(): void {

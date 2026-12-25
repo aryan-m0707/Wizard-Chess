@@ -298,6 +298,10 @@ export function createWizardMaterials(): WizardMaterials {
   wallTex.colorSpace = THREE.SRGBColorSpace;
 
   const runeMaps = makeArcaneBorderTextures();
+  // Keep oblique board tiles, runes, and stone floor lines sharp on tilted mobile views.
+  for (const tex of [whiteTex, blackTex, whiteBrickTex, blackBrickTex, lightTileTex, darkTileTex, frameTex, cathedralTex, wallTex, runeMaps.emissiveMap]) {
+    tex.anisotropy = 4;
+  }
 
   return {
     whiteStone: new THREE.MeshStandardMaterial({

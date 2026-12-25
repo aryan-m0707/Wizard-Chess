@@ -38,6 +38,7 @@ export interface PuzzleUIHandlers {
   onStepLast(): void;
   onOpenDashboard(): void;
   onExitToMenu(): void;
+  onToggleAnalysis(): void;
 }
 
 function fmtDuration(ms: number): string {
@@ -89,18 +90,29 @@ export class PuzzleUI {
     this.hudEl.id = 'puzzle-hud';
     this.hudEl.innerHTML = `
       <div class="puzzle-top-banner" role="status" aria-live="polite">
-        <div class="puzzle-top-left">
-          <span class="puzzle-side-dot w" id="pz-side-dot" aria-hidden="true"></span>
-          <span class="puzzle-objective-text" id="pz-objective">Loading…</span>
+        <div class="puzzle-top-main">
+          <div class="puzzle-top-left">
+            <span class="puzzle-side-dot w" id="pz-side-dot" aria-hidden="true"></span>
+            <span class="puzzle-objective-text" id="pz-objective">Loading…</span>
+          </div>
+          <div class="puzzle-top-right">
+            <span class="puzzle-meta-line" id="pz-meta"></span>
+            <button type="button" class="puzzle-top-icon puzzle-analysis-btn" id="pz-btn-analysis" aria-pressed="false" title="Toggle Stockfish Analysis (A)" aria-label="Toggle analysis">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 15.5h14M5 12V9M10 12V5M15 12V7.5"/>
+              </svg>
+              <span>Analysis</span>
+            </button>
+            <button type="button" class="puzzle-top-icon" id="pz-btn-menu" title="Main Menu" aria-label="Main Menu">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path d="M5 5l10 10M15 5 5 15"/>
+              </svg>
+            </button>
+          </div>
         </div>
-        <div class="puzzle-top-right">
-          <span class="puzzle-meta-line" id="pz-meta"></span>
-          <span class="puzzle-pips" id="pz-pips" aria-label="Move progress"></span>
-          <button type="button" class="puzzle-top-icon" id="pz-btn-menu" title="Main Menu" aria-label="Main Menu">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <path d="M5 5l10 10M15 5 5 15"/>
-            </svg>
-          </button>
+        <div class="puzzle-eval-bar hidden" id="pz-eval-bar" aria-label="Position evaluation">
+          <div class="puzzle-eval-white" id="pz-eval-white" style="width:50%"></div>
+          <span class="puzzle-eval-label" id="pz-eval-label">0.0</span>
         </div>
       </div>
 
@@ -170,6 +182,7 @@ export class PuzzleUI {
     this.hudEl.querySelector('#pz-btn-next')!.addEventListener('click', () => this.handlers.onNext());
     this.hudEl.querySelector('#pz-btn-dash')!.addEventListener('click', () => this.handlers.onOpenDashboard());
     this.hudEl.querySelector('#pz-btn-menu')!.addEventListener('click', () => this.handlers.onExitToMenu());
+    this.hudEl.querySelector('#pz-btn-analysis')!.addEventListener('click', () => this.handlers.onToggleAnalysis());
     this.hudEl.querySelector('#pz-step-first')!.addEventListener('click', () => this.handlers.onStepFirst());
     this.hudEl.querySelector('#pz-step-prev')!.addEventListener('click', () => this.handlers.onStepPrev());
     this.hudEl.querySelector('#pz-step-next')!.addEventListener('click', () => this.handlers.onStepNext());
@@ -289,7 +302,7 @@ export class PuzzleUI {
               <h3 class="puzzle-section-title">Training Presentation</h3>
               <div class="puzzle-preset-controls">
                 <div>
-                  <span class="puzzle-field-label">Preset</span>
+                  <span class="puzzle-field-label">Preset · Animation speed &amp; graphics style</span>
                   <div class="puzzle-seg-row" style="margin-top:6px">${presetButtons}</div>
                 </div>
                 <div class="puzzle-select-pair">
@@ -418,9 +431,6 @@ export class PuzzleUI {
     playerColor: 'w' | 'b';
     category: PuzzleCategory;
     rating: number;
-    step: number;
-    totalSteps: number;
-    finished?: boolean;
   }): void {
     const dot = this.hudEl.querySelector('#pz-side-dot')!;
     dot.className = `puzzle-side-dot ${info.playerColor}`;
@@ -428,11 +438,39 @@ export class PuzzleUI {
       `${info.objective} · ${info.playerColor === 'w' ? 'White' : 'Black'}`;
     this.hudEl.querySelector('#pz-meta')!.textContent =
       `${getCategoryInfo(info.category).label} · ${info.rating}`;
-    const pipsEl = this.hudEl.querySelector('#pz-pips')!;
-    pipsEl.innerHTML = Array.from({ length: info.totalSteps }, (_, idx) => {
-      const cls = info.finished || idx < info.step ? 'done' : idx === info.step ? 'current' : '';
-      return `<span class="puzzle-pip ${cls}" aria-hidden="true"></span>`;
-    }).join('');
+  }
+
+  setAnalysisState(enabled: boolean, evalData?: { whiteCp: number; whiteMate?: number; pending?: boolean }): void {
+    const btn = this.hudEl.querySelector<HTMLButtonElement>('#pz-btn-analysis')!;
+    btn.setAttribute('aria-pressed', String(enabled));
+    const bar = this.hudEl.querySelector<HTMLElement>('#pz-eval-bar')!;
+    bar.classList.toggle('hidden', !enabled);
+    if (!enabled) return;
+    const whiteFill = this.hudEl.querySelector<HTMLElement>('#pz-eval-white')!;
+    const label = this.hudEl.querySelector<HTMLElement>('#pz-eval-label')!;
+    if (!evalData || evalData.pending) {
+      label.textContent = '…';
+      return;
+    }
+    let whitePct = 50;
+    let text = '0.0';
+    if (evalData.whiteMate !== undefined) {
+      if (evalData.whiteMate > 0 || evalData.whiteCp > 50000) {
+        whitePct = 100;
+        text = `M${Math.abs(evalData.whiteMate) || ''}`.replace(/^M$/, '#');
+      } else {
+        whitePct = 0;
+        text = `-M${Math.abs(evalData.whiteMate) || ''}`.replace(/^-M$/, '-#');
+      }
+    } else {
+      const pawns = evalData.whiteCp / 100;
+      // Smooth logistic curve mapping centipawns -> 0..100% bar width.
+      whitePct = Math.max(4, Math.min(96, 50 + 50 * Math.tanh(evalData.whiteCp / 420)));
+      text = `${pawns >= 0 ? '+' : ''}${pawns.toFixed(1)}`;
+    }
+    whiteFill.style.width = `${whitePct.toFixed(1)}%`;
+    label.textContent = text;
+    label.classList.toggle('on-white', whitePct >= 50);
   }
 
   setControlsDisabled(disabled: boolean, finished = false): void {
