@@ -145,6 +145,7 @@ export class StockfishEngineController {
   private searchStarted = 0;
   lastSearchMs?: number;
   private activeResolve: ((result: EngineMoveResult | null) => void) | null = null;
+  private activeEvalResolve: ((cp: number | null) => void) | null = null;
   private activeChess: Chess | null = null;
   private activeElo = ELO_DEFAULT;
   private activeCandidates = new Map<number, CandidateLine>();
@@ -289,6 +290,15 @@ export class StockfishEngineController {
 
   private finishActiveSearch(uciBest: string, failed = false): void {
     clearTimeout(this.searchTimer);
+    if (this.activeEvalResolve) {
+      const evalDone = this.activeEvalResolve;
+      const top = this.activeCandidates.get(1);
+      this.activeEvalResolve = null;
+      this.activeCandidates.clear();
+      if (this.status === 'thinking') this.setStatus('ready');
+      evalDone(failed || !top ? null : top.cp);
+      return;
+    }
     if (this.activeResolve) this.lastSearchMs = performance.now() - this.searchStarted;
     const resolve = this.activeResolve;
     const chess = this.activeChess;
@@ -511,6 +521,44 @@ export class StockfishEngineController {
     this.pendingGo = undefined;
     this.uciOkResolvers.length = this.readyOkResolvers.length = 0;
     this.initPromise = null;
+  }
+
+  /**
+   * Bounded Stockfish check for whether a legal non-matching puzzle move is an
+   * equally decisive winning alternative (returns false if busy or unavailable).
+   */
+  public async isWinningAlternative(
+    fen: string,
+    candidateUci: string,
+    expectedUci: string,
+    movetimeMs = 260
+  ): Promise<boolean> {
+    if (this.status !== 'ready' || !this.worker || this.activeResolve || this.activeEvalResolve || this.stoppedSearches) {
+      return false;
+    }
+    const evalMove = (uci: string) => new Promise<number | null>((resolve) => {
+      if (!this.worker || this.status !== 'ready' || this.activeResolve || this.activeEvalResolve) return resolve(null);
+      this.activeEvalResolve = resolve;
+      this.activeCandidates.clear();
+      this.activeChess = new Chess(fen);
+      this.setStatus('thinking');
+      this.applyEloOptions(2800, 1);
+      this.send(`position fen ${fen} moves ${uci}`);
+      this.send(`go depth 8 movetime ${movetimeMs}`);
+      this.searchTimer = window.setTimeout(() => {
+        if (this.activeEvalResolve === resolve) this.send('stop');
+      }, movetimeMs + 600);
+    });
+    try {
+      const expScore = await evalMove(expectedUci);
+      if (expScore === null) return false;
+      const candScore = await evalMove(candidateUci);
+      if (candScore === null) return false;
+      // Scores are from the opponent's perspective after each move: lower = better for solver.
+      return candScore <= -500 && candScore <= expScore + 80;
+    } catch {
+      return false;
+    }
   }
 
   public dispose(): void {

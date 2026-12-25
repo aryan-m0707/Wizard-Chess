@@ -1,6 +1,7 @@
 import { Online, type RoomState } from '../online';
 import type { Setup as TableSetup } from '../ar/play';
 import type { VoicePanel } from '../voice/panel';
+import type { PuzzleController } from '../puzzles/controller';
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -219,6 +220,20 @@ export class WizardChessGame {
   private readonly vfx: WizardVFX;
   private readonly audio: WizardAudio;
   private voice?: VoicePanel;
+  private puzzles?: PuzzleController;
+  private puzzleSnapshot?: {
+    fen: string;
+    history: string[];
+    humanColor: PieceColor;
+    gameMode: GameMode;
+    matchStarted: boolean;
+    visualStyle: 'classic' | 'manhwa';
+    reducedMotion: boolean;
+    environment: Environment;
+    whiteTimeMs: number;
+    blackTimeMs: number;
+    clockOwner: PieceColor | null;
+  };
   private viewLocked = false;
 
   private lockView(lock: boolean): void {
@@ -1639,6 +1654,10 @@ export class WizardChessGame {
       this.audio.playUiSelect();
       this.openNewMatchModal();
     });
+    document.getElementById('btn-menu-puzzles')!.addEventListener('click', () => {
+      this.audio.playUiSelect();
+      void this.openPuzzles();
+    });
     this.btnContinueEl.addEventListener('click', () => {
       if (!this.hasResumableMatch()) return;
       this.audio.playUiConfirm();
@@ -1867,6 +1886,8 @@ export class WizardChessGame {
           if (premove) {
             this.queuePremove({ from, to, promotion: piece });
             this.playPremove();
+          } else if (this.puzzles?.isActive) {
+            void this.puzzles.submitMove(from, to, piece);
           } else void this.performMove(from, to, piece);
         }
       });
@@ -2478,7 +2499,7 @@ export class WizardChessGame {
   }
 
   private getCameraPresets(): CameraPreset[] {
-    const isBlackHome = this.gameMode !== 'local' && this.humanColor === 'b';
+    const isBlackHome = (this.puzzles?.isActive || this.gameMode !== 'local') && this.humanColor === 'b';
     const zSign = isBlackHome ? -1 : 1;
     const aspect = window.innerWidth / Math.max(1, window.innerHeight);
     const distScale = distanceScale(aspect, this.cathedral?.id ?? this.prefs.environment);
@@ -2532,7 +2553,152 @@ export class WizardChessGame {
     };
   }
 
+  private async openPuzzles(): Promise<void> {
+    if (!this.assetsReady) return;
+    if (!this.puzzles) {
+      const { PuzzleController } = await import('../puzzles/controller');
+      const arenas = (['B', 'A', 'C', 'legacy'] as const).map((id) => ({ id, label: rooms[id].name }));
+      this.puzzles = new PuzzleController({
+        root: this.appEl,
+        arenas,
+        onEnterPuzzleMode: () => {
+          this.voice?.close();
+          this.engine.cancelSearch();
+          this.puzzleSnapshot = {
+            fen: this.chess.fen(),
+            history: this.chess.history(),
+            humanColor: this.humanColor,
+            gameMode: this.gameMode,
+            matchStarted: this.matchStarted,
+            visualStyle: this.prefs.visualStyle,
+            reducedMotion: this.prefs.reducedMotion,
+            environment: this.cathedral?.id ?? this.prefs.environment,
+            whiteTimeMs: this.whiteTimeMs,
+            blackTimeMs: this.blackTimeMs,
+            clockOwner: this.clockOwner,
+          };
+          this.clockOwner = null;
+          this.appEl.setAttribute('data-puzzle-active', 'true');
+          this.mainMenuOpen = false;
+          this.mainMenuEl.classList.add('hidden');
+          this.controls.enabled = true;
+        },
+        onExitPuzzleMode: () => {
+          this.appEl.removeAttribute('data-puzzle-active');
+          const snap = this.puzzleSnapshot;
+          this.puzzleSnapshot = undefined;
+          if (snap) {
+            this.chess = new Chess();
+            if (snap.history.length) {
+              for (const san of snap.history) {
+                try { this.chess.move(san); } catch { break; }
+              }
+            } else {
+              this.chess.load(snap.fen);
+            }
+            this.humanColor = snap.humanColor;
+            this.gameMode = snap.gameMode;
+            this.matchStarted = snap.matchStarted;
+            this.whiteTimeMs = snap.whiteTimeMs;
+            this.blackTimeMs = snap.blackTimeMs;
+            this.clockOwner = snap.clockOwner;
+            this.prefs.reducedMotion = snap.reducedMotion;
+            if (this.prefs.visualStyle !== snap.visualStyle) {
+              this.selectStyle(snap.visualStyle);
+            }
+            this.syncBoardFromChess();
+            if (this.cathedral?.id !== snap.environment) {
+              void this.installArena(snap.environment);
+            }
+          }
+          this.openMainMenu();
+          const meta = document.getElementById('menu-puzzles-meta');
+          if (meta && this.puzzles) meta.textContent = `Rating ${this.puzzles.getRatingBadge()}`;
+        },
+        applyPresentation: async ({ arenaId, visualStyle, reducedAnimations }) => {
+          const env = (Object.hasOwn(rooms, arenaId) ? arenaId : this.prefs.environment) as Environment;
+          this.prefs.reducedMotion = reducedAnimations;
+          if (this.prefs.visualStyle !== visualStyle) {
+            this.selectStyle(visualStyle);
+          }
+          if (this.cathedral?.id !== env) {
+            this.showLoading(env);
+            await this.installArena(env);
+            await this.revealArena();
+          }
+        },
+        loadPosition: (fen, playerColor) => {
+          this.clearSelection();
+          this.chess.load(fen);
+          this.humanColor = playerColor;
+          this.syncBoardFromChess();
+          this.setCameraPreset(0);
+        },
+        animateMove: async (from, to, promotion, fast) => {
+          this.clearSelection();
+          const move = this.chess.move({ from, to, promotion });
+          if (!move) {
+            this.syncBoardFromChess();
+            return;
+          }
+          const attacker = this.pieceRigs.get(from);
+          const victimSq = move.flags.includes('e')
+            ? `${to[0]}${move.color === 'w' ? parseInt(to[1], 10) - 1 : parseInt(to[1], 10) + 1}`
+            : to;
+          const victim = move.captured ? this.pieceRigs.get(victimSq) : undefined;
+          if (!attacker || fast || this.prefs.reducedMotion) {
+            this.syncBoardFromChess();
+            if (move.captured) this.audio.playUiConfirm();
+            else this.audio.playSelect();
+            return;
+          }
+          this.isAnimating = true;
+          try {
+            if (victim) {
+              this.pieceRigs.delete(from);
+              this.pieceRigs.delete(victimSq);
+              await this.presentCapture(attacker, victim, from, to, () => {
+                this.piecesGroup.remove(victim.root);
+              });
+            } else {
+              await this.movePiece(attacker, from, to, 0.16);
+              this.audio.playSelect();
+            }
+          } finally {
+            this.isAnimating = false;
+            this.syncBoardFromChess();
+          }
+        },
+        highlightSquares: (sq) => {
+          this.board.clearHighlights();
+          if (sq.lastFrom) this.board.setHighlight(sq.lastFrom, 'last');
+          if (sq.lastTo) this.board.setHighlight(sq.lastTo, 'last');
+          if (sq.from) this.board.setHighlight(sq.from, 'selected');
+          if (sq.to) this.board.setHighlight(sq.to, 'move');
+          if (sq.wrong) this.board.setHighlight(sq.wrong, 'capture');
+        },
+        clearHighlights: () => {
+          this.board.clearHighlights();
+        },
+        playSound: (kind) => {
+          if (kind === 'correct') this.audio.playUiConfirm();
+          else if (kind === 'complete') this.audio.playMatchStart();
+          else if (kind === 'hint') this.audio.playSelect();
+          else if (kind === 'wrong') this.audio.playUiSelect();
+          else this.audio.playSelect();
+        },
+        checkAlternative: (fen, cand, exp) => this.engine.isWinningAlternative(fen, cand, exp, 240),
+      });
+    }
+    await this.puzzles.openDashboard();
+    const meta = document.getElementById('menu-puzzles-meta');
+    if (meta && this.puzzles) meta.textContent = `Rating ${this.puzzles.getRatingBadge()}`;
+  }
+
   private isHumanTurn(): boolean {
+    if (this.puzzles?.isActive) {
+      return this.puzzles.canPlayerMove;
+    }
     if (
       this.mainMenuOpen ||
       this.reviewActive ||
@@ -2553,6 +2719,10 @@ export class WizardChessGame {
   }
 
   private boardInputColor(): PieceColor | null {
+    if (this.puzzles?.isActive) {
+      if (this.pendingPromotion || this.isAnimating || !this.puzzles.canPlayerMove) return null;
+      return this.puzzles.playerColor;
+    }
     if (this.pendingPromotion || this.isEndingCinematic || this.matchEnded || this.clockExpired ||
         this.mainMenuOpen || this.reviewActive || this.chess.isGameOver()) return null;
     if (!this.isAnimating && this.isHumanTurn()) return this.chess.turn();
@@ -2738,6 +2908,18 @@ export class WizardChessGame {
     const color = this.boardInputColor();
     const piece = this.chess.get(from as Square);
     if (!piece || piece.color !== color || from === to) return false;
+    if (this.puzzles?.isActive) {
+      const p = this.chess.get(from as Square);
+      if (!p || p.color !== this.puzzles.playerColor || from === to) return false;
+      if (p.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) {
+        this.pendingPromotion = { from, to, premove: false };
+        document.getElementById('promotion-ar')!.hidden = true;
+        this.setClockModalVisible(this.promoModalEl, true);
+        return true;
+      }
+      void this.puzzles.submitMove(from, to);
+      return true;
+    }
     const premove = this.isAnimating || !this.isHumanTurn();
     const legal = premove
       ? this.canQueueMove(from, to, piece)
