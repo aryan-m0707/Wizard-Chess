@@ -6,6 +6,7 @@ import { browserSpeech, type Capture, type SpeechOutcome, type SpeechProvider } 
 
 interface GameInput {
   settings(): { voiceConfirm: boolean; voiceWake: boolean };
+  performanceTier?(): 'low' | 'medium' | 'high';
   position(): Position;
   silence(active: boolean): void;
   onReleaseInput?(): void;
@@ -411,8 +412,10 @@ export class VoicePanel {
         this.hintKey = key;
       }
       const continuous = this.automatic && this.provider === this.offline;
+      const tier = this.game.performanceTier?.() ?? 'medium';
+      const chunkSamples = tier === 'high' ? 1024 : 2048;
       this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked,
-        handsFree: this.automatic, hints: this.phrases,
+        handsFree: this.automatic, hints: this.phrases, chunkSamples,
         processing: () => { if (id === this.generation) this.status.textContent = 'Processing…'; },
         clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;

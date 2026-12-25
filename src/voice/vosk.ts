@@ -6,6 +6,8 @@ import type { SpeechProvider, SpeechOutcome } from './speech.ts';
 // Unknown speech must remain rejectable, including during confirmation.
 const files = 'a b c d e f g h alpha bravo charlie delta echo foxtrot golf hotel'.split(' ');
 const ranks = 'one two three four five six seven eight'.split(' ');
+const filesSet = new Set(files);
+const ranksSet = new Set(ranks);
 const pieces = 'pawn knight horse bishop rook queen king n r k'.split(' ');
 // Bias "take" after a source file. Giving it equal weight before every
 // file encourages the decoder to split "takes E" into "take C".
@@ -31,6 +33,12 @@ const vocabulary = [
 // Let the current legal routes supply phrases beginning with a short file
 // or piece name. Otherwise hundreds of unrelated pairs dilute the hints.
 const restricted = vocabulary.filter(p => !/^([a-h]|knight|rook|queen|king|pawn|bishop) /.test(p));
+const restrictedJsonPrefix = JSON.stringify(restricted).slice(0, -1);
+
+interface DirectVoskModel {
+  postMessage?: (message: unknown, options?: StructuredSerializeOptions) => void;
+}
+type IdentifiableRecognizer = KaldiRecognizer & { id?: string };
 
 export async function loadVosk(progress: (percent: number) => void, signal?: AbortSignal): Promise<SpeechProvider> {
   signal?.throwIfAborted();
@@ -60,6 +68,21 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
   // Expire idle warm handles after 2 minutes to prevent stale OS audio routes.
   let warm: {context: AudioContext; stream: MediaStream; createdAt: number} | undefined;
   let active: (() => void) | undefined;
+  let lastHintsRef: readonly string[] | undefined;
+  let lastGrammarJson = '';
+  const directModel = model as unknown as DirectVoskModel;
+  const hasDirectPost = typeof directModel.postMessage === 'function';
+  function getGrammarJson(positionHints: readonly string[]) {
+    if (positionHints === lastHintsRef && lastGrammarJson) return lastGrammarJson;
+    lastHintsRef = positionHints;
+    if (!positionHints.length) {
+      lastGrammarJson = restrictedJsonPrefix + ']';
+    } else {
+      const tail = JSON.stringify(positionHints);
+      lastGrammarJson = restrictedJsonPrefix + (tail.length > 2 ? ',' + tail.slice(1) : ']');
+    }
+    return lastGrammarJson;
+  }
   function releaseInput() {
     active?.();
     if (!warm) return;
@@ -73,8 +96,13 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
   }
   return {
     supported: true, local: true, releaseInput,
-    dispose: () => { releaseInput(); model.terminate(); },
-    listen({ handsFree, clarifying, hints = [], processing }, ready, finish) {
+    dispose: () => {
+      releaseInput();
+      lastHintsRef = undefined;
+      lastGrammarJson = '';
+      model.terminate();
+    },
+    listen({ handsFree, clarifying, hints = [], chunkSamples = 2048, processing }, ready, finish) {
       if (active) throw Error('Voice capture already active');
       const warmExpired = warm && performance.now() - warm.createdAt > 120000;
       const warmTrack = warm?.stream.getAudioTracks()[0];
@@ -169,7 +197,9 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         };
         const downsample = Math.max(1, Math.floor(context.sampleRate / 16000));
         let workletRate = Math.round(context.sampleRate / downsample);
-        const decoder = recognizer = new model.KaldiRecognizer(workletRate, JSON.stringify([...restricted, ...hints]));
+        const decoder = recognizer = new model.KaldiRecognizer(workletRate, getGrammarJson(hints));
+        const recognizerId = (decoder as IdentifiableRecognizer).id;
+        const canTransferDirect = hasDirectPost && typeof recognizerId === 'string';
         decoder.setWords(true);
         const fragments = new Fragments();
         const hold = !handsFree && !clarifying();
@@ -177,25 +207,40 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         decoder.on('error', () => end({ error: 'decoder' }));
         // Age the spoken phrase, not the silence before it. Partials never play.
         let began: number | undefined;
+        let lastPartial = '';
         let endpoint: number | undefined;
         let endpointMs: number | undefined;
         decoder.on('partialresult', msg => {
-          if (msg.event === 'partialresult' && msg.result.partial) began ??= performance.now();
+          if (began !== undefined || msg.event !== 'partialresult') return;
+          const partial = msg.result.partial;
+          if (!partial || partial === lastPartial) return;
+          lastPartial = partial;
+          began = performance.now();
         });
         decoder.on('result', msg => {
           if (done || msg.event !== 'result') return;
           const raw = msg.result.text.trim();
-          const scores = msg.result.result?.map(w => w.conf) ?? [];
-          const confidence = scores.length ? [Math.min(...scores)] : [];
-          const weak = confidence[0] < 0.78;
           const words = msg.result.result;
-          const fileWords = words?.filter(w => files.includes(w.word)) ?? [];
-          const fileConfidence = fileWords.length ? Math.min(...fileWords.map(w => w.conf)) : undefined;
-          const lastWord = words?.at(-1);
+          let minConf: number | undefined;
+          let fileConfidence: number | undefined;
+          if (words?.length) {
+            for (let i = 0; i < words.length; i++) {
+              const w = words[i];
+              const c = w.conf;
+              if (minConf === undefined || c < minConf) minConf = c;
+              if (filesSet.has(w.word) && (fileConfidence === undefined || c < fileConfidence)) {
+                fileConfidence = c;
+              }
+            }
+          }
+          const confidence = minConf === undefined ? [] : [minConf];
+          const weak = minConf !== undefined && minConf < 0.78;
+          const lastWord = words?.length ? words[words.length - 1] : undefined;
+          const lastIsRank = lastWord !== undefined && ranksSet.has(lastWord.word);
           const coordinates = {
-            squareMs: words && words.length === 2 && ranks.includes(lastWord?.word ?? '')
+            squareMs: words && words.length === 2 && lastIsRank
               ? Math.round((words[1].end - words[0].start) * 1000) : undefined,
-            rankConfidence: ranks.includes(lastWord?.word ?? '') ? lastWord?.conf : undefined,
+            rankConfidence: lastIsRank ? lastWord?.conf : undefined,
             fileConfidence,
           };
           const now = performance.now();
@@ -204,6 +249,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           const recognitionMs = began === undefined ? undefined : now - began;
           const fresh = began === undefined || now - began < 15000;
           began = undefined;
+          lastPartial = '';
           if (!fresh) { if (stopping) end({ error: 'no-speech' }); return; }
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
           if (!phrase && !stopping) return;
@@ -222,25 +268,51 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           }
           if (outcome || stopping) end(held ?? outcome ?? { error: 'no-speech' });
         });
-        node = new AudioWorkletNode(context, 'voice-input', {processorOptions:{handsFree}});
+        node = new AudioWorkletNode(context, 'voice-input', {
+          processorOptions: {
+            handsFree,
+            prescaled: canTransferDirect,
+            chunkSamples,
+            silenceGate: true,
+            preRollMs: 384,
+          },
+        });
         let streaming = false;
         node.port.onmessage = e => {
           if (done) return;
-          if (e.data === 'flushed') decoder.retrieveFinalResult();
-          else if (e.data.sampleRate) workletRate = e.data.sampleRate;
-          else if (e.data.endpointMs) {
-            if (handsFree && !stopping && endpoint === undefined) {
-              endpoint = performance.now();
-              endpointMs = e.data.endpointMs;
-              processing?.();
-              decoder.retrieveFinalResult();
+          const msg = e.data;
+          if (msg === 'flushed') {
+            decoder.retrieveFinalResult();
+          } else if (msg instanceof Float32Array) {
+            if (canTransferDirect) {
+              directModel.postMessage!({
+                action: 'audioChunk',
+                data: msg,
+                recognizerId,
+                sampleRate: workletRate,
+              }, { transfer: [msg.buffer] });
+            } else {
+              decoder.acceptWaveformFloat(msg, workletRate);
             }
-          } else {
-            decoder.acceptWaveformFloat(e.data, workletRate);
-            // The audio graph can be connected before it delivers any frames.
+            // Fallback ready() if a stream delivers samples before ready flag.
             if (!streaming && !stopping) {
               streaming = true;
               ready();
+            }
+          } else if (msg.ready) {
+            if (msg.sampleRate) workletRate = msg.sampleRate;
+            if (!streaming && !stopping) {
+              streaming = true;
+              ready();
+            }
+          } else if (msg.sampleRate) {
+            workletRate = msg.sampleRate;
+          } else if (msg.endpointMs) {
+            if (handsFree && !stopping && endpoint === undefined) {
+              endpoint = performance.now();
+              endpointMs = msg.endpointMs;
+              processing?.();
+              decoder.retrieveFinalResult();
             }
           }
         };

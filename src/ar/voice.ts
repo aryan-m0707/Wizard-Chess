@@ -19,10 +19,29 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let latencyMs: number | undefined;
   let lastFinal = '', lastAt = 0;
   let transientRetries = 0;
+  let cachedHintRev = -1;
+  let cachedHints: string[] = [];
+  let cachedPosKey = '';
+  let cachedPosRev = -1;
   const maxTransientRetries = 3;
   const transientBackoffMs = [350, 900, 1800];
   const position = () => ({chess: table.match.chess, matchId: 'table', revision: table.match.revision,
     canMove: enabled && allowed()});
+  function currentHints() {
+    if (table.match.revision !== cachedHintRev) {
+      cachedHintRev = table.match.revision;
+      cachedHints = hints(table.match.chess);
+    }
+    return cachedHints;
+  }
+  function currentPosKey() {
+    const rev = table.match.revision;
+    if (rev !== cachedPosRev) {
+      cachedPosRev = rev;
+      cachedPosKey = positionKey(position());
+    }
+    return cachedPosKey;
+  }
   function label(text: string) {
     button.textContent = text;
     button.setAttribute('aria-pressed', String(enabled));
@@ -49,13 +68,14 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   function listen() {
     retryAt = 0;
     if (!enabled || !allowed() || signal.aborted || !provider || mic) return;
-    const key = listeningPosition = positionKey(position());
+    const key = listeningPosition = currentPosKey();
     const token = ++generation;
     label('Initializing…');
     table.battle.audio.setMicrophoneActive(true);
     startingUntil = performance.now() + 18000;
     try {
-      mic = provider.listen({lang:'en-IN', local:false, handsFree:true, hints:hints(table.match.chess),
+      mic = provider.listen({lang:'en-IN', local:false, handsFree:true, hints:currentHints(),
+        chunkSamples: 2048,
         processing: () => {
           if (token !== generation) return;
           processingUntil = performance.now()+1800;
@@ -136,7 +156,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   }
   function sync() {
     if (!enabled) return;
-    if (!allowed() || (mic && listeningPosition !== positionKey(position()))) {
+    if (!allowed() || (mic && listeningPosition !== currentPosKey())) {
       if (mic || retryAt) pause(table.busy);
     }
     if (allowed() && !mic && !retryAt) {

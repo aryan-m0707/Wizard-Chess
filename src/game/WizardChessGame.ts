@@ -1744,6 +1744,7 @@ export class WizardChessGame {
           this.reviewActive || document.querySelector('.modal-backdrop:not(.hidden)')) return;
       this.voice ??= new VoicePanel({
         settings: () => this.prefs,
+        performanceTier: () => this.effectiveQuality,
         position: () => {
           const r = this.gameMode === 'online' ? this.online.state : undefined;
           return {
