@@ -521,3 +521,7 @@ Final synthetic Vosk runs had 25 and 17 immediate correct commands out of 30 per
 ### 2026-12-25 | Phase 13A geometry
 
 Added two derived mesh sets, reproducible generation, adaptive board-level batches, XR integration and selective arena tessellation reductions. Original models retained. Production build and 82 Node tests passed. Software WebGL showed 326,187 to 166,534 median submitted triangles in Hall A Low with 49 median calls. Device performance approval remains pending. See docs/phase-13a.md.
+
+### 2026-12-25 | Phase 13B Manhwa portrait memory
+
+Reuse at most two idle readback arrays per size, keep pending reads independent and cache model joint lookups. Production build and 83 tests passed. In Chromium software WebGL with the arena loop paused, 14 nonblank portrait pixel hashes matched Phase 13A (all six attackers and king in check, low and standard sizes). After this sequence retained readback arrays fell from 10,616,832 to 3,063,808 bytes. This excludes canvas, texture and render target memory. No physical FPS claim.

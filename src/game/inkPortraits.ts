@@ -11,7 +11,10 @@ export class InkPortraits {
   private readonly models = new Map<string,NonNullable<ReturnType<typeof pieceAssets.clonePieceScene>>>();
   private readonly rest = new WeakMap<T.Object3D,T.Euler>();
   private readonly targets = new Map<number,T.WebGLRenderTarget>();
-  private readonly buffers = new Map<string,Uint8Array<ArrayBuffer>>();
+  // Only idle pixel buffers live here. Concurrent fighters need separate storage
+  // until their asynchronous GPU readbacks and canvas uploads have finished.
+  private readonly buffers = new Map<number, Uint8Array<ArrayBuffer>[]>();
+  private readonly joints = new WeakMap<T.Object3D, Map<string,T.Object3D>>();
   private disposed = false;
   private readonly stage = new T.Scene();
   private readonly lens = new T.OrthographicCamera(-1,1,1,-1,.1,16);
@@ -56,11 +59,13 @@ export class InkPortraits {
       target = new T.WebGLRenderTarget(size,size,{ colorSpace:T.SRGBColorSpace, samples: 2 });
       this.targets.set(size,target);
     }
-    let pixels = this.buffers.get(id);
-    if (pixels?.length !== size*size*4) {
-      pixels = new Uint8Array(size*size*4);
-      this.buffers.set(id,pixels);
-    }
+    let idle = this.buffers.get(size);
+    if (!idle) this.buffers.set(size, idle = []);
+    const pixels = idle.pop() ?? new Uint8Array(size * size * 4);
+    const release = () => {
+      this.pending.delete(id);
+      if (!this.disposed && idle.length < 2 && pixels.byteLength === size * size * 4) idle.push(pixels);
+    };
     const old = renderer.getRenderTarget();
     const clear = renderer.getClearColor(new T.Color());
     const alpha = renderer.getClearAlpha();
@@ -69,8 +74,17 @@ export class InkPortraits {
     const t = frame/frames;
     const wind = T.MathUtils.smoothstep(t,0,.74);
     const strike = T.MathUtils.smoothstep(t,.74,1);
+    let nodes = this.joints.get(scene);
+    if (!nodes) {
+      nodes = new Map();
+      // Match getObjectByName's first traversal hit for duplicate mesh names.
+      scene.traverse(node => {
+        if (node.name && !nodes!.has(node.name)) nodes!.set(node.name, node);
+      });
+      this.joints.set(scene, nodes);
+    }
     const pose = (name: string, x: number, y = 0, z = 0) => {
-      const joint = name ? scene.getObjectByName(name) : scene;
+      const joint = name ? nodes.get(name) : scene;
       if (!joint) return;
       const base = this.rest.get(joint) ?? joint.rotation.clone();
       this.rest.set(joint,base);
@@ -123,9 +137,10 @@ export class InkPortraits {
         this.poses.set(id,poseKey);
       }).catch(() => {
         // A lost context may interrupt readback. Allow a fresh attempt next time.
-      }).finally(() => {
-        this.pending.delete(id);
-      });
+      }).finally(release);
+    } catch (error) {
+      release();
+      throw error;
     } finally {
       renderer.setRenderTarget(old);
       renderer.setClearColor(clear,alpha);
