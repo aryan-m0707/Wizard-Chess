@@ -517,3 +517,7 @@ Build, 76 Node tests and Edge simulations passed. Inspected portrait and landsca
 76/76 Node tests, TypeScript and the production build passed. Edge passed simulated AR sessions, mixed Classic and Manhwa rooms, two AR views, reconnect, room protocol, mobile arena selection and fallback, Stockfish and voice checks. Inspected mobile and desktop renders. High arena idle sampled 60 FPS on Iris Xe. The preview, Vite and local Worker served matching Vosk, Stockfish JS and WASM assets. The existing Vite large chunk warning remains.
 
 Final synthetic Vosk runs had 25 and 17 immediate correct commands out of 30 per set, five and nine clarifications, zero and four misses, and zero incorrect executions. Ten noncommands produced no moves. Median/P95 estimated end-to-move was 442/484 and 471/685 ms. See docs/phase-12d.md for the distinction between parser and simulated input, hardware limits, and a ten-minute wireless checklist. ADB listed no phone. Hold Phase 13 for physical validation. No merge or deployment.
+
+### 2026-12-25 | Phase 13A geometry
+
+Added two derived mesh sets, reproducible generation, adaptive board-level batches, XR integration and selective arena tessellation reductions. Original models retained. Production build and 82 Node tests passed. Software WebGL showed 326,187 to 166,534 median submitted triangles in Hall A Low with 49 median calls. Device performance approval remains pending. See docs/phase-13a.md.
