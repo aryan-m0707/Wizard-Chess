@@ -30,10 +30,10 @@ const OUT_DIR = path.resolve('public/puzzles');
 const PACKS_DIR = path.join(OUT_DIR, 'packs');
 
 const TIERS = [
-  { id: 'beginner', label: 'Beginner', min: 900, max: 1399 },
-  { id: 'intermediate', label: 'Intermediate', min: 1450, max: 1849 },
-  { id: 'advanced', label: 'Advanced', min: 1900, max: 2299 },
-  { id: 'master', label: 'Master', min: 2300, max: 3500 },
+  { id: 'beginner', label: 'Beginner', min: 1100, max: 1599 },
+  { id: 'intermediate', label: 'Intermediate', min: 1650, max: 2049 },
+  { id: 'advanced', label: 'Advanced', min: 2100, max: 2499 },
+  { id: 'master', label: 'Master', min: 2500, max: 3600 },
 ];
 
 // Concrete categories (the 12th category "mixed" draws across these packs at runtime).
@@ -269,13 +269,13 @@ function main() {
     const themeSet = new Set(rawThemes);
     const tierId = getTier(rating);
     if (!tierId) return;
-    // Skip trivial 1-move puzzles in higher tiers so difficulty truly escalates.
+    // Enforce genuine tactical depth in upper tiers (Master requires 3+ player moves on core themes,
+    // and 2+ sharp moves on rarer themes like skewer/opening/promotion so all packs stay rich and fast).
     const moveTokens = movesStr.trim().split(' ').filter(Boolean);
-    if ((tierId === 'advanced' || tierId === 'master') && moveTokens.length < 4) return;
-    if (tierId === 'intermediate' && moveTokens.length < 4 && !themeSet.has('defensiveMove')) {
-      // Allow occasional sharp 1-movers only for rare defensive puzzles.
-      if (Math.random() < 0.75) return;
-    }
+    const rareMasterTheme = themeSet.has('skewer') || themeSet.has('opening') || themeSet.has('promotion') || themeSet.has('underPromotion');
+    if (tierId === 'master' && moveTokens.length < (rareMasterTheme ? 4 : 6)) return;
+    if (tierId === 'advanced' && moveTokens.length < 4) return;
+    if (tierId === 'intermediate' && moveTokens.length < 4 && !themeSet.has('defensiveMove')) return;
 
     // Find the first matching concrete category whose bucket isn't full (prefer rarer categories first!).
     // Order: rare tactical motifs first so every category hits target without getting starved by middlegame/endgame.
