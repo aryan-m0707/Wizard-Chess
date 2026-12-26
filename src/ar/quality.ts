@@ -1,11 +1,11 @@
 const idleIntervals = [120,65,32] as const;
 const tiers = ['low','medium','high'] as const;
-export type Preset = typeof tiers[number] | 'auto';
+export type Preset = typeof tiers[number] | 'auto' | 'performance';
 
 // WebXR controls the camera resolution. Adapt the cost of board effects
 // and idle bone uploads independently from the saved arena preference.
 export function framebufferScale(preset: Preset = 'auto') {
-  return {auto:.65, low:.5, medium:.75, high:1}[preset];
+  return {auto:.65, performance:.5, low:.5, medium:.75, high:1}[preset];
 }
 
 export class TableQuality {
@@ -16,7 +16,8 @@ export class TableQuality {
   private spikes = 0;
   private level: number;
   constructor(private preset: Preset, initial: string) {
-    this.level = Math.max(0, tiers.findIndex(t => t === (preset === 'auto' ? initial : preset)));
+    const tier = preset === 'auto' ? initial : preset === 'performance' ? 'low' : preset;
+    this.level = Math.max(0, tiers.findIndex(t => t === tier));
   }
   get tier() { return tiers[this.level]; }
   get idleMs() { return idleIntervals[this.level]; }

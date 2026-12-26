@@ -96,3 +96,4 @@ body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) { display: none; }
   .ar-dialog fieldset label { flex: 1; gap: 6px; }
   .ar-dialog p, .ar-dialog > label { margin-block: 5px; }
 }
+.ar-hud .ar-perf { white-space: pre-line; }

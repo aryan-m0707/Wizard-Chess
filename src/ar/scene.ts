@@ -14,6 +14,20 @@ const apron = BOARD_SIZE + 2.35;
 const baseDepth = 0.28;
 const tilePlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
 
+// Opt-in AR finish. Reuse the exact color/emission maps and geometry,
+// approximate polished metal with tinted specular instead of a PMREM lookup.
+function mobileFinish(src:T.MeshStandardMaterial) {
+  const metal = src.metalness;
+  const specular = new T.Color(.045,.045,.045).lerp(src.color,metal*.55);
+  return new T.MeshPhongMaterial({
+    name:src.name, color:src.color, map:src.map, vertexColors:src.vertexColors,
+    emissive:src.emissive, emissiveMap:src.emissiveMap, emissiveIntensity:src.emissiveIntensity,
+    specular, shininess: 8 + 88 * (1-src.roughness)**2,
+    side:src.side, opacity:src.opacity, transparent:src.transparent, alphaTest:src.alphaTest,
+    alphaMap:src.alphaMap, depthWrite:src.depthWrite, toneMapped:src.toneMapped,
+  });
+}
+
 function contactShadow() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
@@ -40,6 +54,7 @@ export class TableScene {
   // and only the visible batch inherits the tabletop pose.
   private readonly proxies = new T.Group();
   private readonly rigs = new Map<Square, PieceRig>();
+  private readonly fast: boolean;
   private readonly finishes = new Map<T.Material, T.Material>();
   readonly battle: Battle;
   busy = false;
@@ -57,6 +72,7 @@ export class TableScene {
 
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, private readonly pool: PieceInstancePool,
     private readonly reduced: boolean, effects: Effects, chess: Chess) {
+    this.fast = effects.preset === 'performance';
     this.match = new TableMatch(chess);
     for (const cell of this.match.chess.board().flat()) {
       if (cell && !pieceAssets.getCached(cell.color, cell.type)) throw Error('Piece assets incomplete');
@@ -64,14 +80,14 @@ export class TableScene {
     // Material.clone retains the cached texture maps without copying live
     // Manhwa shader hooks. Never mutate the user's selected finish.
     const boardMats = {...mats};
-    for (const key of ['lightTile', 'darkTile', 'boardFrame'] as const) {
+    for (const key of ['lightTile', 'darkTile', 'boardFrame', 'runeBorder', 'goldMetal'] as const) {
       Object.assign(boardMats, {[key]: this.clean(mats[key])});
     }
     this.board = new WizardBoard(boardMats, true);
     this.bindPool();
     this.root.add(this.board.group, this.pool.group, this.shadow);
     this.root.visible = this.reticle.visible = false;
-    this.scene.environment = env;
+    this.scene.environment = this.fast ? null : env;
     this.scene.environmentIntensity = 0.5;
     const sun = new T.DirectionalLight(0xfff1db, 2.1);
     sun.position.set(3, 6, 4);
@@ -84,9 +100,14 @@ export class TableScene {
   }
 
   private clean(material: T.Material) {
-    if (!this.finishes.has(material)) this.finishes.set(material, material.clone());
+    if (!this.finishes.has(material)) {
+      this.finishes.set(material,this.fast && material instanceof T.MeshStandardMaterial
+        ? mobileFinish(material) : material.clone());
+    }
     return this.finishes.get(material)!;
   }
+
+  hidePiecesForProbe() { this.pool.group.visible = false; }
 
   private bindPool() {
     this.batches.length = 0;

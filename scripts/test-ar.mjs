@@ -310,6 +310,8 @@ test('XR quality lowers framebuffer pixel cost and counts severe frame stalls', 
   assert.equal(framebufferScale('high'),1);
   assert.ok(framebufferScale('auto')**2 < .5);
   assert.equal(framebufferScale('low')**2,.25);
+  assert.equal(framebufferScale('performance'),framebufferScale('low'));
+  assert.equal(new TableQuality('performance','high').tier,'low');
   const q = new TableQuality('auto','high');
   for(let i=0;i<30;i++) q.sample(300,false);
   assert.equal(q.tier,'low');
@@ -344,6 +346,12 @@ test('on-device mic uses explicit preparation, handles continuous speech and clo
     assert.equal(button.textContent,'Tap to speak');
     button.dispatchEvent(new Event('click'));
     assert.match(button.textContent,/Listening/);
+    capture({final:['knight c three','knight f three'],ongoing:true});
+    assert.match(feedback.textContent,/repeat/i);
+    capture({final:['d four'],ongoing:true,uncertain:true});
+    assert.match(feedback.textContent,/repeat/i);
+    capture({final:['option one'],ongoing:true});
+    assert.equal(table.match.chess.history().length,0);
     capture({final:['Pawn E4'],ongoing:true,uncertain:false});
     assert.equal(table.match.chess.history()[0],'e4');
     assert.equal(stopped,1);

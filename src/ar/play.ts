@@ -219,6 +219,7 @@ export class TablePlay {
     if (legal) this.applyEngineMove({from:legal.from,to:legal.to,promotion:legal.promotion as EngineMoveResult['promotion']});
   }
 
+  get searching() { return this.thinking; }
   get searchMs() { return this.ai?.lastSearchMs; }
   get canRetry() { return this.engineFailed && !this.over && !this.timeout; }
 

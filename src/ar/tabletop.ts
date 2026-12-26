@@ -8,6 +8,7 @@ import { TableScene } from './scene';
 import { framebufferScale, type Preset } from './quality';
 import type { StockfishEngineController } from '../game/ai';
 import { TablePlay, type Setup } from './play';
+import { ArDiagnostics } from './diagnostics';
 import { voiceControl } from './voice';
 import './tabletop.css';
 
@@ -75,7 +76,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
         <option value="180">3 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></label>
     </fieldset>
     <label hidden>AR effects<select id="ar-quality"><option value="auto">Auto</option>
-      <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <option value="performance">Performance</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
     <label hidden>Voice engine<select id="ar-voice"><option value="offline">On-device (recommended)</option>
       <option value="browser">Browser (Google voice)</option></select></label>
     <div><button id="ar-back">Back</button><button id="ar-start" hidden>Start AR</button></div>`;
@@ -254,12 +255,17 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   const info = hud.querySelector<HTMLElement>('.ar-info')!;
   const losses = hud.querySelector<HTMLElement>('.ar-losses')!;
   const perf = hud.querySelector<HTMLElement>('.ar-perf')!;
-  const intervals = setup.diagnostics ? new Float32Array(180) : undefined;
+  const metrics = setup.diagnostics ? new ArDiagnostics(renderer,perf,signal) : undefined;
+  // Explicit developer probes are restricted to untimed local boards.
+  const probe = import.meta.env.DEV && metrics && !setup.online && !setup.elo && !setup.seconds
+    ? new URLSearchParams(location.search).get('arProbe') : null;
+  const cameraOnly = probe === 'camera';
+  const boardOnly = probe === 'board';
   const undo = hud.querySelector<HTMLButtonElement>('[data-action=undo]')!;
   const draw = hud.querySelector<HTMLButtonElement>('[data-action=draw]')!;
   const retry = hud.querySelector<HTMLButtonElement>('[data-action=retry]')!;
   undo.hidden = !!setup.online;
-  const canPlay = () => placed && tracking && !adjust && play.human();
+  const canPlay = () => !cameraOnly && !boardOnly && placed && tracking && !adjust && play.human();
   // TablePlay.human() already checks game-over state cached by match revision.
   const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion,
     refresh, signal, setup.voice);
@@ -360,38 +366,17 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (info.textContent !== text) info.textContent = text;
   }
 
-  let previous = 0, count = 0, elapsed = 0;
-  const ms = (value?: number) => value ? Math.round(value)+' ms' : '–';
-  function sample(time: number) {
-    if (!intervals) return;
-    if (previous && time > previous) {
-      const delta = time-previous;
-      elapsed += delta;
-      intervals[count++] = delta;
-    }
-    previous = time;
-    if (!tracking || !elapsed || elapsed >= 1000 || count === intervals.length) {
-      const timings = intervals.subarray(0,count).sort();
-      const text = !tracking ? 'Tracking lost' :
-        (placed ? 'Tracked' : 'Scanning')+' · '+table.battle.quality.tier+
-        (count ? ' · '+Math.round(count*1000/elapsed)+' FPS · p95 '+ms(timings[Math.ceil(count*.95)-1])+
-          ' · '+renderer.info.render.calls+' draws · L'+table.geometryLevel+
-          ' · '+Math.round(renderer.info.render.triangles/1000)+'k tris · Voice '+ms(voice.latencyMs)+' · AI '+ms(play.searchMs) : '');
-      if (perf.textContent !== text) perf.textContent = text;
-      perf.hidden = false;
-      elapsed = count = 0;
-      if (!tracking) previous = 0;
-    }
-  }
-
   let lastInfo = 0;
   return (time: number, frame: XRFrame) => {
     if (setup.online && !setup.online.state) return stop();
+    metrics?.begin();
     if (time-lastInfo > 250) {
       lastInfo = time;
       updateClocks();
     }
+    metrics?.beforePose();
     const viewer = frame.getViewerPose(space);
+    metrics?.poseRead();
     const valid = !!viewer && !viewer.emulatedPosition && session.visibilityState === 'visible';
     if (valid) lastTracked = performance.now();
     if (tracking !== valid) {
@@ -403,12 +388,13 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     }
     play.frame();
     voice.frame();
-    if (intervals) sample(time);
+
     if (!viewer || !valid) {
+      metrics?.lost();
       table.root.visible = table.reticle.visible = false;
       return;
     }
-    table.root.visible = placed && valid;
+    table.root.visible = placed && !cameraOnly;
     table.reticle.visible = false;
     if (!placed && valid) {
       const before = placement.ready;
@@ -425,6 +411,13 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (table.root.visible) table.update(time, viewer.transform.matrix, viewer.views.length === 1 ? viewer.views[0] : undefined,
       renderer.getRenderTarget()?.height ?? renderer.domElement.height);
     renderer.info.reset();
-    renderer.render(table.scene, camera);
+    if (boardOnly) table.hidePiecesForProbe();
+    if (!metrics) return renderer.render(table.scene, camera);
+    metrics.beforeRender();
+    try { renderer.render(table.scene, camera); }
+    finally { metrics.afterRender(); }
+    const state = !placed ? 'scan' : cameraOnly ? 'camera' : boardOnly ? 'board' :
+      table.busy ? 'move' : play.searching ? 'AI' : 'full';
+    metrics.sample(time,state,table.battle.quality.tier,table.geometryLevel,voice.state,voice.stats,play.searchMs);
   };
 }
