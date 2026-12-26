@@ -227,10 +227,10 @@
 
 .menu-item:hover,
 .menu-item:focus-visible {
-  color: #ffffff;
-  background: linear-gradient(180deg, rgba(30, 54, 82, 0.72), rgba(16, 28, 48, 0.82));
-  border-color: rgba(155, 231, 255, 0.65);
-  box-shadow: 0 0 14px rgba(82, 198, 238, 0.22), inset 0 0 12px rgba(94, 204, 240, 0.12);
+  color: #fff2cc;
+  background: linear-gradient(180deg, rgba(66, 56, 36, 0.68), rgba(24, 28, 42, 0.84));
+  border-color: rgba(236, 200, 118, 0.72);
+  box-shadow: 0 0 14px rgba(228, 188, 96, 0.24), inset 0 0 12px rgba(236, 200, 118, 0.12);
   transform: translateY(-1px);
 }
 
@@ -246,8 +246,7 @@
 }
 
 /* =========================================================
-   Signature Crystalline Cyan-Gold Primary Action Buttons
-   (Matches "REPLACE MATCH" beveled halo button in reference)
+   Signature Antique Gold Primary Action Buttons
    ========================================================= */
 .menu-item-primary,
 .rpg-btn-brass,
@@ -257,21 +256,21 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #0b1628;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #1c1306;
+  text-shadow: 0 1px 0 rgba(255, 244, 206, 0.42);
   background: linear-gradient(
     180deg,
-    #d2f3fc 0%,
-    #88d1ea 38%,
-    #58adc9 78%,
-    #4590ae 100%
+    #f6dfa2 0%,
+    #e0b864 46%,
+    #c2933f 86%,
+    #ad7f32 100%
   );
-  border: 1px solid #f4dfa8;
+  border: 1px solid #ffeab8;
   border-radius: 6px;
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.45),
-    inset 0 -2px 4px rgba(18, 56, 80, 0.4),
-    0 0 16px rgba(98, 208, 242, 0.46),
+    inset 0 0 0 1.5px rgba(255, 244, 208, 0.36),
+    inset 0 -2px 4px rgba(86, 56, 12, 0.38),
+    0 0 16px rgba(226, 184, 92, 0.38),
     0 4px 16px rgba(4, 10, 22, 0.55);
   transition: filter 140ms var(--ease-out), box-shadow 150ms var(--ease-out),
     transform 120ms var(--ease-out), border-color 140ms var(--ease-out);
@@ -286,10 +285,10 @@
   top: 50%;
   width: 7px;
   height: 7px;
-  border: 1px solid #f2d99d;
-  background: #d8f4ff;
+  border: 1px solid #ffe8b0;
+  background: #fff0c4;
   transform: translateY(-50%) rotate(45deg);
-  box-shadow: 0 0 8px rgba(130, 224, 255, 0.8);
+  box-shadow: 0 0 8px rgba(242, 204, 118, 0.8);
   pointer-events: none;
 }
 
@@ -315,13 +314,13 @@
 .rpg-btn-brass:focus-visible,
 .gameover-actions .hud-btn-primary:hover,
 .gameover-actions .hud-btn-primary:focus-visible {
-  color: #07101f;
-  background: linear-gradient(180deg, #e5f9ff 0%, #9ee0f4 42%, #68bdd8 84%, #4e9cb8 100%);
-  border-color: #ffefc2;
+  color: #140d04;
+  background: linear-gradient(180deg, #fcebc0 0%, #ecc774 48%, #cf9f48 88%, #ba8b3a 100%);
+  border-color: #fff4d2;
   filter: none;
   box-shadow:
-    inset 0 0 0 1.5px rgba(255, 255, 255, 0.6),
-    0 0 22px rgba(110, 218, 252, 0.68),
+    inset 0 0 0 1.5px rgba(255, 248, 222, 0.55),
+    0 0 22px rgba(238, 198, 108, 0.58),
     0 6px 18px rgba(4, 10, 22, 0.6);
 }
 
@@ -373,8 +372,11 @@
 #app .rpg-modal {
   position: relative;
   width: min(94vw, 1100px);
-  max-height: 94dvh;
+  height: min(680px, 88dvh);
+  max-height: 90dvh;
   overflow: visible;
+  display: flex;
+  flex-direction: column;
   background-image:
     var(--orn-cloud),
     linear-gradient(155deg, rgba(22, 33, 55, 0.92) 0%, rgba(13, 21, 37, 0.94) 55%, rgba(9, 15, 28, 0.96) 100%);
@@ -388,6 +390,26 @@
     0 0 0 1px rgba(7, 12, 22, 0.92),
     0 0 36px rgba(24, 52, 92, 0.24),
     inset 0 1px 0 rgba(255, 236, 186, 0.24);
+}
+
+#app .rpg-modal .rpg-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#app .rpg-modal .rpg-scroll-area {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+#app .rpg-modal .tab-panel.active {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#app .rpg-modal .tab-panel .rpg-footer {
+  margin-top: auto;
 }
 
 /* Inner double-hairline frame */
@@ -500,9 +522,9 @@
 
 .rpg-close-btn:hover {
   opacity: 1;
-  color: var(--arcane-bright);
-  border-color: rgba(155, 231, 255, 0.45);
-  background: rgba(88, 198, 235, 0.1);
+  color: var(--gold-bright);
+  border-color: rgba(232, 196, 114, 0.55);
+  background: rgba(216, 174, 86, 0.12);
 }
 
 .rpg-main,
@@ -1158,9 +1180,10 @@
 }
 
 .showcase-preview-btn:hover {
-  color: #fff6e0;
-  border-color: var(--arcane-bright);
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.32);
+  color: #fff2cc;
+  border-color: rgba(238, 202, 120, 0.86);
+  background: linear-gradient(180deg, rgba(84, 70, 44, 0.76), rgba(36, 36, 46, 0.92));
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.28);
   filter: none;
 }
 
@@ -1188,24 +1211,24 @@
 
 .hud-bar .hud-btn:hover,
 .hud-bar .hud-btn:focus-visible {
-  border-color: rgba(155, 231, 255, 0.72);
-  color: #ffffff;
-  background: linear-gradient(180deg, rgba(28, 48, 76, 0.92), rgba(16, 28, 48, 0.95));
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.24);
+  border-color: rgba(238, 202, 120, 0.82);
+  color: #fff4d4;
+  background: linear-gradient(180deg, rgba(64, 54, 34, 0.88), rgba(24, 28, 42, 0.95));
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.26);
 }
 
 .hud-bar .hud-btn-primary {
-  background: linear-gradient(180deg, #a7e2f4 0%, #5cb2cf 72%, #3f8caa 100%);
-  border-color: #f0d79a;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f5dca0 0%, #d8ae58 58%, #b38632 100%);
+  border-color: #ffefc2;
+  color: #1c1306;
   font-weight: 700;
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.34);
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.32);
 }
 
 .hud-bar .hud-btn-primary:hover {
-  background: linear-gradient(180deg, #c9effa 0%, #73c6e1 72%, #4e9db9 100%);
-  color: #07101f;
-  border-color: #ffefc2;
+  background: linear-gradient(180deg, #fcebc0 0%, #eac46e 60%, #c8983f 100%);
+  color: #140d04;
+  border-color: #fff5d6;
 }
 
 .hud-actions .viewing-mode {
@@ -1277,8 +1300,8 @@
 }
 
 .review-btn:hover {
-  border-color: var(--arcane-bright);
-  color: var(--arcane-bright);
+  border-color: rgba(238, 202, 120, 0.8);
+  color: var(--gold-bright);
 }
 
 .hud-wing:not(.drawer-open) {
@@ -1295,9 +1318,9 @@
 }
 
 .drawer-toggle-btn.active {
-  border-color: var(--arcane-bright);
-  color: var(--arcane-bright);
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.32);
+  border-color: rgba(238, 202, 120, 0.85);
+  color: var(--gold-bright);
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.28);
 }
 
 /* Game Over, Promotion & Credits */
@@ -1346,9 +1369,9 @@
 }
 
 .choice-tile:hover {
-  border-color: var(--arcane-bright);
-  background: rgba(30, 62, 92, 0.56);
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.26);
+  border-color: rgba(238, 202, 120, 0.82);
+  background: rgba(78, 64, 38, 0.42);
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.26);
 }
 
 #arena-loading {
@@ -1401,6 +1424,9 @@
 }
 
 @media (max-width: 860px) {
+  #app .rpg-modal {
+    height: min(88dvh, 760px);
+  }
   .rpg-modal .rpg-shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);

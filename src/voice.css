@@ -5,10 +5,10 @@
 
 #btn-voice[aria-expanded='true'],
 #voice-panel button[aria-pressed='true'] {
-  color: #f4fbff;
-  border-color: rgba(166, 235, 255, 0.9);
-  background: linear-gradient(180deg, rgba(32, 72, 102, 0.85), rgba(16, 36, 56, 0.92));
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.36);
+  color: #fff2cc;
+  border-color: rgba(238, 202, 120, 0.88);
+  background: linear-gradient(180deg, rgba(78, 64, 38, 0.84), rgba(34, 30, 22, 0.92));
+  box-shadow: 0 0 12px rgba(228, 188, 96, 0.32);
 }
 
 #voice-panel {
@@ -82,7 +82,7 @@
 
 #voice-panel button:enabled:hover,
 #voice-panel select:focus-visible {
-  border-color: rgba(166, 235, 255, 0.75);
+  border-color: rgba(238, 202, 120, 0.78);
 }
 
 #voice-panel button:enabled:active {
@@ -96,11 +96,11 @@
 
 #voice-panel #voice-talk:enabled,
 #voice-panel #voice-confirm {
-  background: linear-gradient(180deg, #cef2fc 0%, #7bcce6 48%, #4b9cb8 100%);
-  border-color: #f2da9f;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f6dfa2 0%, #e0b864 52%, #bd8e3a 100%);
+  border-color: #ffeab8;
+  color: #1c1306;
   font-weight: 700;
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.38);
+  box-shadow: 0 0 12px rgba(226, 184, 92, 0.36);
 }
 
 #voice-talk {

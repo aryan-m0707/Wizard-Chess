@@ -66,7 +66,7 @@
 }
 
 :is(.ar-dialog, .ar-hud) button:hover:not(:disabled) {
-  border-color: var(--arcane-bright);
+  border-color: rgba(238, 202, 120, 0.82);
 }
 
 :is(.ar-dialog, .ar-hud) button:active {
@@ -79,11 +79,11 @@
 
 #ar-start,
 .ar-hud [data-action='done'] {
-  background: linear-gradient(180deg, #cef2fc 0%, #7bcce6 48%, #4b9cb8 100%);
-  border-color: #f2da9f;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f6dfa2 0%, #e0b864 52%, #bd8e3a 100%);
+  border-color: #ffeab8;
+  color: #1c1306;
   font-weight: 700;
-  box-shadow: 0 0 14px rgba(88, 198, 235, 0.42);
+  box-shadow: 0 0 14px rgba(226, 184, 92, 0.36);
 }
 
 body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) {
@@ -188,10 +188,10 @@ body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) {
 }
 
 .ar-hud button[aria-pressed='true'] {
-  color: #f4fbff;
-  border-color: rgba(166, 235, 255, 0.9);
-  background: linear-gradient(180deg, rgba(32, 72, 102, 0.85), rgba(16, 36, 56, 0.92));
-  box-shadow: 0 0 10px rgba(88, 198, 235, 0.34);
+  color: #fff2cc;
+  border-color: rgba(238, 202, 120, 0.88);
+  background: linear-gradient(180deg, rgba(78, 64, 38, 0.84), rgba(34, 30, 22, 0.92));
+  box-shadow: 0 0 10px rgba(228, 188, 96, 0.3);
 }
 
 .ar-dialog fieldset {
@@ -313,9 +313,9 @@ body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) {
 }
 
 .ar-training .ar-puzzle-actions [data-puzzle='next puzzle'] {
-  background: linear-gradient(180deg, #cef2fc 0%, #7bcce6 48%, #4b9cb8 100%);
-  border-color: #f2da9f;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f6dfa2 0%, #e0b864 52%, #bd8e3a 100%);
+  border-color: #ffeab8;
+  color: #1c1306;
 }
 
 @media (max-height: 480px) {

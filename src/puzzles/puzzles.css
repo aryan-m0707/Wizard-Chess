@@ -114,9 +114,9 @@
 }
 
 .puzzle-close-btn:hover {
-  border-color: rgba(155, 231, 255, 0.5);
-  color: var(--arcane-bright);
-  background: rgba(88, 198, 235, 0.1);
+  border-color: rgba(232, 196, 114, 0.65);
+  color: var(--gold-bright);
+  background: rgba(216, 174, 86, 0.12);
 }
 
 /* Top action strip */
@@ -149,18 +149,18 @@
 }
 
 .puzzle-cta-btn.primary {
-  background: linear-gradient(180deg, #cef2fc 0%, #82d0e9 46%, #4e9fba 100%);
-  border-color: #f4dfa8;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f6dfa2 0%, #e0b864 52%, #bd8e3a 100%);
+  border-color: #ffeab8;
+  color: #1c1306;
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.48),
-    0 0 16px rgba(88, 198, 235, 0.38);
+    inset 0 0 0 1px rgba(255, 244, 208, 0.36),
+    0 0 16px rgba(226, 184, 92, 0.36);
 }
 
 .puzzle-cta-btn.primary:hover {
-  background: linear-gradient(180deg, #e3f8ff 0%, #96dcf1 48%, #5eb0cb 100%);
-  border-color: #fff0c4;
-  box-shadow: 0 0 20px rgba(102, 214, 250, 0.54);
+  background: linear-gradient(180deg, #fcebc0 0%, #ecc774 52%, #ca9a43 100%);
+  border-color: #fff4d2;
+  box-shadow: 0 0 20px rgba(238, 198, 108, 0.5);
 }
 
 .puzzle-cta-btn strong {
@@ -601,10 +601,10 @@
 }
 
 .puzzle-ctrl-btn:hover:not(:disabled) {
-  border-color: rgba(166, 235, 255, 0.78);
-  color: #fff6e0;
-  background: rgba(28, 58, 86, 0.68);
-  box-shadow: 0 0 10px rgba(88, 198, 235, 0.24);
+  border-color: rgba(238, 202, 120, 0.8);
+  color: #fff4d4;
+  background: rgba(74, 62, 36, 0.58);
+  box-shadow: 0 0 10px rgba(228, 188, 96, 0.24);
 }
 
 .puzzle-ctrl-btn:disabled {
@@ -613,17 +613,17 @@
 }
 
 .puzzle-ctrl-btn.accent {
-  background: linear-gradient(180deg, #cef2fc 0%, #82d0e9 46%, #4e9fba 100%);
-  border-color: #f4dfa8;
-  color: #0b1628;
+  background: linear-gradient(180deg, #f6dfa2 0%, #e0b864 52%, #bd8e3a 100%);
+  border-color: #ffeab8;
+  color: #1c1306;
   font-weight: 700;
-  box-shadow: 0 0 12px rgba(88, 198, 235, 0.36);
+  box-shadow: 0 0 12px rgba(226, 184, 92, 0.34);
 }
 
 .puzzle-ctrl-btn.accent:hover:not(:disabled) {
-  background: linear-gradient(180deg, #e3f8ff 0%, #96dcf1 48%, #5eb0cb 100%);
-  color: #07101f;
-  border-color: #fff0c4;
+  background: linear-gradient(180deg, #fcebc0 0%, #ecc774 52%, #ca9a43 100%);
+  color: #140d04;
+  border-color: #fff4d2;
 }
 
 .puzzle-action-btn {

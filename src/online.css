@@ -82,8 +82,8 @@
 
 #friends input:focus-visible,
 #friends select:focus-visible {
-  border-color: var(--arcane-bright);
-  box-shadow: 0 0 10px rgba(88, 198, 235, 0.28);
+  border-color: rgba(238, 202, 120, 0.85);
+  box-shadow: 0 0 10px rgba(228, 188, 96, 0.28);
   outline: none;
 }
 
@@ -104,9 +104,9 @@
 }
 
 #friends-close:hover {
-  color: var(--arcane-bright);
-  border-color: rgba(155, 231, 255, 0.45);
-  background: rgba(88, 198, 235, 0.1);
+  color: var(--gold-bright);
+  border-color: rgba(232, 196, 114, 0.55);
+  background: rgba(216, 174, 86, 0.12);
 }
 
 .guest-row {
