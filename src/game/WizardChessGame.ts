@@ -3103,8 +3103,10 @@ export class WizardChessGame {
       // Keep the celestial source suspended inside the clear central nave.
       // The open sanctum has extra headroom. No ray extends into a ceiling.
       const height = { A: 4.2, B: 4.55, C: 3.95, legacy: 4.25 }[this.cathedral?.id ?? 'legacy'];
+      if (moveCamera && this.effectiveQuality === 'high') this.pieceInstances.focusCapture(attacker, victim);
       await this.animator.executeCapture(attacker, victim, from, to, remove, frame, height, this.charge);
     } finally {
+      this.pieceInstances.endCapture();
       this.charge?.close();
       this.charge = undefined;
       const restore = () => {
@@ -4374,11 +4376,10 @@ export class WizardChessGame {
         (window as unknown as { __WIZARD_CHESS_DEBUG__?: unknown }).__WIZARD_CHESS_DEBUG__ = stats;
       }
       this.updateAutoQuality(this.currentFps, p95Ms, elapsed);
-      if (!this.isAnimating && !this.isEndingCinematic && !this.isDraggingPiece &&
-          !this.camTween?.active && !this.pendingTier && !this.mainMenuOpen && !this.appEl.inert) {
+      if (!active && !this.camTween?.active && !this.pendingTier && !this.mainMenuOpen && !this.appEl.inert) {
         const height = piecePixels(this.canvas.height, this.camera.projectionMatrix.elements[5],
           this.camera.position.distanceTo(this.controls.target));
-        if (this.pieceInstances.adapt(this.effectiveQuality, height, this.currentFps, elapsed * 1000)) {
+        if (this.pieceInstances.adapt(this.effectiveQuality, height, this.currentFps, elapsed * 1000, true)) {
           this.shadowDirty = true;
           this.skipFrameSample = true;
         }

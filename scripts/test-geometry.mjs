@@ -225,3 +225,71 @@ test('AR puzzle scene reuses real GLB proxies, GPU batches and transforms across
   }
   table.dispose();pool.dispose();
 });
+
+test('High board has three physical-pixel bands without changing the XR policy', () => {
+  const p = new GeometryPolicy();
+  const sample = (current, pixels, now) => p.sample(current, 'high', pixels, 55, now, true);
+  assert.equal(sample(0,106,0),0);
+  assert.equal(sample(0,106,1100),1);
+  p.committed(1100);
+  assert.equal(sample(1,190,4000),1);
+  assert.equal(sample(1,48,5000),1);
+  assert.equal(sample(1,48,6100),2);
+  p.committed(6100);
+  assert.equal(sample(2,68,11000),2);
+  assert.equal(sample(2,98,12000),2);
+  assert.equal(sample(2,98,14000),1);
+  p.committed(14000);
+  assert.equal(sample(1,228,17000),1);
+  assert.equal(sample(1,228,19000),0);
+  assert.equal(sample(0,188,23000),0);
+  const xr = new GeometryPolicy();
+  assert.equal(xr.sample(0,'high',48,55,0),0);
+  assert.equal(xr.sample(0,'high',48,55,5000),0);
+});
+
+test('capture detail follows the two rigs through slot compaction and restores without a rebuild', async () => {
+  const {BoxGeometry,MeshStandardMaterial} = await import('three');
+  const group = new Group(), material = new MeshStandardMaterial();
+  const actors = ['w','b','b'].map(color=>{
+    const root = new Group();
+    const rig = {root,body:root,isInstanced:true,type:'p',color};
+    root.userData.rig = rig;
+    group.add(root);
+    return rig;
+  });
+  const model = new Map(['w_p','b_p'].map(key=>[key,[{
+    geometry:new BoxGeometry(),material,nodeName:'',localMatrix:group.matrix,
+    castShadow:true,receiveShadow:true,
+  }]]));
+  const masters = new Map(['w','b'].map(color=>[color,{parts:[{geometry:new BoxGeometry(1,1,1,2,2,2)}]}]));
+  const original = pieceAssets.getCached;
+  const pool = new PieceInstancePool();
+  try {
+    pieceAssets.getCached = color=>masters.get(color);
+    // Use the same multi-draw pool as a loaded High board.
+    pool.multiDraw = true;
+    pool.install(model,true);
+    pool.syncFromGroup(group);
+    const [mesh] = pool.group.children;
+    const [w,b] = ['w_p','b_p'].map(key=>pool.pools.get(key).slots[0]);
+    pool.focusCapture(actors[0],actors[1]);
+    pool.syncFromGroup(group);
+    assert.equal(mesh.getGeometryIdAt(w.ids[0]),w.detail.close);
+    assert.equal(mesh.getGeometryIdAt(b.ids[0]),b.detail.close);
+    assert.equal(mesh.getGeometryIdAt(b.ids[1]),b.detail.normal);
+    group.remove(actors[1].root);
+    pool.syncFromGroup(group);
+    assert.equal(mesh.getGeometryIdAt(b.ids[0]),b.detail.normal);
+    pool.endCapture();
+    pool.syncFromGroup(group);
+    assert.equal(mesh.getGeometryIdAt(w.ids[0]),w.detail.normal);
+    assert.equal(pool.group.children[0],mesh);
+  } finally {
+    pieceAssets.getCached = original;
+    pool.dispose();
+    for (const m of masters.values()) m.parts[0].geometry.dispose();
+    for (const parts of model.values()) parts[0].geometry.dispose();
+    material.dispose();
+  }
+});

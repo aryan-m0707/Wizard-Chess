@@ -16,11 +16,14 @@ export class GeometryPolicy {
   private since = 0;
   private changed = -Infinity;
 
-  sample(current: GeometryLevel, tier: GeometryTier, pixels: number, fps: number, now: number) {
-    // High keeps the original silhouette. Auto quality already downshifts the
-    // effective tier under sustained load. Require headroom for close-ups.
+  sample(current: GeometryLevel, tier: GeometryTier, pixels: number, fps: number, now: number, board = false) {
+    // The flat board and WebXR have different framing. Keep the original
+    // XR policy. High starts with the master rigs for portraits and captures.
     let next = initialLevel(tier);
-    if (tier === 'low') {
+    if (tier === 'high' && board) {
+      next = pixels > (current === 0 ? 176 : 218) ? 0
+        : pixels < (current === 2 ? 73 : 55) ? 2 : 1;
+    } else if (tier === 'low') {
       if (pixels > (current === 1 ? 155 : 200) && fps >= (current === 1 ? 32 : 48)) next = 1;
     } else if (tier === 'medium') {
       if (pixels > (current === 0 ? 205 : 260) && fps >= (current === 0 ? 40 : 53)) next = 0;

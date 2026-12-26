@@ -8,6 +8,7 @@ interface InstancedPartSlot {
   part: PieceMeshPartTemplate;
   mesh: THREE.InstancedMesh | THREE.BatchedMesh;
   ids: number[];
+  detail?: { normal: number; close: number };
 }
 
 interface PieceTypePool {
@@ -80,9 +81,9 @@ export class PieceInstancePool {
 
   // Only called at safe, idle boundaries. Keep the previous batch alive while
   // loading, and recheck the requested tier before changing any visible mesh.
-  public adapt(tier: GeometryTier, pixels: number, fps: number, now: number): boolean {
+  public adapt(tier: GeometryTier, pixels: number, fps: number, now: number, board = false): boolean {
     if (!this.initialized || now < this.retryAt) return false;
-    const next = this.policy.sample(this.level, tier, pixels, fps, now);
+    const next = this.policy.sample(this.level, tier, pixels, fps, now, board);
     if (this.pending && this.pending.level !== next) this.pending = undefined;
     if (this.request && this.requestedLevel !== next) this.request.abort();
     if (next === this.level || this.request) return false;
@@ -104,17 +105,18 @@ export class PieceInstancePool {
     const {parts} = this.pending;
     this.pending = undefined;
     this.release();
-    this.install(parts);
+    this.install(parts, board && tier === 'high' && next !== 0 && pieceAssets.baseLevel === 0);
     this.level = next;
     this.policy.committed(now);
     return true;
   }
 
-  private install(models: Map<string, PieceMeshPartTemplate[]>) {
+  private install(models: Map<string, PieceMeshPartTemplate[]>, close = false) {
     if (this.initialized) return;
     this.initialized = true;
 
-    const groups = new Map<THREE.Material, { part: PieceMeshPartTemplate; pool: PieceTypePool }[]>();
+    type Entry = { part: PieceMeshPartTemplate; pool: PieceTypePool; master?: THREE.BufferGeometry };
+    const groups = new Map<THREE.Material, Entry[]>();
     for (const color of COLORS) {
       for (const type of INSTANCED_TYPES) {
         const key = `${color}_${type}`;
@@ -124,10 +126,11 @@ export class PieceInstancePool {
         const capacity = type === 'k' ? 1 : type === 'p' ? 8 : 10;
         const pool: PieceTypePool = { slots: [], capacity, active: 0 };
         this.pools.set(key, pool);
-        for (const part of parts) {
+        const masters = close ? pieceAssets.getCached(color, type)?.parts : undefined;
+        for (const [index, part] of parts.entries()) {
           if (this.multiDraw && !part.material.transparent) {
             const list = groups.get(part.material) ?? [];
-            list.push({ part, pool });
+            list.push({ part, pool, master: masters?.[index].geometry });
             groups.set(part.material, list);
             continue;
           }
@@ -143,18 +146,19 @@ export class PieceInstancePool {
         continue;
       }
       const capacity = list.reduce((n, item) => n + item.pool.capacity, 0);
-      const batch = createRenderBatch(material, list.map(item => item.part.geometry), capacity);
+      const batch = createRenderBatch(material, list.flatMap(({ part, master }) => master ? [part.geometry, master] : [part.geometry]), capacity);
       const { mesh } = batch;
       mesh.castShadow = list[0].part.castShadow;
       mesh.receiveShadow = list[0].part.receiveShadow;
       // Cull individual parts for zoomed cameras and narrow attack shots.
       mesh.perObjectFrustumCulled = true;
       this.group.add(mesh);
-      for (const { part, pool } of list) {
+      for (const { part, pool, master } of list) {
         const geometryId = batch.ids.get(part.geometry)!;
         const ids = Array.from({ length: pool.capacity }, () => mesh.addInstance(geometryId));
         for (const id of ids) mesh.setVisibleAt(id, false);
-        pool.slots.push({ part, mesh, ids });
+        pool.slots.push({ part, mesh, ids, detail: master ?
+          { normal: geometryId, close: batch.ids.get(master)! } : undefined });
       }
     }
   }
@@ -168,6 +172,21 @@ export class PieceInstancePool {
     inst.raycast = () => {};
     this.group.add(inst);
     pool.slots.push({ part, mesh: inst, ids: [] });
+  }
+
+  // Both index ranges are already resident. No decode, batch rebuild or
+  // whole-board promotion on the critical path. Non-multidraw and XR stay
+  // pinned to the level that was resident when the shot began.
+  private focus?: [PieceRig, PieceRig];
+  private resetFocus = false;
+
+  focusCapture(attacker: PieceRig, victim: PieceRig) {
+    this.focus = [attacker, victim];
+  }
+
+  endCapture() {
+    this.resetFocus = !!this.focus;
+    this.focus = undefined;
   }
 
   private getNodeMap(rig: PieceRig): Map<string, THREE.Object3D> {
@@ -216,11 +235,18 @@ export class PieceInstancePool {
       if (idx >= pool.capacity) continue;
 
       const nodeMap = this.getNodeMap(rig);
+      const featured = this.focus && (rig === this.focus[0] || rig === this.focus[1]);
       for (let s = 0; s < pool.slots.length; s++) {
         const slot = pool.slots[s];
         const boneNode = nodeMap.get(slot.part.nodeName) ?? rig.root;
         this.tmpMatrix.multiplyMatrices(boneNode.matrixWorld, slot.part.localMatrix);
         const id = slot.ids[idx] ?? idx;
+        // Re-evaluate the slot after a removal: surviving same-type pieces
+        // may move down an instance index during the impact animation.
+        if ((this.focus || this.resetFocus) && slot.detail && slot.mesh instanceof THREE.BatchedMesh) {
+          const target = featured ? slot.detail.close : slot.detail.normal;
+          if (slot.mesh.getGeometryIdAt(id) !== target) slot.mesh.setGeometryIdAt(id, target);
+        }
         if (changedOnly) {
           slot.mesh.getMatrixAt(id,this.oldMatrix);
           const a = this.tmpMatrix.elements, b = this.oldMatrix.elements;
@@ -235,12 +261,15 @@ export class PieceInstancePool {
       counts.set(key, idx + 1);
     }
 
+    this.resetFocus = false;
     for (const [key, pool] of this.pools.entries()) {
       const count = counts.get(key) ?? 0;
       for (let s = 0; s < pool.slots.length; s++) {
         const { mesh, ids } = pool.slots[s];
         if (mesh instanceof THREE.BatchedMesh) {
           for (let j = Math.min(count, pool.active); j < Math.max(count, pool.active); j++) {
+            const slot = pool.slots[s];
+            if (j >= count && slot.detail) mesh.setGeometryIdAt(ids[j], slot.detail.normal);
             mesh.setVisibleAt(ids[j], j < count);
           }
         } else {
