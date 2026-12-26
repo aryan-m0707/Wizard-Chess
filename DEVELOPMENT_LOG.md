@@ -547,6 +547,20 @@ Validation: `npm run build` passed, 88/88 Node tests passed (including all 19,80
 
 
 
+### 2026-12-26 | Phase 13E AR performance and voice reliability
+
+Based on `cc0273a` on `fix/phase-13e-ar-voice-performance`. Auto remains the default. Performance uses the Low framebuffer request and lighter textured shading. No mesh reductions. With Developer Performance Overlay enabled, Save stats exports up to 1,800 sampling windows to `wizard-ar.csv` without speech or transcripts. Empty GPU cells mean timing was unavailable. Pose read time excludes camera compositing. Heap drops and sustained frame degradation are clues, not direct GC or temperature measurements.
+
+- Removed approximate move substitution and guessed choices. Keep clarification for genuine legal ambiguity. Reject weak, stale and incomplete input, preserve speech across pauses, flush the tail and collect internal Kaldi segments until the worklet endpoint. Kept the offline Vosk engine.
+- With a 10-second stationary test signal at 16 kHz, worklet transfers fell from 78 to 10 chunks (638,976 to 72,704 bytes). Silence stayed at zero. The old gate kept streaming noise and could miss quiet speech. The worker no longer sends per-chunk partial results.
+- Browser replay through the bundled Indian English model used 12 synthetic spoken commands and 2 negative controls. First-pass success stayed at 6/12. With one repeat, success rose from 7/12 to 9/12. Unnecessary choices fell from 2 to 0. No incorrect executions. Median time from the end of speech to a first-pass move increased from 796 to 1,042 ms. Paused “knight … C three”, “knight to F six” and “knight takes E five” still failed after a repeat. Human speech remains unverified.
+- Chromium with mocked WebXR and SwiftShader at 390×700 recorded median full-board frame intervals of 365.5 ms on baseline Auto and 299.3 ms on Performance (30 draws, 132,405 triangles in both). Submission medians were 2.6 and 2.0 ms. Software timings varied widely even for empty frames. These runs cannot identify the limiting subsystem on a Redmi or establish a mobile FPS gain.
+- TypeScript and Vite production build passed. All 96 Node tests passed, including 351 transcript cases, 1,538 notation round trips and validation of 19,800 puzzles. Checked the AR controls across portrait and landscape sizes and downloaded a CSV in Chromium. In a mocked XR match the game recognized e4, Stockfish at 600 replied g6, and listening resumed.
+
+**Redmi 11T verification still required.** Run `npm run dev`, forward the port with `adb reverse tcp:5173 tcp:5173`, then open `http://localhost:5173` in Chrome. Enable Developer Performance Overlay in Settings. For the development-only isolation runs use an untimed local match with `?arProbe=camera` and then `?arProbe=board`. Place the board before sampling. Use the plain URL for gameplay.
+
+Compare normal 3D with voice off and on. Run matched AR sessions on Auto and Performance for at least 15 minutes each, with the same lighting, board size, position and engine settings. Use On-device voice. Record the times of mic-off, silent listening, spoken commands, captures and Stockfish replies. Try soft speech, normal pauses, explicit sources, promotion and a genuinely ambiguous move. Tap Save stats before Exit AR in each run. Compare FPS and p95 frame times by workload and between the first and last minutes. Check for sustained 30+ FPS, under 10% voice cost, zero wrong moves, correct clarifications and uninterrupted touch and mic recovery.
+
 ### 2026-12-25 | Phase 13C mobile and WebXR
 
 Based on Phase 13D 4543995. Sync the piece batches from Three's existing matrix traversal. Limit idle touch shadows to eight updates per second while leaving motion, dragging and dirty refreshes live. Reuse bloom's first vertical target for brightness and remove filter depth buffers. No change to render scale or scene depth.
