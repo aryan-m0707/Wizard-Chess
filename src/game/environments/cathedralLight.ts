@@ -64,7 +64,8 @@ export function cathedralLight(hall: Hall, group: T.Group) {
         vec3 p = path.xyz + across * position.x * 2. * path.w / max(.2,length(across));
         vec2 eye = cameraPosition.xz/max(.01,length(cameraPosition.xz));
         fade = (1.-smoothstep(-1.,3.,dot(eye,source.xz))) * smoothstep(.12,.4,length(across));
-        gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
+        // The whole shaft has the same fade. Clip fully dark quads before rasterization.
+        gl_Position = fade <= 0. ? vec4(2.,2.,2.,1.) : projectionMatrix * viewMatrix * vec4(p,1.);
       }`,
     fragmentShader: `
       varying vec2 vUv;

@@ -1180,7 +1180,7 @@ export class ForbiddenCathedral {
     this.mats.stainedGlass.emissiveIntensity = tier === 'low' ? 1.4 : 1.75;
   }
 
-  public update(elapsed: number, dt: number, cameraPos?: THREE.Vector3): void {
+  public update(elapsed: number, dt: number, cameraPos?: THREE.Vector3, ambientDt = dt, density = 1): void {
     // 1. Subtle animated energy pulse on ancient inscriptions
     this.mats.runeBlue.emissiveIntensity = 0.72 + Math.sin(elapsed * 1.35) * 0.24;
     this.mats.runeGold.emissiveIntensity = 0.80 + Math.sin(elapsed * 1.12 + 1.3) * 0.24;
@@ -1223,6 +1223,12 @@ export class ForbiddenCathedral {
     if (this.currentQuality === 'low') return;
 
     this.bannerTime.value = elapsed;
+    // Initialize the instance matrices even on the first sub-tick frame.
+    if (!ambientDt && this.dustInstanced?.instanceMatrix.version) return;
+    dt = ambientDt;
+    if (this.dustInstanced) {
+      this.dustInstanced.count = Math.round((this.currentQuality === 'high' ? 130 : 60) * density);
+    }
 
     // 4. Slow-moving arcane wisps (billboard halo faces camera cleanly)
     for (let i = 0; i < this.wisps.length; i++) {

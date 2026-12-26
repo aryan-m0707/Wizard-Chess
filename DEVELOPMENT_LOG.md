@@ -591,3 +591,10 @@ Final full local regression rerun: 104/104 tests passed (the separate audio pres
 ### 2026-12-26 | Phase 15A environment checkpoint
 
 Verified origin/feature/phase-14c-ar-puzzles at 9f34690 includes Phase 13E b581f78. Kept its intentional puzzle baseline and created perf/phase-15a-dynamic-environment. The production build passed. Profiled all four rooms in Edge on Iris Xe at 1920×1080, High, 85% scale. Legacy submitted all 21,588 guardian triangles and 33,228 ashlar triangles in both initial and wide views. Hall B submitted 28,754 armillary triangles in the wide view. The original idle shadow schedule refreshed every fourth frame. Added a matched preview probe with GPU queries, CPU callback timing and draw attribution. Browser listening uses a mock recognizer.
+
+### 2026-12-26 | Phase 15A regular arena rendering
+
+- Extended the existing static instance culler to Legacy and the color-matched lantern billboards. Kept camera-facing clocks and light-space shadow casters independent. Padded motion bounds gate hidden meridian work. Zero-alpha shafts and motes clip before rasterization.
+- Physical projected diameter and hysteresis select shared procedural lantern rings and satellite spheres. Kept authored meshes, gold trims, baked light fields and the two near-court fills. The existing Auto window now budgets ambient motion, optional Auto dust density and idle shadow refresh before global scaling. Dirty frames, moves and combat still refresh shadows immediately.
+- A/B/C hand off three common stone maps and release them with the last owner. Static construction lists are discarded after batching. GPU timing is nonblocking with a single pending query, released on suspension and replaced on context recovery.
+- Edge on Intel Iris Xe at 1920×1080 High, 85% scale, across 40 samples per build, averaged 54.14 → 55.03 FPS. CPU callback 6.36 → 5.74 ms, sampled GPU 15.47 → 14.82 ms, rendered triangles 503,207 → 456,411 and draws 90.96 → 85.24 per frame. Captures averaged 49.84 → 48.19 FPS, including an outlier in Classic Legacy. No claim of a sustained 60 FPS lock.

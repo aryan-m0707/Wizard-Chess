@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
+import { ArenaVisibility } from './visibility';
 import { createRenderBatch } from '../renderBatch';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { paint, dial, halo, lancet, rose, standard } from './art';
@@ -42,6 +43,42 @@ export function modelNames(concept?: Concept, tier?: Quality) {
   return names;
 }
 
+// Three immutable stone maps are common to A/B/C at every tier. Hand them
+// directly to the replacement hall, including overlapping async selections.
+// The final owner (including a stale load) releases the GPU copies.
+let sharedStone: { maps: Promise<T.Texture[]>; owners: number } | undefined;
+
+async function loadStoneMaps() {
+  const textureLoader = new T.TextureLoader();
+  return Promise.all(
+    ['cathedral_ashlar', 'monastery_floor', 'dark_marble'].map(async (name) => {
+      const map = await textureLoader.loadAsync('/assets/textures/environment/' + name + '_albedo.jpg');
+      map.wrapS = map.wrapT = T.RepeatWrapping;
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = 4;
+      return map;
+    })
+  );
+}
+
+async function acquireStoneMaps() {
+  const current = sharedStone ??= { maps: loadStoneMaps(), owners: 0 };
+  current.owners++;
+  const maps = await current.maps.catch(error => {
+    if (--current.owners === 0) sharedStone = undefined;
+    throw error;
+  });
+  return {
+    maps,
+    release() {
+      if (--current.owners === 0) {
+        sharedStone = undefined;
+        maps.forEach(map => map.dispose());
+      }
+    },
+  };
+}
+
 export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = false) {
   const loader = new GLTFLoader();
   const library = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>();
@@ -59,16 +96,8 @@ export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = fal
     })
   );
 
-  const textureLoader = new T.TextureLoader();
-  const [ashlar, slate, marble] = await Promise.all(
-    ['cathedral_ashlar', 'monastery_floor', 'dark_marble'].map(async (name) => {
-      const map = await textureLoader.loadAsync('/assets/textures/environment/' + name + '_albedo.jpg');
-      map.wrapS = map.wrapT = T.RepeatWrapping;
-      map.colorSpace = T.SRGBColorSpace;
-      map.anisotropy = 4;
-      return map;
-    })
-  );
+  const stoneMaps = await acquireStoneMaps();
+  const [ashlar, slate, marble] = stoneMaps.maps;
   const lightField = { value: null as T.Texture | null };
   const fieldWidth = { value: concept === 'A' || concept === 'C' ? 120 : 64 };
   const illumination = { value: 1 };
@@ -201,7 +230,7 @@ export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = fal
     wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
-  return { library, materials, lightField, fieldWidth, illumination, time, perimeter, concept, multiDraw };
+  return { library, materials, stoneMaps, lightField, fieldWidth, illumination, time, perimeter, concept, multiDraw };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -220,17 +249,10 @@ function transform(at: XYZ, size: XYZ, angles: XYZ) {
   return new T.Matrix4().compose(new T.Vector3(...at), rotation, new T.Vector3(...size));
 }
 
-export class Hall {
+export class Hall extends ArenaVisibility {
   root = new T.Group();
   triangles = 0;
   private cutawayBatches: { mesh: T.InstancedMesh; matrices: T.Matrix4[] }[] = [];
-  private readonly packed: { mesh: T.BatchedMesh; bounds: T.Box3[] }[] = [];
-  private readonly staticBatches: {
-    mesh: T.InstancedMesh; matrices: T.Matrix4[]; bounds: T.Box3[]; drawn: Int32Array;
-  }[] = [];
-  private readonly projection = new T.Matrix4();
-  private readonly previousProjection = new T.Matrix4();
-  private readonly frustum = new T.Frustum();
   private bearing = new T.Vector2();
   batches = new Map<string, Batch>();
   shapes = new Map<string, T.BufferGeometry>();
@@ -257,7 +279,7 @@ export class Hall {
     blending: T.AdditiveBlending,
   });
   section = 'Foundation';
-  constructor(public kit: Library, public quality: Quality) {}
+  constructor(public kit: Library, public quality: Quality) { super(); }
 
   local(at: XYZ, yaw: number, build: () => void) {
     const saved = this.frame;
@@ -391,8 +413,20 @@ export class Hall {
     this.lampGlow([x, fire.y, z], 4.6 * scale);
   }
 
+  private ornamentShapes({ shape, label, material }: Batch) {
+    if (!this.kit.concept || this.quality === 'low') return;
+    if (shape instanceof T.TorusGeometry && material === this.kit.materials.honey) {
+      const { radius, tube } = shape.parameters;
+      return [shape, ...[40, 24].map(n => this.shape('lantern/' + radius + '/' + n,
+        () => new T.TorusGeometry(radius, tube, 6, n)))];
+    }
+    if (label === 'Armillary' && shape instanceof T.SphereGeometry && material !== this.kit.materials.eclipse) {
+      return [shape, this.quality === 'high' ? this.shape('satellite', () => new T.SphereGeometry(1, 20, 12)) : shape,
+        this.shape('satellite far', () => new T.SphereGeometry(1, 12, 8))];
+    }
+  }
+
   // Only combine opaque static sections with identical order and lighting.
-  // The armillary, fire and chamber dials still use their instance attributes.
   private packArchitecture() {
     const packed = new Set<Batch>();
     if (!this.kit.concept || !this.kit.multiDraw) return packed;
@@ -410,14 +444,22 @@ export class Hall {
       const { material, label } = group[0];
       if (group.length < 2) continue;
       const count = group.reduce((n, b) => n + b.matrices.length, 0);
-      const { mesh, ids } = createRenderBatch(material, group.map(b => b.shape), count);
+      const levels = group.map(b => this.ornamentShapes(b) ?? [b.shape]);
+      const { mesh, ids } = createRenderBatch(material, levels.flat(), count);
       const bounds: T.Box3[] = [];
-      for (const batch of group) {
+      for (const [index, batch] of group.entries()) {
         const { shape, matrices } = batch;
+        const variants = levels[index].map(g => ids.get(g)!);
         if (!shape.boundingBox) shape.computeBoundingBox();
         for (const matrix of matrices) {
           const id = mesh.addInstance(ids.get(shape)!);
           mesh.setMatrixAt(id, matrix);
+          if (variants.length > 1) this.trackOrnament(shape, [matrix], level => {
+            // r174 rebuilds the indirect draw list on visibility changes only.
+            // The following cull restores this instance if it is still in view.
+            mesh.setVisibleAt(id, false);
+            mesh.setGeometryIdAt(id, variants[level]);
+          });
           bounds[id] = shape.boundingBox!.clone().applyMatrix4(matrix).expandByScalar(.35);
         }
         packed.add(batch);
@@ -448,12 +490,10 @@ export class Hall {
       this.root.add(mesh);
       // Keep every transform in the static source. Three culls an entire
       // InstancedMesh as one sphere, which rarely rejects a ring of columns.
-      if (this.kit.concept && label !== 'Armillary' && matrices.length > 1) {
-        mesh.computeBoundingSphere();
-        if (!shape.boundingBox) shape.computeBoundingBox();
-        const bounds = matrices.map(m => shape.boundingBox!.clone().applyMatrix4(m).expandByScalar(.35));
-        const drawn = Int32Array.from(matrices, (_, i) => i);
-        this.staticBatches.push({ mesh, matrices, bounds, drawn });
+      const variants = this.ornamentShapes(batch);
+      if (variants) this.trackOrnament(shape, matrices, level => { mesh.geometry = variants[level]; });
+      if (this.kit.concept && (label !== 'Armillary' || variants) && matrices.length > 1) {
+        this.trackInstances(mesh, matrices);
       }
       // Only the standalone prototype viewer still requests manual cutaways.
       if (!this.kit.concept && label !== 'Dais' && label !== 'Groin vault' && label !== 'Enclosure') {
@@ -461,6 +501,9 @@ export class Hall {
         this.cutawayBatches.push({ mesh, matrices });
       }
     }
+    // Static fallback batches retain their own source matrices. Packed
+    // transforms now live in the batch texture, so drop the construction lists.
+    if (this.kit.concept) this.batches.clear();
     this.root.add(this.flares);
     this.lightMap = paint((c) => {
       c.fillStyle = '#000';
@@ -491,36 +534,6 @@ export class Hall {
     }, 512);
     this.kit.lightField.value = this.lightMap;
     return this;
-  }
-
-  // Keep whole columns and recesses on the far side. Slicing through them
-  // with the near plane exposed hollow surfaces and clipped the pavement.
-  // Compact the draw buffer only for instances wholly outside the camera
-  // frustum. Padded world boxes include flame deformation and small shakes.
-  cullOutsideView(camera: T.Camera) {
-    camera.updateMatrixWorld();
-    this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    // Static world bounds cannot change while the view and lens are fixed.
-    if (this.projection.equals(this.previousProjection)) return;
-    this.previousProjection.copy(this.projection);
-    this.frustum.setFromProjectionMatrix(this.projection);
-    for (const { mesh, bounds } of this.packed) {
-      for (let i = 0; i < bounds.length; i++) mesh.setVisibleAt(i, this.frustum.intersectsBox(bounds[i]));
-    }
-    for (const { mesh, matrices, bounds, drawn } of this.staticBatches) {
-      let count = 0, changed = false;
-      for (let i = 0; i < bounds.length; i++) {
-        if (!this.frustum.intersectsBox(bounds[i])) continue;
-        if (drawn[count] !== i) {
-          mesh.setMatrixAt(count, matrices[i]);
-          drawn[count] = i;
-          changed = true;
-        }
-        count++;
-      }
-      mesh.count = count;
-      if (changed) mesh.instanceMatrix.needsUpdate = true;
-    }
   }
 
   cutaway(x: number, z: number) {

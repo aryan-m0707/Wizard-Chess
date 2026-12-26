@@ -35,6 +35,8 @@ SAMPLE = """async ([mode, duration])=>{
  const gpu=[], frames=[], calls=[], tris=[], pending=[]
  const target=g.useBloom ? g.composer : renderer, render=target.render
  if(ext) target.render=function(...args){
+   // The arena may already be timing this frame. WebGL forbids nesting elapsed queries.
+   if(gl.getQuery(ext.TIME_ELAPSED_EXT,gl.CURRENT_QUERY))return render.apply(this,args)
    while(pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)){
      const q=pending.shift()
      if(!gl.getParameter(ext.GPU_DISJOINT_EXT))gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)

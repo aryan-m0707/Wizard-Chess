@@ -2,7 +2,8 @@ import * as T from 'three';
 import { ForbiddenCathedral, type ClockVisualState } from '../cathedral';
 import type { Concept, Quality } from './kit';
 import { loadKit } from './kit';
-import { SightlineFade } from './visibility';
+import { ArenaVisibility, SightlineFade } from './visibility';
+import type { EnvironmentBudget } from './budget';
 import { buildHall } from './halls';
 import { createClocks } from './clocks';
 import { createAtmosphere } from './atmosphere';
@@ -66,14 +67,25 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     await legacy.loadAll();
     legacy.applyQualityTier(tier);
     visibility.install(legacy.group);
+    const architecture = new ArenaVisibility();
+    // Legacy's static models are direct children of the three untransformed
+    // tier groups. Exclude clocks, animated particles and light-space casters.
+    for (const tierGroup of legacy.group.children) {
+      for (const mesh of tierGroup.children) {
+        if (mesh instanceof T.InstancedMesh && mesh.frustumCulled && mesh.count > 1) {
+          architecture.trackInstances(mesh);
+        }
+      }
+    }
     return {
       id, tier, group: legacy.group, clocks: legacy.clocks, hasBraziers,
       applyTier(next: Quality) { legacy.applyQualityTier(next); },
       setClockState(state: ClockVisualState) { legacy.setClockState(state); },
       setBrazierExtinguished(side: 'w' | 'b' | null) { legacy.setBrazierExtinguished(side); },
-      update(time: number, dt: number, camera: T.Camera) {
+      update(time: number, dt: number, camera: T.Camera, _reducedMotion: boolean, budget: EnvironmentBudget) {
         visibility.update(camera, dt);
-        legacy.update(time, dt, camera.position);
+        architecture.cullOutsideView(camera);
+        legacy.update(time, dt, camera.position, budget.ambientDelta, budget.density);
         legacy.clocks.update(camera, true);
       },
       dispose() { legacy.dispose(); },
@@ -96,10 +108,10 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     setClockState: clocks.setClockState,
     // A zero balance already extinguishes the active glow on these dials.
     setBrazierExtinguished: () => {},
-    update(_time: number, dt: number, camera: T.Camera, reducedMotion = false) {
+    update(_time: number, dt: number, camera: T.Camera, reducedMotion: boolean, budget: EnvironmentBudget) {
       visibility.update(camera, dt);
-      hall.cullOutsideView(camera);
-      atmosphere.update(reducedMotion ? 0 : dt);
+      hall.cullOutsideView(camera, budget.height, budget.detailBias);
+      atmosphere.update(reducedMotion ? 0 : dt, budget);
       clocks.update(camera, true);
     },
     dispose() {
@@ -125,7 +137,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
       });
       for (const asset of assets) {
         if (asset instanceof T.Material) {
-          for (const value of Object.values(asset)) if (value instanceof T.Texture) assets.add(value);
+          for (const value of Object.values(asset)) if (value instanceof T.Texture && !kit.stoneMaps.maps.includes(value)) assets.add(value);
           if (asset instanceof T.ShaderMaterial && asset.uniforms) {
             for (const u of Object.values(asset.uniforms)) {
               if (u?.value instanceof T.Texture) assets.add(u.value);
@@ -135,6 +147,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
         if (asset instanceof T.Texture && asset.image?.close) images.add(asset.image);
         asset.dispose();
       }
+      kit.stoneMaps.release();
       images.forEach(image => image.close());
     },
   };

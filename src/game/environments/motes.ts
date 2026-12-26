@@ -25,6 +25,7 @@ export function motes(hall: Hall, count: number, tint: number,
         gl_Position = projectionMatrix * eye;
         gl_PointSize = clamp((90.+47.*sin(3.*seed)) / max(1.,-eye.z),1.4,4.6);
         brightness = (.49+.41*sin(t*2.))*(1.-smoothstep(-4.,1.,dot(p,normalize(cameraPosition))));
+        if (brightness <= 0.) gl_Position = vec4(2.,2.,2.,1.);
       }`,
     fragmentShader: `
       varying float brightness;

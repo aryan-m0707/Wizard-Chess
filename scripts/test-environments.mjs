@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { createServer } from 'vite';
-import { Box3, Frustum, Mesh, InstancedMesh, MeshStandardMaterial, PerspectiveCamera, Vector3, BoxGeometry, Texture } from 'three';
+import { Color, Sphere, Mesh, InstancedMesh, MeshStandardMaterial, PerspectiveCamera, Vector3, BoxGeometry, Texture } from 'three';
 
 const vite = await createServer({
   configFile: false,
@@ -16,17 +16,17 @@ const { modelNames, Hall } = await load('environments/kit');
 const { ForbiddenCathedral } = await load('cathedral');
 const { WizardChessGame } = await load('WizardChessGame');
 
-const { SightlineFade } = await load('environments/visibility');
+const { EnvironmentBudget, ArenaGpuTimer } = await load('environments/budget');
+const { SightlineFade, ArenaVisibility, ornamentLevel } = await load('environments/visibility');
 
 test('static batches submit every in-frustum transform, including the lens and neighbouring columns', () => {
-  const hall = Object.assign(Object.create(Hall.prototype), {staticBatches:[]});
+  const hall = new ArenaVisibility();
   const camera = new PerspectiveCamera(60,1,.1,100);
   const mesh = new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial(),4);
   const positions = [[0,0,-5],[1,0,-5],[0,0,5],[0,0,0]];
   const matrices = positions.map(p=>camera.matrix.clone().makeTranslation(...p));
-  const bounds = matrices.map(m=>new Box3(new Vector3(-1,-1,-1),new Vector3(1,1,1)).applyMatrix4(m));
-  Object.assign(hall,{projection:camera.matrix.clone(),previousProjection:camera.matrix.clone(),frustum:new Frustum(),packed:[]});
-  hall.staticBatches.push({mesh,matrices,bounds,drawn:new Int32Array(4).fill(-1)});
+  matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+  hall.trackInstances(mesh);
   for(const [yaw,visible] of [[0,[0,1,3]],[Math.PI,[2,3]],[0,[0,1,3]]]){
     camera.rotation.y=yaw;
     hall.cullOutsideView(camera);
@@ -37,6 +37,96 @@ test('static batches submit every in-frustum transform, including the lens and n
       assert.deepEqual(new Vector3().setFromMatrixPosition(m).toArray(),positions[id]);
     });
   }
+});
+
+test('billboard colors follow compacted transforms and motion bounds restore on reversal', () => {
+  const view = new ArenaVisibility();
+  const camera = new PerspectiveCamera(60,1,.1,100);
+  const mesh = new InstancedMesh(new BoxGeometry(),new MeshStandardMaterial(),2);
+  const moving = new Mesh();
+  view.trackMotion(moving,new Sphere(new Vector3(0,0,-8),2));
+  for (const i of [0,1]) {
+    mesh.setMatrixAt(i,camera.matrix.clone().makeTranslation(0,0,i ? -5 : 5));
+    mesh.setColorAt(i,new Color(i,0,1-i));
+  }
+  view.trackInstances(mesh,undefined,true);
+  for (const yaw of [0,Math.PI,0,Math.PI/2,0]) {
+    camera.rotation.y = yaw;
+    view.cullOutsideView(camera);
+    assert.equal(moving.visible,yaw===0);
+    assert.equal(mesh.visible,yaw!==Math.PI/2);
+    assert.equal(mesh.count,Number(mesh.visible));
+    if (mesh.visible) assert.equal(mesh.instanceColor.getX(0),Number(yaw===0));
+    const version = mesh.instanceMatrix.version;
+    view.cullOutsideView(camera);
+    assert.equal(mesh.instanceMatrix.version,version);
+  }
+});
+
+test('ornament LOD holds both bands, responds to lens and resolution changes', () => {
+  assert.equal(ornamentLevel(48,0,1),0);
+  assert.equal(ornamentLevel(48,1,1),1);
+  assert.equal(ornamentLevel(17,2,1),2);
+  assert.equal(ornamentLevel(17,1,1),1);
+  const camera = new PerspectiveCamera(60,1,.1,100);
+  const view = new ArenaVisibility(), changes = [];
+  view.trackOrnament(new BoxGeometry(),[camera.matrix.clone().makeTranslation(0,0,-20)],i=>changes.push(i));
+  for (const height of [100,400,400,900]) view.cullOutsideView(camera,height);
+  camera.fov=100;
+  camera.updateProjectionMatrix();
+  view.cullOutsideView(camera,900);
+  assert.deepEqual(changes,[2,1,0,1]);
+});
+
+test('ambient pressure ignores isolated spikes and recovers gradually without limiting active shadows', () => {
+  const budget = new EnvironmentBudget();
+  budget.sample(30,60,90,1,false);
+  budget.sample(30,60,17,1.5,false);
+  assert.equal(budget.pressure,0);
+  for (let t=2;t<=5;t+=.5) budget.sample(30,60,17,t,false,32);
+  assert.equal(budget.pressure,2);
+  for (let i=0;i<5;i++) assert.equal(budget.refreshShadow(false,1/60,false),false);
+  assert.ok(budget.refreshShadow(true,1/60,false));
+  const camera = new PerspectiveCamera();
+  for (let i=0;i<120;i++) budget.frame(camera,720,1/60,5+i/60,true,false,false,true);
+  assert.equal(budget.density,.7);
+  for (let t=5.5;t<=14;t+=.5) budget.sample(30,60,17,t,false);
+  assert.equal(budget.pressure,1);
+  for (let t=14.5;t<=22;t+=.5) budget.sample(30,60,17,t,false);
+  assert.equal(budget.pressure,0);
+  budget.reset();
+  for (let i=0;i<3;i++) {
+    budget.recordCpu(800);
+    budget.sample(30,60,17,i,false);
+  }
+  assert.equal(budget.pressure,1);
+  budget.frame(camera,720,.016,4,true,false,true,false);
+  assert.equal(budget.density,1);
+});
+
+test('GPU sampling tolerates no extension, nested profiling, unavailable and disjoint queries', () => {
+  const unavailable = new ArenaGpuTimer({getExtension:()=>null});
+  unavailable.begin(); unavailable.end();
+  assert.equal(unavailable.read(),undefined);
+  let active=true, ready=false, disjoint=true, allocated=0;
+  const timer = new ArenaGpuTimer({
+    getExtension:()=>({}), getQuery:()=>active, createQuery:()=>{ allocated++; return {}; },
+    beginQuery:()=>{ active=true; }, endQuery:()=>{ active=false; },
+    getQueryParameter:(_q,key)=>key===1 ? ready : 12500000, QUERY_RESULT_AVAILABLE:1,
+    getParameter:()=>disjoint, deleteQuery:()=>allocated--,
+  });
+  const cycle=()=>{for(let i=0;i<13;i++){ timer.begin(); timer.end(); }};
+  cycle();
+  assert.equal(allocated,0);
+  active=false;
+  cycle(); cycle();
+  assert.equal(allocated,1);
+  ready=true; cycle();
+  assert.equal(timer.read(),undefined);
+  disjoint=false; cycle();
+  assert.equal(timer.read(),12.5);
+  timer.reset();
+  assert.equal(allocated,0);
 });
 
 test('the local obstruction guard eases out, holds in its dead band and returns without changing depth state', () => {
@@ -91,6 +181,37 @@ function fixture(t) {
   });
   return { clocks, times };
 }
+
+test('packed and fallback lanterns switch detail without losing instances or creating new shapes', t => {
+  fixture(t);
+  for (const multiDraw of [true, false]) {
+    const honey = new MeshStandardMaterial();
+    const hall = new Hall({
+      concept: 'C', multiDraw, materials: { honey }, fieldWidth: { value: 64 }, lightField: {},
+    }, 'high');
+    hall.ring('honey',[0,0,-10],.35,.02);
+    hall.ring('honey',[1,0,-10],.35,.02);
+    hall.ring('honey',[0,0,-12],.4,.02);
+    hall.finish();
+    const camera = new PerspectiveCamera(60,1,.1,100);
+    const mesh = hall.root.children[0], count = hall.shapes.size;
+    const detail = () => multiDraw ? mesh.getGeometryIdAt(0) : mesh.geometry.id;
+    const initial = detail();
+    hall.cullOutsideView(camera,200);
+    assert.notEqual(detail(),initial);
+    assert.ok(mesh.visible && (!multiDraw || mesh.getVisibleAt(0)));
+    camera.rotation.y = Math.PI;
+    hall.cullOutsideView(camera,200);
+    assert.ok(!mesh.visible);
+    camera.rotation.y = 0;
+    hall.cullOutsideView(camera,1440);
+    assert.equal(detail(),initial);
+    assert.ok(mesh.visible && (!multiDraw || mesh.getVisibleAt(0)));
+    assert.equal(hall.shapes.size,count);
+    hall.dispose();
+    honey.dispose();
+  }
+});
 
 test('production sync paints authoritative seconds, reuses textures, and handles unlimited matches', t => {
   const { clocks, times } = fixture(t);
@@ -181,7 +302,7 @@ test('Auto requires sustained pressure, respects cooldowns and never upscales on
   const noop = () => {};
   const game = Object.assign(Object.create(WizardChessGame.prototype), {
     appEl: { inert: false }, prefs: { quality: 'auto', autoOverrides: [] },
-    isDiscreteGpu: true, matchStarted: false, matchEnded: false, cathedral: { id: 'B' },
+    environmentBudget: new EnvironmentBudget(), isDiscreteGpu: true, matchStarted: false, matchEnded: false, cathedral: { id: 'B' },
     autoLowFpsStreak: 0, autoHighFpsStreak: 0, autoLastSwitchTime: 0,
     resizeRenderer: noop, resizeShadowMap: noop, applyGraphicsSettings: noop, updateQualityStatusUI: noop, syncSettingsUIFromState: noop,
   });

@@ -104,3 +104,127 @@ export class SightlineFade {
     });
   }
 }
+
+// Diameter thresholds refer to physical pixels. Hold the current mesh through
+// small zoom reversals. No transition changes the material or the outer radius.
+export function ornamentLevel(px: number, previous: number, bias: number) {
+  const size = px / bias;
+  if (size > (previous === 0 ? 42 : 54)) return 0;
+  if (size < (previous === 2 ? 20 : 15)) return 2;
+  return 1;
+}
+
+// Moving dials, shadow casters and combat meshes keep independent transforms.
+export class ArenaVisibility {
+  private readonly ornaments: {
+    centers: T.Vector3[]; radius: number; level: number; select: (level: number) => void;
+  }[] = [];
+  private lastPixels = 0;
+  private lastBias = 1;
+
+  protected trackOrnament(shape: T.BufferGeometry, transforms: T.Matrix4[], select: (level: number) => void) {
+    if (!shape.boundingSphere) shape.computeBoundingSphere();
+    const sphere = shape.boundingSphere!;
+    const centers = transforms.map(m => sphere.center.clone().applyMatrix4(m));
+    const radius = sphere.radius * Math.max(...transforms.map(m => m.getMaxScaleOnAxis()));
+    this.ornaments.push({ centers, radius, select, level: 0 });
+  }
+
+  protected readonly packed: { mesh: T.BatchedMesh; bounds: T.Box3[] }[] = [];
+  private readonly staticBatches: {
+    mesh: T.InstancedMesh; matrices: T.Matrix4[]; bounds: T.Box3[]; drawn: Int32Array; colors?: Float32Array;
+  }[] = [];
+  private readonly projection = new T.Matrix4();
+  private readonly previousProjection = new T.Matrix4();
+  private readonly frustum = new T.Frustum();
+  private readonly animated: { object: T.Object3D; envelope: T.Sphere }[] = [];
+
+  trackMotion(object: T.Object3D, envelope: T.Sphere) {
+    this.animated.push({ object, envelope });
+  }
+
+  trackInstances(mesh: T.InstancedMesh, matrices?: T.Matrix4[], billboard = false) {
+    if (mesh.castShadow) return;
+    const source = matrices ?? Array.from({ length: mesh.count }, (_, i) => {
+      const matrix = new T.Matrix4();
+      mesh.getMatrixAt(i, matrix);
+      return matrix;
+    });
+    const shape = mesh.geometry;
+    if (!shape.boundingBox) shape.computeBoundingBox();
+    mesh.computeBoundingSphere();
+    const bounds = source.map(matrix => {
+      // Quads rotate in view space, so include the full diagonal on all axes.
+      const box = billboard
+        ? new T.Box3().expandByPoint(new T.Vector3().setFromMatrixPosition(matrix))
+            .expandByScalar(matrix.getMaxScaleOnAxis() * Math.SQRT1_2)
+        : shape.boundingBox!.clone().applyMatrix4(matrix);
+      return box.expandByScalar(.35);
+    });
+    const colors = mesh.instanceColor ? new Float32Array(mesh.instanceColor.array) : undefined;
+    this.staticBatches.push({ mesh, matrices: source, bounds, colors, drawn: Int32Array.from(source, (_, i) => i) });
+  }
+
+  // Keep whole columns and recesses on the far side. Slicing through them
+  // with the near plane exposed hollow surfaces and clipped the pavement.
+  // Compact the draw buffer only for instances wholly outside the camera
+  // frustum. Padded world boxes include flame deformation and small shakes.
+  cullOutsideView(camera: T.Camera, height = 0, bias = 1) {
+    camera.updateMatrixWorld();
+    this.projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    // Static world bounds cannot change while the view and lens are fixed.
+    if (this.projection.equals(this.previousProjection) && this.lastPixels === height && this.lastBias === bias) return;
+    this.lastPixels = height;
+    this.lastBias = bias;
+    if (height) {
+      const view = camera.matrixWorldInverse.elements;
+      const scale = height * camera.projectionMatrix.elements[5];
+      for (const item of this.ornaments) {
+        // A fallback InstancedMesh shares the finest level needed by its visible instances.
+        let px = 0;
+        for (const p of item.centers) {
+          const depth = -(view[2]*p.x + view[6]*p.y + view[10]*p.z + view[14]);
+          if (depth < -item.radius) continue;
+          px = Math.max(px, item.radius * scale / Math.max(.01, depth - item.radius));
+        }
+        const next = ornamentLevel(px, item.level, bias);
+        if (next === item.level) continue;
+        item.select(next);
+        item.level = next;
+      }
+    }
+    this.previousProjection.copy(this.projection);
+    this.frustum.setFromProjectionMatrix(this.projection);
+    for (const { object, envelope } of this.animated) {
+      object.visible = this.frustum.intersectsSphere(envelope);
+    }
+    for (const { mesh, bounds } of this.packed) {
+      let any = false;
+      for (let i = 0; i < bounds.length; i++) {
+        const visible = this.frustum.intersectsBox(bounds[i]);
+        mesh.setVisibleAt(i, visible);
+        any ||= visible;
+      }
+      mesh.visible = any;
+    }
+    for (const { mesh, matrices, bounds, drawn, colors } of this.staticBatches) {
+      let count = 0, changed = false;
+      for (let i = 0; i < bounds.length; i++) {
+        if (!this.frustum.intersectsBox(bounds[i])) continue;
+        if (drawn[count] !== i) {
+          mesh.setMatrixAt(count, matrices[i]);
+          if (colors) mesh.instanceColor!.setXYZ(count, colors[3*i], colors[3*i+1], colors[3*i+2]);
+          drawn[count] = i;
+          changed = true;
+        }
+        count++;
+      }
+      mesh.count = count;
+      mesh.visible = count > 0;
+      if (changed) {
+        mesh.instanceMatrix.needsUpdate = true;
+        if (colors) mesh.instanceColor!.needsUpdate = true;
+      }
+    }
+  }
+}

@@ -105,6 +105,17 @@ export function celestialMotion(hall: Hall, group: T.Group) {
   const rotation = new T.Matrix4();
   const pose = new T.Matrix4();
   const center = new T.Vector3().setFromMatrixPosition(rest[0]);
+  // The rotating meridians have a common pivot. Bound every possible pose,
+  // including off-axis GLB origins, so an edge cannot vanish mid-rotation.
+  const envelope = new T.Sphere(center, 0);
+  for (const mesh of rings) {
+    mesh.geometry.computeBoundingSphere();
+    const sphere = mesh.geometry.boundingSphere!;
+    envelope.radius = Math.max(envelope.radius, (sphere.center.length() + sphere.radius) *
+      Math.max(...rest.map(m => m.getMaxScaleOnAxis())) + .35);
+    mesh.frustumCulled = false;
+    hall.trackMotion(mesh, envelope);
+  }
   hall.radiance(center.toArray(),15);
   if (hall.quality !== 'low') {
     group.add(motes(hall,hall.quality === 'high' ? 112 : 44,0x94cbff,(_,random) => {
@@ -115,6 +126,7 @@ export function celestialMotion(hall: Hall, group: T.Group) {
   }
   return (time: number) => {
     sky.rotation.y = time*.0018;
+    if (!rings[0].visible) return;
     for (let i = 1; i < rest.length; i++) {
       rotation.makeRotationZ(time*(i === 1 ? .036 : -.049));
       pose.multiplyMatrices(rotation,rest[i]).setPosition(center);

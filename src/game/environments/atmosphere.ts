@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type { Concept, Hall, Quality } from './kit';
+import type { EnvironmentBudget } from './budget';
 import { cathedralLight } from './cathedralLight';
 import { celestialMotion } from './sky';
 import { chamberLight } from './chamberLight';
@@ -73,6 +74,8 @@ function batchLights(hall: Hall, id: Concept) {
     batch.setMatrixAt(index, source.matrix);
     batch.setColorAt(index, source.material.color);
   });
+  hall.trackInstances(batch, undefined, true);
+  hall.flares.clear();
   return { dispose: () => material.dispose() };
 }
 
@@ -92,16 +95,22 @@ export function createAtmosphere(hall: Hall, id: Concept, group: T.Group) {
       fires.push(fire);
     }
   }
+  let maxParticles = particles?.geometry.attributes.position.count ?? 0;
   return {
     setParticles(quality: Quality) {
       if (!particles) return;
       const fraction = quality === 'low' ? .24 : quality === 'medium' && hall.quality === 'high' ? .5 : 1;
       const geometry = particles.geometry;
-      geometry.setDrawRange(0, Math.round(geometry.attributes.position.count * fraction));
+      maxParticles = Math.round(geometry.attributes.position.count * fraction);
+      geometry.setDrawRange(0, maxParticles);
     },
-    update(dt: number) {
+    update(dt: number, budget: EnvironmentBudget) {
+      if (!dt) return;
       const t = hall.kit.time.value += dt;
-      if (dt > 0) animate?.(t);
+      if (budget.ambientDelta) {
+        animate?.(t);
+        particles?.geometry.setDrawRange(0, Math.round(maxParticles * budget.density));
+      }
       for (let i = 0; i < fires.length; i++) {
         const phase = i * 2.71;
         fires[i].intensity = 20 + 1.33 * Math.sin(4.6*t+phase) + .78 * Math.sin(10.7*t+phase*3);

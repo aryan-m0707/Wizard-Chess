@@ -19,6 +19,7 @@ import { WizardAudio } from './audio';
 import { WizardBoard } from './board';
 import type { CathedralQualityTier, ClockVisualState } from './cathedral';
 import { distanceLimit, distanceScale, environmentId, framePreset, galleryAngle, interiorClearance, vaultLimit, prepareArena, rooms, type Arena, type Environment } from './environments/arena';
+import { ArenaGpuTimer, EnvironmentBudget } from './environments/budget';
 import { displayTime } from './environments/clocks';
 import { ELO_DEFAULT, EloSliderInstance, clampElo, getEloRankInfo, mountEloSlider } from './elo';
 import { createWizardMaterials, WizardMaterials } from './materials';
@@ -339,7 +340,8 @@ export class WizardChessGame {
   private skipFrameSample = true;
   private currentFps = 60;
   private shadowDirty = true;
-  private shadowIdleCounter = 0;
+  private readonly environmentBudget = new EnvironmentBudget();
+  private arenaTimer: ArenaGpuTimer;
   private modalThrottleCounter = 0;
   private contextLost = false;
   private isDiscreteGpu = false;
@@ -471,6 +473,7 @@ export class WizardChessGame {
     this.loadPreferences();
 
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.arenaTimer = new ArenaGpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
     this.renderer.info.autoReset = false;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
@@ -783,6 +786,7 @@ export class WizardChessGame {
     this.pendingTier = undefined;
     const previous = this.cathedral;
     this.cathedral = next;
+    this.resetArenaSamples();
     next.setParticles?.(this.prefs.particleQuality);
     this.scene.add(next.group);
     this.board.setCornerBraziersReplaced(next.hasBraziers);
@@ -1045,7 +1049,16 @@ export class WizardChessGame {
     }
   }
 
+  private resetArenaSamples() {
+    this.arenaTimer.reset();
+    this.environmentBudget.reset();
+    this.skipFrameSample = true;
+    this.frameIntervals.length = 0;
+    this.fpsAccum = 0;
+  }
+
   public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.resetArenaSamples();
     this.prefs.quality = quality;
     this.prefs.autoOverrides = [];
     this.autoLowFpsStreak = 0;
@@ -1181,7 +1194,8 @@ export class WizardChessGame {
       this.autoHighFpsStreak = 0;
       if (this.autoLowFpsStreak >= 6 && elapsed - this.autoLastSwitchTime >= 8.0) {
         this.autoLowFpsStreak = 0;
-        // 1. Prioritize bounded resolution scaling before touching visual effects.
+        // Background scheduling responds first, within three windows. Auto only
+        // steps down after six poor windows and its existing longer cooldown.
         if (canScaleRes && this.prefs.renderScale > 0.64) {
           const nextScale = scaleSteps.find((s) => s < this.prefs.renderScale - 0.03);
           if (nextScale !== undefined) {
@@ -1235,7 +1249,7 @@ export class WizardChessGame {
           }
         }
       }
-    } else if (fps >= restoreFps && p95Ms <= restoreP95) {
+    } else if (fps >= restoreFps && p95Ms <= restoreP95 && !this.environmentBudget.pressure) {
       this.autoHighFpsStreak++;
       this.autoLowFpsStreak = 0;
       if (this.autoHighFpsStreak >= 14 && elapsed - this.autoLastSwitchTime >= 18.0) {
@@ -1499,9 +1513,7 @@ export class WizardChessGame {
       if (document.hidden) this.controls.cancelWheelZoom();
       else this.audio.resumeIfNeeded();
       this.updateMatchClock();
-      this.skipFrameSample = true;
-      this.frameIntervals.length = 0;
-      this.fpsAccum = 0;
+      this.resetArenaSamples();
     });
 
     const handleViewportResize = () => {
@@ -1524,13 +1536,15 @@ export class WizardChessGame {
       this.inkMotion?.cancel();
       this.inkScenes?.cancel();
       this.animator.skipCapture();
-      this.skipFrameSample = true;
-      this.frameIntervals.length = 0;
-      this.fpsAccum = 0;
+      this.resetArenaSamples();
     });
 
     this.canvas.addEventListener('webglcontextrestored', () => {
       this.contextLost = false;
+      this.arenaTimer = new ArenaGpuTimer(this.renderer.getContext() as WebGL2RenderingContext);
+      this.renderer.info.autoReset = false;
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
       this.warmedVariant = '';
       this.shadowDirty = true;
       this.skipFrameSample = true;
@@ -2275,6 +2289,7 @@ export class WizardChessGame {
             this.voice?.releaseForXR();
             this.arActive = true;
             cancelAnimationFrame(this.arenaFrame);
+            this.resetArenaSamples();
             // Immersive rendering owns its framebuffer. Release the paused
             // arena's HDR pyramid and shadow map until resizeRenderer on exit.
             if (this.useComposer) this.composer.setSize(1, 1);
@@ -4135,6 +4150,7 @@ export class WizardChessGame {
   private animateLoop = (): void => {
     this.arenaFrame = requestAnimationFrame(this.animateLoop);
 
+    const frameStarted = performance.now();
     const interval = this.clock.getDelta();
     const dt = Math.min(0.05, interval);
     const elapsed = this.clock.elapsedTime;
@@ -4277,27 +4293,25 @@ export class WizardChessGame {
         }
       }
     }
-    this.cathedral?.update(elapsed, dt, this.camera, this.prefs.reducedMotion);
+    const budget = this.environmentBudget;
+    const active = this.isAnimating || this.isEndingCinematic || this.isDraggingPiece || this.animator.capturing;
+    budget.frame(this.camera, this.canvas.height, dt, elapsed, active, this.isDiscreteGpu,
+      this.isMobileOrLowCore, this.prefs.quality === 'auto' && !this.prefs.autoOverrides?.includes('particleQuality'));
+    this.cathedral?.update(elapsed, dt, this.camera, this.prefs.reducedMotion, budget);
 
     const renderFrame = () => {
-      if (this.renderer.shadowMap.enabled) {
-        if (this.shadowDirty || this.isAnimating || this.isEndingCinematic || this.isDraggingPiece) {
-          this.renderer.shadowMap.needsUpdate = true;
-          this.shadowDirty = false;
-          this.shadowIdleCounter = 0;
-        } else {
-          this.shadowIdleCounter = (this.shadowIdleCounter + 1) % 4;
-          if (this.shadowIdleCounter === 0) {
-            this.renderer.shadowMap.needsUpdate = true;
-          }
-        }
+      if (this.renderer.shadowMap.enabled && budget.refreshShadow(this.shadowDirty || active, dt, this.isDiscreteGpu)) {
+        this.renderer.shadowMap.needsUpdate = true;
+        this.shadowDirty = false;
       }
+      this.arenaTimer.begin();
       this.renderer.info.reset();
       if (this.useComposer) {
         this.composer.render();
       } else {
         this.renderer.render(this.scene, this.camera);
       }
+      this.arenaTimer.end();
       this.charge?.draw(this.camera);
       this.inkMotion?.draw(this.camera);
       this.inkScenes?.draw(this.camera);
@@ -4323,6 +4337,7 @@ export class WizardChessGame {
       this.skipFrameSample = false;
       return;
     }
+    budget.recordCpu(performance.now() - frameStarted);
     this.fpsAccum += interval;
     this.frameIntervals.push(interval * 1000);
     if (this.fpsAccum >= 0.5) {
@@ -4333,7 +4348,14 @@ export class WizardChessGame {
       const p95Ms = this.frameIntervals[Math.ceil(count * 0.95) - 1];
       this.frameIntervals.length = 0;
       this.fpsAccum = 0;
+      if (!this.appEl.inert && !this.pendingTier && !blockingModalOpen) {
+        budget.sample(count, this.currentFps, p95Ms, elapsed, this.isMobileOrLowCore, this.arenaTimer.read());
+      } else {
+        budget.reset();
+        this.arenaTimer.read();
+      }
       const stats = {
+        cpuMs: budget.cpuMs, gpuMs: budget.gpuMs, environmentPressure: budget.pressure,
         p95Ms,
         fps: this.currentFps,
         frameMs: Number(avgMs),
