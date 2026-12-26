@@ -80,22 +80,43 @@ export class PuzzleUI {
     this.hudEl.innerHTML = `
       <div class="puzzle-top-banner" role="status" aria-live="polite">
         <span class="puzzle-side-dot w" id="pz-side-dot" aria-hidden="true"></span>
-        <span class="puzzle-objective-text" id="pz-objective">Loading puzzle…</span>
+        <span class="puzzle-cat-sigil" id="pz-cat-sigil" aria-hidden="true"></span>
+        <span class="puzzle-objective-text" id="pz-objective">Loading…</span>
         <span class="puzzle-meta-line" id="pz-meta"></span>
-        <span class="puzzle-pips" id="pz-pips" aria-label="Move progress"></span>
       </div>
       <div class="puzzle-manhwa-banner" id="pz-manhwa-banner" aria-hidden="true"></div>
       <div class="puzzle-complete-card hidden" id="pz-complete-card" role="region" aria-label="Puzzle result"></div>
       <div class="puzzle-bottom-bar">
         <div class="puzzle-feedback" id="pz-feedback" role="status" aria-live="polite"></div>
         <div class="puzzle-controls-row" role="toolbar" aria-label="Puzzle controls">
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-hint" title="Hint (H)">Hint</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-retry" title="Retry (R)">Retry</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-solution" title="Show solution">Solution</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-skip" title="Skip puzzle">Skip</button>
-          <button type="button" class="puzzle-ctrl-btn accent" id="pz-btn-next" title="Next puzzle (N)">Next</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-dash" title="Puzzle Dashboard">Topics</button>
-          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-menu" title="Main Menu">Menu</button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-hint" title="Hint (H)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-3.2 8.8c.7.6 1.2 1.4 1.2 2.2v.5h4v-.5c0-.8.5-1.6 1.2-2.2A5 5 0 0 0 10 2.5ZM8.5 17h3"/></svg>
+            <span>Hint</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-retry" title="Retry (R)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9A5.5 5.5 0 1 1 6 14M4.5 5v4h4"/></svg>
+            <span>Retry</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-solution" title="Review solution">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.2"/><path d="M13 13l4 4"/></svg>
+            <span>Review</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-skip" title="Skip puzzle">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5l6 5-6 5V5ZM11 5l6 5-6 5V5Z"/></svg>
+            <span>Skip</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn accent" id="pz-btn-next" title="Next puzzle (N)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5 15.5 10l-9 5.5V4.5Z"/></svg>
+            <span>Next</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-dash" title="Puzzle Dashboard">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z"/></svg>
+            <span>Topics</span>
+          </button>
+          <button type="button" class="puzzle-ctrl-btn" id="pz-btn-menu" title="Main Menu">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5 10 4l6.5 5.5V16h-4.2v-4H7.7v4H3.5V9.5Z"/></svg>
+            <span>Menu</span>
+          </button>
         </div>
       </div>`;
 
@@ -344,17 +365,15 @@ export class PuzzleUI {
     totalSteps: number;
     finished?: boolean;
   }): void {
+    const cat = getCategoryInfo(info.category);
     const dot = this.hudEl.querySelector('#pz-side-dot')!;
     dot.className = `puzzle-side-dot ${info.playerColor}`;
-    this.hudEl.querySelector('#pz-objective')!.textContent =
-      `${info.objective} · ${info.playerColor === 'w' ? 'White' : 'Black'} to move`;
+    const sigil = this.hudEl.querySelector('#pz-cat-sigil');
+    if (sigil) sigil.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${cat.icon}</svg>`;
+    // Show only the training category (no "Mate in 2" / "best sequence" spoilers) and no green dots.
+    this.hudEl.querySelector('#pz-objective')!.textContent = cat.label;
     this.hudEl.querySelector('#pz-meta')!.textContent =
-      `${getCategoryInfo(info.category).label} · ${info.rating}`;
-    const pipsEl = this.hudEl.querySelector('#pz-pips')!;
-    pipsEl.innerHTML = Array.from({ length: info.totalSteps }, (_, idx) => {
-      const cls = info.finished || idx < info.step ? 'done' : idx === info.step ? 'current' : '';
-      return `<span class="puzzle-pip ${cls}" aria-hidden="true"></span>`;
-    }).join('');
+      `${info.playerColor === 'w' ? 'White' : 'Black'} · ${info.rating}`;
   }
 
   setControlsDisabled(disabled: boolean, finished = false): void {
@@ -392,7 +411,8 @@ export class PuzzleUI {
 
   showCompletion(summary: PuzzleCompletionSummary): void {
     const sign = summary.ratingDelta >= 0 ? '+' : '';
-    const themeLabel = summary.themes.slice(0, 2).map(formatThemeLabel).join(' · ') || getCategoryInfo(summary.category).label;
+    const cat = getCategoryInfo(summary.category);
+    const themeLabel = summary.themes.slice(0, 1).map(formatThemeLabel).join('') || cat.label;
     const title = summary.solved ? 'Puzzle Solved' : summary.revealed ? 'Solution Revealed' : 'Puzzle Missed';
     this.completeCardEl.innerHTML = `
       <div class="puzzle-complete-head ${summary.solved ? 'solved' : 'failed'}">
@@ -402,13 +422,21 @@ export class PuzzleUI {
       <div class="puzzle-complete-meta">
         <span>${esc(themeLabel)}</span>
         <span>Attempts: ${summary.attempts}</span>
-        <span>Time: ${fmtDuration(summary.timeMs)}</span>
+        <span>${fmtDuration(summary.timeMs)}</span>
       </div>
-      <div class="puzzle-explanation">${esc(summary.explanation)}</div>
-      <div class="puzzle-solution-line">Line: ${esc(summary.solutionSan.join(' '))}</div>
       <div class="puzzle-complete-actions">
-        <button type="button" class="puzzle-ctrl-btn" id="pz-res-review">Review Solution</button>
-        <button type="button" class="puzzle-ctrl-btn accent" id="pz-res-next">Next Puzzle</button>
+        <button type="button" class="puzzle-ctrl-btn puzzle-action-btn" id="pz-res-review">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.2"/><path d="M13 13l4 4"/>
+          </svg>
+          <span>Review Solution</span>
+        </button>
+        <button type="button" class="puzzle-ctrl-btn puzzle-action-btn accent" id="pz-res-next">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6.5 4.5 15.5 10l-9 5.5V4.5Z"/>
+          </svg>
+          <span>Next Puzzle</span>
+        </button>
       </div>`;
     this.completeCardEl.classList.remove('hidden');
     this.completeCardEl.querySelector('#pz-res-review')!.addEventListener('click', () => this.handlers.onReviewSolution());
