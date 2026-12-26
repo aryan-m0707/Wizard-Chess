@@ -6,7 +6,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def open_game(browser, bundle=None):
+def open_game(browser, bundle=None, port=4185):
     page = browser.new_page(viewport=dict(width=1280, height=720))
     page.set_default_navigation_timeout(60000)
     errors = []
@@ -23,7 +23,7 @@ def open_game(browser, bundle=None):
         route.fulfill(response=response, body=js)
 
     page.route('**/assets/index-*.js', instrument)
-    page.goto('http://127.0.0.1:4185/')
+    page.goto(f'http://127.0.0.1:{port}/')
     page.wait_for_function('window.g && g.assetsReady && !g.appEl.inert')
     print(page.evaluate("""()=>{const gl=g.renderer.getContext()
         return [navigator.userAgent,gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),performance.now()]}"""))
