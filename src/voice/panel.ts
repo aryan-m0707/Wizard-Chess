@@ -542,7 +542,9 @@ export class VoicePanel {
       } else if (answer.kind === 'cancelled') {
         this.reset(this.automatic);
         this.render('Move cancelled.');
-      } else if (this.pending) this.render(this.prompt());
+      } else if (answer.kind === 'uncertain') this.render(this.pending ? 'Please repeat your choice.' : 'Unclear audio. Please repeat the move.');
+      else if (answer.kind === 'invalid' && !this.pending) this.render('That move is illegal in this position. Try again.');
+      else if (this.pending) this.render(this.prompt());
       else {
         const heard = commands[0].slice(0, 60);
         const retry = answer.kind === 'insufficient'

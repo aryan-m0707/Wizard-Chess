@@ -11,7 +11,7 @@ export interface Candidate {
   alternative: number;
 }
 
-export type Rejection = 'invalid' | 'unsupported' | 'insufficient' | 'cancelled'
+export type Rejection = 'uncertain' | 'invalid' | 'unsupported' | 'insufficient' | 'cancelled'
   | 'duplicate' | 'stale' | 'inactive' | 'expired';
 
 export type Result =
@@ -72,18 +72,16 @@ export function interpret(chess: Chess, text: string, alternatives: readonly str
   if (typeof primary === 'string') return { kind: primary };
   if (chess.isGameOver()) return { kind: 'inactive' };
   const legal = chess.moves({ verbose: true });
-  const choices = new Map<string, Candidate>();
-  const readings = [primary, ...alternatives.map(t => parseCommand(t, dict))];
-  for (const [index, reading] of readings.entries()) {
-    if (typeof reading === 'string') continue;
-    for (const move of legal) {
-      if (!matches(move, reading)) continue;
-      const choice = candidate(move, reading, index);
-      if (choice.score > (choices.get(move.lan)?.score ?? -Infinity)) choices.set(move.lan, choice);
-    }
-    if (index === 0 && !choices.size) return { kind: 'invalid' };
+  const choices = legal.filter(m => matches(m, primary));
+  if (!choices.length) return {kind:'invalid'};
+  // A second ASR hypothesis may veto, never expand, the literal move set.
+  for (const alt of alternatives) {
+    const other = parseCommand(alt, dict);
+    if (typeof other === 'string') continue;
+    if (legal.some(m => matches(m, other) && !choices.includes(m))) return {kind:'uncertain'};
   }
-  const ranked = [...choices.values()].sort((a, b) => b.score - a.score || a.san.localeCompare(b.san, 'en'));
+  const ranked = choices.map(m => candidate(m, primary, 0))
+    .sort((a,b) => b.score - a.score || a.san.localeCompare(b.san, 'en'));
   // A check suffix can narrow a promotion to one piece. Still ask for it.
   return resolve(ranked, !primary.promotion);
 }

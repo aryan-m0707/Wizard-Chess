@@ -1,7 +1,7 @@
 import type { Chess } from 'chess.js';
 import { parseCommand, square } from './grammar.ts';
 import { english, lookup, normalize, type Lexicon } from './lexicon.ts';
-import { interpret, matches, resolve, type Candidate, type Result } from './interpret.ts';
+import { interpret, resolve, type Candidate, type Result } from './interpret.ts';
 
 export interface Position {
   chess: Chess;
@@ -71,105 +71,6 @@ export function hints(chess: Chess) {
   return [...priority, ...secondary].slice(0, 256);
 }
 
-// Relative costs, not probabilities. Compare only one changed sound in the
-// destination. A substitution cannot erase a source, capture, check or piece.
-const confusions = new Map<string, number>([
-  ['bd', 0.24], ['ce', 0.26], ['eg', 0.28], ['dg', 0.31],
-  ['bg', 0.36], ['cg', 0.38], ['de', 0.40], ['be', 0.44],
-]);
-const tolerance = 0.34;
-const margin = 0.14;
-
-function spokenMove(chess: Chess, event: Transcript, dict: Lexicon): Result {
-  // Never infer a missing number by searching for a nearby legal rank.
-  if (event.rankConfidence !== undefined && event.rankConfidence < 0.35) return { kind: 'insufficient' };
-  const result = interpret(chess, event.text, event.alternatives, dict);
-  if (result.kind === 'ambiguous' || (result.kind !== 'invalid' && !('move' in result))) return result;
-  const invalid = result.kind === 'invalid';
-  // Never use a secondary reading to rescue an illegal primary.
-  if (invalid && event.alternatives?.length) return result;
-  const text = normalize(event.text).toLowerCase();
-  const intent = parseCommand(event.text, dict);
-  const tokens = text.split(' ');
-  const bare = typeof intent !== 'string' && !!intent.destination && square(tokens, dict) === intent.destination;
-  const weakFile = event.fileConfidence !== undefined
-    ? event.fileConfidence < (invalid || bare ? 0.86 : 0.78) : event.uncertain;
-  // Very short bare squares can have saturated decoder confidence despite
-  // a missing initial consonant. Let the closest legal rival compete.
-  const short = event.squareMs !== undefined &&
-    (event.squareMs <= 540 || (event.squareMs <= 600 && (event.fileConfidence === undefined || event.fileConfidence < 0.90)));
-  if (!invalid && !weakFile && !event.uncertain && !short) return result;
-  if (typeof intent === 'string' || !intent.destination || intent.promotion || intent.ep || intent.check) return result;
-  const target = intent.destination;
-  const explicitFile = tokens.at(-2) ?? '';
-  const phonetic = /^[a-h]$/.test(explicitFile) || /^[a-h][1-8]$/.test(tokens.at(-1)!);
-  const escape = invalid && (bare || intent.piece === 'k') && chess.inCheck();
-  // Recover weak-confidence source-file confusion on explicit coordinate pawn
-  // captures (e.g. "g four takes e five" -> dxe5) by asking confirmation only.
-  if (invalid && !intent.piece && !intent.victim && intent.capture && intent.source?.length === 2 &&
-      !intent.notation && phonetic && weakFile) {
-    const rivals = chess.moves({ verbose: true }).filter(m =>
-      m.piece === 'p' && !!m.captured && !m.promotion &&
-      m.from[1] === intent.source![1] && m.to === target &&
-      confusions.has([intent.source![0], m.from[0]].sort().join('')));
-    if (rivals.length) {
-      return {
-        kind: 'ambiguous',
-        ask: rivals.length === 1 ? 'choice' : 'source',
-        candidates: rivals.map(m => ({
-          from: m.from, to: m.to, san: m.san, score: 50, alternative: 1,
-        })),
-      };
-    }
-  }
-  // If two spoken files conflict on a straight pawn push, neither file
-  // wins automatically. Only offer a choice when both pushes are legal.
-  if (invalid && !intent.piece && !intent.capture && intent.source?.length === 2 &&
-      !intent.notation && /^[a-h] /.test(text) && phonetic &&
-      confusions.has([intent.source[0], target[0]].sort().join(''))) {
-    const routes = chess.moves({verbose:true}).filter(m => m.piece === 'p' && !m.captured && !m.promotion &&
-      m.from[1] === intent.source![1] && m.to[1] === target[1] &&
-      (m.from === intent.source || m.to === target));
-    if (routes.length === 2) return resolve(routes.map(m => ({
-      from: m.from, to: m.to, san: m.san, score: 50, alternative: 1,
-    })));
-  }
-  // A bare illegal pawn push is not evidence of a different pawn push.
-  const pawnCapture = intent.piece === 'p' && intent.capture && intent.source?.[0] === target[0];
-  if (invalid && !escape && (bare || !intent.piece || (intent.piece === 'p' && !pawnCapture) || !weakFile)) return result;
-  if (intent.notation && !bare) return result;
-  const legal = chess.moves({ verbose: true });
-  if (invalid && !pawnCapture && legal.some(m => m.to === target && (!bare || m.piece !== 'k'))) return result;
-  const constraints = escape && bare ? { ...intent, piece: 'k' as const, capture: undefined } : intent;
-  const ranked: { cost: number; move: Candidate }[] = [];
-  const penalty = Math.max(
-    short && bare ? 0.11 : 0,
-    weakFile ? Math.max(bare ? 0.15 : 0, Math.min(0.25, (1 - (event.fileConfidence ?? 0.5)) * 0.46)) : 0,
-  );
-  // An explicit attacker and capture narrow the destination independently
-  // of the file sound. Only use this evidence for a weak, unmatched file.
-  const captureEvidence = invalid && intent.capture && intent.piece && weakFile ? 0.08 : 0;
-  for (const m of legal) {
-    if (m.promotion || m.to[1] !== target[1] || !matches(m, { ...constraints, destination: m.to })) continue;
-    const exact = m.to === target;
-    const pair = [target[0], m.to[0]].sort().join('');
-    const substitution = confusions.get(pair);
-    if (!exact && (!phonetic || substitution === undefined)) continue;
-    // Discount the literal file only when the decoder itself is uncertain.
-    const cost = exact ? penalty : substitution! - captureEvidence;
-    ranked.push({ cost, move: { from: m.from, to: m.to, san: m.san,
-      score: Math.round(100 - cost * 100), alternative: exact ? 0 : 1 } });
-  }
-  if (!ranked.length) return result;
-  ranked.sort((a,b) => a.cost - b.cost || a.move.san.localeCompare(b.move.san));
-  const best = ranked[0];
-  if (best.cost > tolerance) return result;
-  const close = ranked.filter(entry => entry.cost - best.cost < margin ||
-    (bare && escape && entry.cost <= tolerance));
-  if (close.length > 1) return resolve(close.map(entry => entry.move));
-  return { kind: 'high-confidence', move: best.move };
-}
-
 function clarify(chess: Chess, raw: string, candidates: Candidate[], dict: Lexicon): Result {
   const text = raw.toLowerCase();
   const words = text.replace(/^(?:from|file|on) /, '').split(' ');
@@ -205,22 +106,8 @@ export class CommandSession {
     this.dict = dict;
   }
 
-  // A ranked parser suggestion is useful even if it isn't safe to execute.
-  // Both microphone adapters must require independent confirmation of
-  // phonetic repairs and weak readings, including clarification replies.
   receiveSpeech(current: Position, event: Transcript, now = performance.now()): Result {
-    const previous = this.pending;
-    // Brief B/D consonants can disappear even at a saturated decoder score.
-    // Let the existing rival-file logic ask when both pushes are possible.
-    const clipped = !previous && event.squareMs !== undefined && event.squareMs <= 690 &&
-      /^(?:b|d) (?:one|two|three|four|five|six|seven|eight)$/i.test(event.text.trim());
-    const result = this.receive(current, clipped ? {...event, fileConfidence:Math.min(.70, event.fileConfidence ?? 1)} : event, now);
-    if (!('move' in result)) return result;
-    const weak = event.uncertain || (event.fileConfidence ?? 1) < .78 || (event.rankConfidence ?? 1) < .78;
-    if (!weak && (previous || !result.move.alternative)) return result;
-    const candidates = previous?.candidates ?? [result.move];
-    this.pending = {position:event.position, until:previous?.until ?? now+15000, candidates};
-    return {kind:'ambiguous', ask:'choice', candidates};
+    return this.receive(current, event, now);
   }
 
   receive(current: Position, event: Transcript, now = performance.now()): Result {
@@ -241,6 +128,12 @@ export class CommandSession {
     }
     if (pending && now >= pending.until) return { kind: 'expired' };
 
+    // A questionable transcript is never evidence for a different square.
+    // Keep genuine pending choices intact while asking for a clearer reply.
+    if (event.uncertain || [event.rankConfidence, event.fileConfidence].some(
+      c => c !== undefined && (!Number.isFinite(c) || c < .78)) || text.includes('[unk]')) {
+      return {kind:'uncertain'};
+    }
     let result: Result;
     if (pending) {
       // Never reinterpret an unrecognized answer as an unrelated new move.
@@ -250,7 +143,10 @@ export class CommandSession {
         if (JSON.stringify(result) !== JSON.stringify(other)) return { kind: 'insufficient' };
       }
     } else {
-      result = spokenMove(current.chess, event, this.dict);
+      const intent = parseCommand(event.text, this.dict);
+      // Fuzzy spelling correction is useful in the text parser only.
+      if (typeof intent !== 'string' && intent.cost >= 8) return {kind:'uncertain'};
+      result = interpret(current.chess, event.text, event.alternatives, this.dict);
     }
     if (result.kind === 'ambiguous') {
       this.pending = { position, until: pending?.until ?? now + 15_000,

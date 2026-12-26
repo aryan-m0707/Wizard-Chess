@@ -28,24 +28,11 @@ test('position hints, unseen phonetic routes and overlapping endpoints', () => {
   assert.equal(interpret(check, 'king bravo eight').kind, 'invalid');
 });
 
-test('spoken B/D confusion preserves legal readings and limits king recovery to check', () => {
-  function say(chess, text, uncertain = false, alternatives = []) {
-    const pos = { chess, matchId: 'check', revision: 0, canMove: true };
-    return new CommandSession().receive(pos, { text, uncertain, alternatives, sequence: 1, position: positionKey(pos) });
+test('illegal files cannot be repaired even when the king is in check', () => {
+  const current = {chess:new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1'),matchId:'check',revision:0,canMove:true};
+  for (const text of ['b8','b eight','king b eight','king to b8','rook b8']) {
+    assert.equal(new CommandSession().receiveSpeech(current, {text,sequence:1,position:positionKey(current)}).kind,'invalid');
   }
-  const checked = new Chess('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
-  for (const text of ['b8', 'b eight', 'king b eight', 'king to b8']) {
-    assert.equal(say(checked, text).move.san, 'Kd8');
-    assert.equal(say(checked, text).move.alternative, 1);
-  }
-  assert.equal(say(checked, 'b8', false, ['king f eight']).kind, 'invalid');
-  assert.equal(say(checked, 'rook b8').kind, 'invalid');
-  assert.equal(say(new Chess('4k3/8/8/8/8/8/8/K6R b - - 0 1'), 'b8').kind, 'invalid');
-  const both = new Chess('2k5/8/8/8/8/8/8/K1R5 b - - 0 1');
-  assert.equal(say(both, 'king b8').move.san, 'Kb8');
-  assert.equal(say(both, 'b8').kind, 'ambiguous');
-  assert.equal(say(new Chess(), 'b four').move.san, 'b4');
-  assert.equal(say(new Chess(), 'b four', true).kind, 'ambiguous');
 });
 
 test('missing file requires a unique legal pawn capture or a destination choice', () => {
@@ -72,47 +59,25 @@ test('missing file requires a unique legal pawn capture or a destination choice'
   }
 });
 
-test('weighted matching respects target confidence, source and capture evidence', () => {
-  const send = (text, fields = {}) => setup('open').send(text, {
-    uncertain: true, fileConfidence: 0.52, rankConfidence: 1, ...fields,
-  });
-  assert.equal(label(send('bishop to d five')), 'f1b5');
-  assert.equal(label(send('knight takes on d five')), 'f3e5');
-  assert.equal(label(send('knight takes c five')), 'f3e5');
-  assert.equal(label(send('knight takes c five', {fileConfidence: 0.99})), '-');
-  for (const text of ['bishop to delta five', 'knight takes charlie five',
-    'knight takes bishop on c five', 'knight from b one takes c five',
-    'bishop captures d five', 'knight takes c five check', 'do not move bishop to d five',
-    'knight takes [unk] five', 'knight takes', 'knight takes c']) {
-    assert.equal(label(send(text)), '-', text);
+test('uncertainty never generates candidates, including for source and target conflicts', () => {
+  for (const text of ['bishop to d five','knight takes c five','knight takes on d five','knight takes e five',
+    'bishop to delta five','knight from b one takes c five','knight takes bishop on c five',
+    'knight takes [unk] five','g four takes e five','d takes d five','g two to d four','b four','knight to f three']) {
+    const {send}=setup('open');
+    assert.equal(send(text,{uncertain:true,fileConfidence:.52}).kind,'uncertain',text);
+    assert.equal(label(send('option one')),'-');
   }
-  assert.equal(label(send('knight takes e five', {rankConfidence: 0.1})), '-');
-  assert.equal(label(send('bishop to d five', {alternatives:['bishop b five']})), '-');
-  assert.equal(label(setup('start').send('knight to f three', {uncertain:true, fileConfidence:1})), 'g1f3');
-  assert.equal(label(setup('start').send('b four', {uncertain:true, fileConfidence: 0.99})), 'b2b4');
-  const trial = setup('start');
-  const choices = trial.send('b four', {uncertain:true,fileConfidence:0.5});
-  assert.equal(choices.kind, 'ambiguous');
-  assert.ok(choices.candidates.some(m => m.to === 'd4'));
-  assert.equal(label(trial.send('delta four')), 'd2d4');
-  const clipped = { squareMs: 530, fileConfidence: 1 };
-  assert.equal(label(setup('start').send('d three', clipped)), 'b2b3 d2d3');
-  assert.equal(label(setup('start').send('delta three', clipped)), 'd2d3');
-  assert.equal(label(setup('start').send('b four', { squareMs: 570, fileConfidence: 1 })), 'b2b4');
-  assert.equal(label(setup('start').send('d four', { squareMs: 600, fileConfidence: 1 })), 'd2d4');
-  assert.equal(label(setup('start').send('e three', { squareMs: 570, fileConfidence: 0.786 })), 'c2c3 e2e3 g2g3');
-  assert.equal(label(setup('start').send('g three', { squareMs: 630, fileConfidence: 0.849 })), 'e2e3 g2g3');
-  assert.equal(label(setup('start').send('g two to d four')), 'd2d4 g2g4');
-  assert.equal(label(setup('start').send('golf two to delta four')), '-');
-  const pawn = setup('start');
-  pawn.current.chess.move('d4');
-  pawn.current.chess.move('e5');
-  assert.equal(label(pawn.send('d takes d five', {fileConfidence: 0.65})), 'd4e5');
-  assert.equal(label(pawn.send('d takes d five', {fileConfidence: 1})), '-');
-  const srcConfusion = pawn.send('g four takes e five', { fileConfidence: 0.65 });
-  assert.equal(srcConfusion.kind, 'ambiguous');
-  assert.equal(label(srcConfusion), 'd4e5');
-  assert.equal(label(pawn.send('g four takes e five', { fileConfidence: 1 })), '-');
+  for(const [text,san] of [['d three','d3'],['b four','b4'],['delta three','d3']]){
+    assert.equal(setup('start').send(text,{squareMs:530,fileConfidence:1}).move.san,san);
+  }
+  assert.equal(setup('start').send('knigt f3').kind,'uncertain');
+  assert.equal(setup('start').send('Nb1-c3').move.san,'Nc3');
+  assert.equal(setup('start').send('g two to d four').kind,'invalid');
+  const {send}=setup();
+  assert.equal(send('knight d2',{uncertain:true}).kind,'uncertain');
+  assert.equal(send('knight d2').candidates.length,2);
+  assert.equal(send('option one',{rankConfidence:.3}).kind,'uncertain');
+  assert.equal(send('from b1').move.from,'b1');
 });
 
 test('Phase 9E: knight on f3, rank-omitted pawn captures, ambiguity and fragments', () => {
@@ -296,9 +261,7 @@ test('recognition alternatives never override an invalid primary or select betwe
   assert.equal(label(interpret(chess, 'resign', ['d4'])), '-');
   assert.equal(label(interpret(chess, 'e4', ['E four', 'echo four'])), 'e2e4');
   const conflict = interpret(chess, 'night f three', ['Nc3']);
-  assert.equal(conflict.ask, 'choice');
-  assert.equal(label(conflict), 'b1c3 g1f3');
-  assert.ok(conflict.candidates[0].score > conflict.candidates[1].score);
+  assert.deepEqual(conflict,{kind:'uncertain'});
   assert.equal(label(interpret(board('knights'), 'Nd2', ['Nbd2'])), 'b1d2 f3d2');
 });
 
@@ -396,20 +359,19 @@ test('live speech never auto-plays a weak, corrected or stale interpretation', (
   let sequence=0;
   const say=(text, fields={})=>session.receiveSpeech(current,
     {text,sequence:++sequence,position:positionKey(current),...fields});
-  assert.equal(say('night eff three',{uncertain:true}).kind,'ambiguous');
-  assert.equal(say('option one',{uncertain:true}).kind,'ambiguous');
+  assert.equal(say('night eff three',{uncertain:true}).kind,'uncertain');
+  assert.equal(say('option one',{uncertain:true}).kind,'uncertain');
   assert.equal(say('cancel').kind,'cancelled');
   const clipped = say('d three',{fileConfidence:1,rankConfidence:1,squareMs:570});
-  assert.equal(clipped.kind,'ambiguous');
-  assert.deepEqual(clipped.candidates.map(m=>m.san).sort(),['b3','d3']);
+  assert.equal(clipped.move.san,'d3');
   assert.equal(say('bravo three').move.san,'b3');
   assert.equal(say('pawn e for').move.san,'e4');
-  assert.equal(say('knight f three',{rankConfidence:.54}).kind,'ambiguous');
-  assert.equal(say('option one').move.san,'Nf3');
+  assert.equal(say('knight f three',{rankConfidence:.54}).kind,'uncertain');
+  assert.equal(label(say('option one')),'-');
   assert.equal(say('see four').move.san,'c4');
   assert.equal(say('gee four').move.san,'g4');
   current.chess.load('4k3/8/8/8/8/8/8/K3R3 b - - 0 1');
-  assert.equal(say('king b ate').kind,'ambiguous');
+  assert.equal(say('king b ate').kind,'invalid');
   assert.equal(say('cancel').kind,'cancelled');
   assert.equal(say('king dee ate').move.san,'Kd8');
   current.canMove=false;

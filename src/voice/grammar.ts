@@ -91,7 +91,7 @@ export function parseCommand(input: string, dict: Lexicon): Parse {
     .replace(/^(knight|night|rook|bishop|queen|king|pawn)([a-h][1-8])$/i, '$1 $2')
     .replace(/^([nrqk])(?=(?:[a-h][1-8]?|[1-8])?x?[a-h][1-8][+#]?$)/i, p => p.toUpperCase())
     .replace(/^en (?=(?:takes?|captures?|x|into) |(?:to )?[a-h](?: |[1-8]))/i, 'knight ');
-  const direct = notation(command);
+  const direct = notation(command.replace(/^([KQRBN][a-h][1-8])-([a-h][1-8][+#]?)$/, '$1$2'));
   if (direct) return direct;
   const words = command.toLowerCase().replace(/([+#=])/g, ' $1 ').trim().split(/\s+/);
   const intent: Intent = { cost: 0 };
