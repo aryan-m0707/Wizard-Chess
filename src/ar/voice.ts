@@ -1,5 +1,5 @@
 import { Fragments } from '../voice/fragments';
-import { CommandSession, hints, positionKey } from '../voice/session';
+import { choicePrompt, CommandSession, hints, positionKey } from '../voice/session';
 import { browserSpeech, type VoiceStats, type Capture, type SpeechProvider } from '../voice/speech';
 import type { TableScene } from './scene';
 import { navigationCommand, type PuzzleCommand } from './puzzleCommands';
@@ -21,7 +21,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let startingUntil = 0, processingUntil = 0;
   let latencyMs: number | undefined;
   let lastStats: VoiceStats | undefined;
-  let fragments = new Fragments();
+  let fragments = new Fragments(true);
   let lastFinal = '', lastAt = 0;
   let transientRetries = 0;
   let cachedHintFen = "";
@@ -58,7 +58,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     retryAt = startingUntil = processingUntil = 0;
     if (clearRetries) transientRetries = 0;
     if (mic?.stats) lastStats = mic.stats;
-    fragments = new Fragments();
+    fragments = new Fragments(true);
     if (retain && mic?.pause) mic.pause();
     else mic?.abort();
     if (!retain) provider?.releaseInput?.();
@@ -89,6 +89,12 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           if (token !== generation) return;
           processingUntil = performance.now()+1800;
           label('Processing…');
+        },
+        waiting: () => {
+          if (token !== generation) return;
+          processingUntil = 0;
+          label('Listening · Stop');
+          feedback.textContent = 'Listening for the rest…';
         }, clarifying: () => clarifying}, () => {
         if (token !== generation) return;
         startingUntil = 0;
@@ -105,6 +111,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           label('Listening · Stop');
         }
         if (!continuous) {
+          if (mic?.stats) lastStats = mic.stats;
           mic = undefined;
           table.battle.audio.setMicrophoneActive(false);
           label('Mic on');
@@ -132,17 +139,16 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           return;
         } else {
           const now = performance.now();
-          if (mode === 'browser' && !clarifying && outcome.final.length === 1) {
-            const raw = outcome.final[0].trim().toLowerCase();
-            const phrase = fragments.read(raw,!!outcome.uncertain,now);
+          if (mode === 'browser' && !clarifying) {
+            const phrase = fragments.finals(outcome.final,!!outcome.uncertain,now);
             if (!phrase) {
               feedback.textContent = 'Listening for the rest…';
               sync();
               return;
             }
-            if (phrase.text !== raw) outcome.final[0] = phrase.text;
+            outcome.final = phrase.final;
             outcome.uncertain = phrase.uncertain;
-          } else fragments = new Fragments();
+          } else fragments = new Fragments(true);
           const final = key + outcome.final[0].trim().toLowerCase();
           if (lastFinal === final && now-lastAt < 900) { sync(); return; }
           lastFinal = final;
@@ -171,7 +177,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
             refresh();
           } else if (result.kind === 'ambiguous') {
             clarifying = true;
-            feedback.textContent = (result.ask === 'promotion' ? 'Promote to which piece? · ' : 'Say option number · ') + result.candidates.map((m,i) => (i+1)+' '+m.san).join(' · ');
+            feedback.textContent = choicePrompt(result);
           } else if (['cancelled','expired'].includes(result.kind)) {
             clarifying = false;
             feedback.textContent = 'Say a new move';
@@ -184,6 +190,13 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
         sync();
       });
     } catch {
+      // Browser abort() can return before the previous recognizer's
+      // disconnect event. Keep the same bounded retry policy on resume.
+      if (enabled && allowed() && mode === 'browser' && transientRetries < maxTransientRetries) {
+        pause();
+        scheduleRetry(transientBackoffMs[transientRetries++], 'Reconnecting microphone…');
+        return;
+      }
       enabled = false;
       pause(false, true);
       feedback.textContent = 'Mic unavailable · tap to move';
@@ -245,6 +258,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     get latencyMs() { return latencyMs; },
     interrupt() { if (enabled) pause(); },
     frame() {
+      if (!enabled) return;
       const now = performance.now();
       if (processingUntil && now >= processingUntil) {
         processingUntil = 0;
@@ -252,9 +266,10 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
         feedback.textContent = 'No clear command · try again';
       }
       // Recover automatically if a paused turn becomes playable without a manual refresh.
-      if (enabled && !allowed() && mic) {
+      const playable = allowed();
+      if (!playable && mic) {
         pause(table.busy || !!navigation);
-      } else if (enabled && allowed() && !mic && !retryAt) {
+      } else if (playable && !mic && !retryAt) {
         scheduleRetry(mode === 'offline' ? 60 : 450);
       }
       // Avoid window timers in immersive XR. Restart only at a fresh legal turn.

@@ -26,6 +26,10 @@ class VoiceInput extends AudioWorkletProcessor {
     this.hangover = 0;
     this.onset = 0;
     this.span = 0;
+    // Estimate the speech envelope separately from the permissive onset
+    // gate. Never trim samples sent to Kaldi. Quiet lead-in and room tone
+    // otherwise look like missing words in the final coverage check.
+    this.firstStrong = this.lastStrong = this.strong = 0;
     this.windowSamples = 0;
     this.low = Infinity;
     this.high = 0;
@@ -38,7 +42,7 @@ class VoiceInput extends AudioWorkletProcessor {
     this.hangoverSamples = Math.round(sampleRate * 0.05);
     this.shortSpeechSamples = sampleRate * .7;
     this.shortWaitSamples = sampleRate * .92;
-    this.longWaitSamples = sampleRate * .78;
+    this.longWaitSamples = sampleRate * .54;
     this.minVoicedSamples = sampleRate * .06;
     // Defer quiet audio after the decoder has enough trailing context.
     // Replay it in order if speech resumes, discard only at a true endpoint.
@@ -142,7 +146,10 @@ class VoiceInput extends AudioWorkletProcessor {
         this.flushPreRoll();
       }
     }
-    const defer = this.automatic && this.streaming && !speechNow && this.quiet > sampleRate * (this.voiced < this.shortSpeechSamples ? .76 : .54);
+    const defer = this.automatic && this.streaming && !speechNow && this.quiet > sampleRate * .28;
+    // Send the partial block while the pause is still being evaluated.
+    // The worker can decode the final consonant before the endpoint.
+    if (defer && !this.pauseCount) this.flushPartialActive();
     if (speechNow && this.pauseCount) {
       for (let i = 0; i < this.pauseCount; ++i) this.pushActive(this.pause[i]);
       this.pauseCount = 0;
@@ -164,6 +171,11 @@ class VoiceInput extends AudioWorkletProcessor {
 
     this.span += len;
     if (speechNow) {
+      if (rms > .055) {
+        if (!this.strong) this.firstStrong = this.span - len;
+        this.lastStrong = this.span;
+        this.strong += len;
+      }
       this.voiced += len;
       this.hangover = this.hangoverSamples;
       this.quiet = 0;
@@ -176,9 +188,17 @@ class VoiceInput extends AudioWorkletProcessor {
         // Even a short false onset needs a decoder reset. Otherwise its
         // samples contaminate the next command. Do not send post-final silence.
         this.flushPartialActive();
+        let span = Math.max(0, this.span - this.quiet - this.hangoverSamples);
+        // Only compensate for bounded soft margins around sustained loud
+        // speech. Keep every internal pause and the full span for quiet talk.
+        if (this.strong >= sampleRate * .1) {
+          const limit = sampleRate * .15;
+          span -= Math.min(limit, this.firstStrong) + Math.min(limit, Math.max(0, span - this.lastStrong));
+        }
         this.port.postMessage({endpointMs: this.quiet * 1000 / sampleRate,
-          spanMs: Math.max(0,this.span - this.quiet - this.hangoverSamples) * 1000 / sampleRate,
+          spanMs: span * 1000 / sampleRate,
           discard: this.voiced < this.minVoicedSamples});
+        this.firstStrong = this.lastStrong = this.strong = 0;
         this.span = this.voiced = this.quiet = this.pauseCount = 0;
         this.streaming = !this.silenceGate;
       }

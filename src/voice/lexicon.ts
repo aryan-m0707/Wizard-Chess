@@ -23,7 +23,7 @@ export const english: Lexicon = {
     c: 'c', see: 'c', sea: 'c', charlie: 'c',
     d: 'd', dee: 'd', delta: 'd',
     e: 'e', ee: 'e', echo: 'e',
-    f: 'f', eff: 'f', foxtrot: 'f',
+    f: 'f', ef: 'f', eff: 'f', foxtrot: 'f',
     g: 'g', gee: 'g', ji: 'g', golf: 'g',
     h: 'h', aitch: 'h', haitch: 'h', hach: 'h', age: 'h', hotel: 'h',
   },

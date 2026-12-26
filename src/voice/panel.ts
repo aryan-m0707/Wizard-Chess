@@ -1,5 +1,5 @@
 import { Fragments } from './fragments.ts';
-import { CommandSession, hints, positionKey, type Position } from './session.ts';
+import { choicePrompt, CommandSession, hints, positionKey, type Position } from './session.ts';
 import type { Candidate } from './interpret.ts';
 import { normalize } from './lexicon.ts';
 import { browserSpeech, type Capture, type SpeechOutcome, type SpeechProvider } from './speech.ts';
@@ -61,7 +61,7 @@ export class VoicePanel {
   private released = false;
   private packNotice = '';
   private diagnostic?: HTMLElement;
-  private fragments = new Fragments();
+  private fragments = new Fragments(true);
   private lastFinal?: { key: string; text: string; time: number };
   private hintKey = '';
   private phrases: string[] = [];
@@ -98,7 +98,7 @@ export class VoicePanel {
   private retry = 0;
   private watchdog = 0;
   private expiry = 0;
-  private pending?: { key: string; deadline: number; move?: Candidate };
+  private pending?: { key: string; deadline: number; move?: Candidate; question?: string };
 
   constructor(game: GameInput, provider = browserSpeech()) {
     this.game = game;
@@ -351,7 +351,7 @@ export class VoicePanel {
     clearTimeout(this.watchdog);
     clearTimeout(this.expiry);
     this.pending = undefined;
-    this.fragments = new Fragments();
+    this.fragments = new Fragments(true);
     this.session = new CommandSession();
     this.actions.replaceChildren();
     this.automatic = keepHandsFree;
@@ -417,6 +417,7 @@ export class VoicePanel {
       this.capture = this.provider.listen({ lang: this.lang.value, local: this.local.checked,
         handsFree: this.automatic, hints: this.phrases, chunkSamples,
         processing: () => { if (id === this.generation) this.status.textContent = 'Processing…'; },
+        waiting: () => { if (id === this.generation) this.render('Listening for the rest…'); },
         clarifying: () => !!this.pending }, () => {
         if (id !== this.generation) return;
         this.transientRetries = 0;
@@ -453,7 +454,7 @@ export class VoicePanel {
 
   private prompt() {
     const move = this.pending?.move;
-    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic && this.game.settings().voiceWake ? ' · “Wizard confirm”' : '') : 'Say a choice or tap it';
+    return move ? move.san + ' · ' + move.from + ' → ' + move.to + (this.automatic && this.game.settings().voiceWake ? ' · “Wizard confirm”' : '') : this.pending?.question ?? 'Say a choice or tap it';
   }
 
   private valid(key: string) {
@@ -473,7 +474,7 @@ export class VoicePanel {
       }
       if ((result.error === 'no-speech' || result.error === 'multiple' || result.error === 'aborted') &&
           (this.automatic || (this.pending && !this.pending.move))) {
-        this.fragments = new Fragments();
+        this.fragments = new Fragments(true);
         this.render(result.error === 'multiple' ? errors.multiple : 'Listening again…');
         return this.schedule(450);
       }
@@ -486,16 +487,15 @@ export class VoicePanel {
       }
       return this.fail(errors[result.error] ?? 'Listening interrupted. Please retry.');
     }
-    if (this.useNative && this.automatic && !this.pending && result.final.length === 1) {
-      const raw = normalize(result.final[0]);
-      const phrase = this.fragments.read(raw.toLowerCase(), !!result.uncertain, performance.now());
+    if (this.useNative && this.automatic && !this.pending) {
+      const phrase = this.fragments.finals(result.final, !!result.uncertain, performance.now());
       if (!phrase) {
         this.render('Listening for the rest…');
         return this.schedule(160);
       }
-      if (phrase.text !== raw.toLowerCase()) result.final[0] = phrase.text;
+      result.final = phrase.final;
       result.uncertain = phrase.uncertain;
-    } else this.fragments = new Fragments();
+    } else this.fragments = new Fragments(true);
     const phrases = result.final.map(t => normalize(t).toLowerCase());
     const wake = /^wizard[,\s]+/i;
     const requireWake = this.automatic && this.game.settings().voiceWake;
@@ -534,11 +534,7 @@ export class VoicePanel {
         if (!this.pending) return;
       }
       else if (answer.kind === 'ambiguous') {
-        this.preview(key, undefined, answer.candidates);
-        this.render(answer.ask === 'source' ? 'Say the starting square or choice number.' :
-          answer.ask === 'promotion' ? 'Promote to which piece?' :
-          answer.candidates.every(c => c.from === answer.candidates[0].from)
-            ? 'Say the destination or choice number.' : 'Which move?');
+        this.preview(key, undefined, answer.candidates, choicePrompt(answer));
       } else if (answer.kind === 'cancelled') {
         this.reset(this.automatic);
         this.render('Move cancelled.');
@@ -548,15 +544,15 @@ export class VoicePanel {
       else {
         const heard = commands[0].slice(0, 60);
         const retry = answer.kind === 'insufficient'
-          ? 'Say the full move, e.g. “Knight to F three” or “D takes E”.'
-          : /\b(takes?|captures?)\b/i.test(heard) ? 'Try “D takes E” or “takes on” before the square.' : 'No match. Try again.';
+          ? 'Say the full move, e.g. “Knight to F three” or “D takes E five”.'
+          : /\b(takes?|captures?)\b/i.test(heard) ? 'Try “D takes E five” or “takes on” before the square.' : 'No match. Try again.';
         this.render(heard ? 'Heard “' + heard + '” · ' + retry : 'No matching move. Please try again.');
       }
     }
     this.schedule();
   }
 
-  private preview(key: string, move?: Candidate, choices: Candidate[] = []) {
+  private preview(key: string, move?: Candidate, choices: Candidate[] = [], question?: string) {
     if (move && !this.game.settings().voiceConfirm) {
       if (!this.valid(key)) return this.fail('Position changed or move expired.');
       this.reset(this.automatic);
@@ -564,7 +560,7 @@ export class VoicePanel {
       return;
     }
     const deadline = this.pending?.deadline ?? performance.now() + 15000;
-    const pending = { key, move, deadline };
+    const pending = { key, move, deadline, question };
     this.pending = pending;
     clearTimeout(this.expiry);
     this.expiry = window.setTimeout(() => {

@@ -613,3 +613,9 @@ Isolated `perf/phase-15a-rendering-refinement` at `e45965c` with checkpoint `26d
 ## 2026-12-27 · Phase 15B checkpoint
 
 Started perf/phase-15b-ar-voice from verified 624a9fc. The baseline build passed. With synthetic WebXR poses on Edge / Iris Xe the scan submitted one ring (96 triangles) and zero arena renders but still traversed the hidden table every frame. Full opening play submitted 30 draws / 132,405 triangles versus 6 / 702 with the pieces hidden. Median GPU samples were 0.10 ms scanning and 2.77 ms playing. The desktop callback ceiling masks phone costs. No Android device was attached. Baseline offline replay also rejected high-confidence complete commands when generated background noise extended the estimated speech span. Preserve destination safeguards while investigating.
+
+### Phase 15B · Offline speech and live move safety
+
+A 35-clip opening replay exposed overly long noise margins in the speech coverage check. Bound the margin adjustment around strong speech without removing onset or trailing audio. Retain the longer pause for brief sounds, defer silent blocks, flush the final active block earlier and reuse the WASM input allocation. Preserve compatible prefixes across browser alternatives and offline endpoints, ask for actual source squares, and require an explicit live destination. Typed pawn shorthand remains available.
+
+One development replay auto-played d3 for b3 at 0.787 file confidence. Bare-square speech now requires at least 0.90 when the decoder supplies that score. The next two first-pass synthetic runs scored 28/30 opening and 19/30 holdout with no wrong execution or unnecessary clarification across 60 commands and 10 controls. This misses the 95% target. Production build, bundled Vosk load and release, browser voice checks across six viewport sizes and the focused 50-test suite passed. Real microphones remain unverified.

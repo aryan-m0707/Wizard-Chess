@@ -360,6 +360,7 @@ test('live speech never auto-plays a weak, corrected or stale interpretation', (
   const say=(text, fields={})=>session.receiveSpeech(current,
     {text,sequence:++sequence,position:positionKey(current),...fields});
   assert.equal(say('night eff three',{uncertain:true}).kind,'uncertain');
+  assert.equal(say('d three',{fileConfidence:.787408,rankConfidence:1,squareMs:630}).kind,'uncertain');
   assert.equal(say('option one',{uncertain:true}).kind,'uncertain');
   assert.equal(say('cancel').kind,'cancelled');
   const clipped = say('d three',{fileConfidence:1,rankConfidence:1,squareMs:570});
@@ -430,4 +431,49 @@ test('Phase 12F: universal commands, bare promotion, spoken castling and multi-p
   assert.equal(f.read('three', false, 1800).text, 'night to f three');
   assert.equal(f.read('e eight promote', false, 2000), undefined);
   assert.equal(f.read('to queen', false, 2900).text, 'e eight promote to queen');
+});
+
+test('live commands require an explicit destination and resolve only genuine source ambiguity', async () => {
+  const {choicePrompt} = await import('../src/voice/session.ts');
+  const current = {chess:new Chess(), revision:1, matchId:'speech',canMove:true};
+  let sequence = 0;
+  const session = new CommandSession();
+  const say = (text, alternatives=[]) => session.receiveSpeech(current,
+    {text,sequence:++sequence,position:positionKey(current),alternatives});
+  for (const text of ['Knight to C3','Knight C3','Night C3','Nite C3','Nc3']) {
+    assert.equal(say(text).move.san,'Nc3');
+  }
+  for (const file of ['ay','bee','sea','dee','ee','ef','gee','aitch']) {
+    assert.equal(say('pawn to '+file+' four').move.san,english.files[file]+'4');
+  }
+  for (const text of ['Knight to three','Bishop two','Pawn four','Queen five','three']) {
+    assert.equal(say(text).kind,'insufficient',text);
+  }
+  current.chess.load('7k/8/8/8/8/p7/1P6/7K w - - 0 1');
+  assert.equal(say('b takes three',['b takes a three']).kind,'insufficient');
+  assert.equal(say('b takes a').kind,'insufficient');
+  assert.equal(say('b takes a three').move.san,'bxa3');
+  current.chess.load('8/4k3/8/8/8/8/8/K6R b - - 0 1');
+  assert.equal(say('King to D8',['King E8']).kind,'uncertain');
+  current.chess.load('4k3/8/8/8/8/5N2/8/1N2K3 w - - 0 1');
+  for (const [answer,san] of [['B1','Nbd2'],['F3','Nfd2'],['first','Nbd2'],['second','Nfd2']]) {
+    const result=say('Knight to D2');
+    assert.equal(choicePrompt(result),'Knight from B1 or F3?');
+    assert.equal(say(answer).move.san,san);
+  }
+  assert.equal(say('Knight from B1 to D2').move.san,'Nbd2');
+});
+
+test('browser finals preserve source constraints across pauses and alternative destinations', () => {
+  const f = new Fragments(true);
+  assert.equal(f.finals(['knight from B1'],false,0),undefined);
+  assert.deepEqual(f.finals(['to D2','to dee two'],false,1200).final,
+    ['knight from b 1 to d 2','knight from b 1 to dee two']);
+  assert.equal(f.finals(['king to'],false,2000),undefined);
+  assert.deepEqual(f.finals(['D8','E8'],false,3000).final,['king to d 8','king to e 8']);
+  assert.equal(f.finals(['knight to'],false,4000),undefined);
+  assert.equal(f.finals(['see three'],false,5000).final[0],'knight to see three');
+  assert.equal(f.finals(['Bxc3'],false,6000).final[0],'Bxc3');
+  assert.equal(f.finals(['b takes a'],false,7000),undefined);
+  assert.equal(f.finals(['three'],false,8200).final[0],'b takes a three');
 });

@@ -31,11 +31,15 @@ function voskWithProgress() {
   const partial = /let json;\s*if \(recognizer\.recognizer\.AcceptWaveform[\s\S]*?json = recognizer\.recognizer\.PartialResult\(\);[\s\S]*?\};\s*\}/;
   const dispatch = /this\.processAudioChunk\(message\)\s*\.then\(\(result\) => \{\s*ctx\.postMessage\(result\);\s*\}\)/;
   const final = 'const finalResult = recognizer.recognizer.FinalResult();';
-  if (!partial.test(code) || !dispatch.test(code) || !code.includes(final)) {
+  const capacity = 'recognizer.buffSize === size';
+  if (!partial.test(code) || !dispatch.test(code) || !code.includes(final) || !code.includes(capacity)) {
     throw Error('Check Vosk endpoint hooks after dependency update');
   }
   const patched = code.replace(counter, counter +
     'self.postMessage({event:"download",bytes:bytesWritten});')
+    // Reuse the largest input allocation for pre-roll, blocks and tails.
+    // HEAPF32.set copies the incoming view and AcceptWaveform uses its length.
+    .replace(capacity, 'recognizer.buffSize >= size')
     .replace(dispatch, 'this.processAudioChunk(message)')
     .replace(partial, `
       const start = performance.now();

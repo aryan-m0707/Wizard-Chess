@@ -105,6 +105,7 @@ def check(browser):
     wait('!mic.ended && g.audio.microphoneActive')
     choices = page.inner_text('#voice-actions')
     assert 'Rad1' in choices and 'Rgd1' in choices
+    assert 'Rook from A1 or G1?' in page.inner_text('#voice-status')
     page.wait_for_timeout(500)
     page.screenshot(path=folder/'rooks.jpg',quality=85)
     ev("mic.finish('from g one')")
@@ -172,7 +173,8 @@ def check(browser):
     assert page.is_hidden('#voice-confirm')
     speak(['e4','d4'])
     assert page.is_hidden('#voice-confirm')
-    click('#voice-actions button:has-text("Cancel")')
+    assert page.locator('#voice-actions button').count()==0
+    assert 'repeat' in page.inner_text('#voice-status').lower()
     speak('e four')
     assert ev('!g.chess.history().length')
     page.screenshot(path=folder/'preview.jpg',quality=85)
@@ -221,6 +223,7 @@ def check(browser):
         ev('pair=>g.performMove(...pair)',[src,to])
     speak('Knight to d two')
     assert page.is_hidden('#voice-confirm') and page.locator('#voice-actions button').count()==3
+    assert 'Knight from B1 or F3?' in page.inner_text('#voice-status')
     speak('F three')
     assert 'f3' in page.inner_text('#voice-status')
     speak('confirm')

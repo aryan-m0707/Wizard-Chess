@@ -102,7 +102,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
       lastGrammarJson = '';
       model.terminate();
     },
-    listen({ handsFree, clarifying, hints = [], chunkSamples = 2048, processing }, ready, finish) {
+    listen({ handsFree, clarifying, hints = [], chunkSamples = 2048, processing, waiting }, ready, finish) {
       if (active) throw Error('Voice capture already active');
       const warmExpired = warm && performance.now() - warm.createdAt > 120000;
       const warmTrack = warm?.stream.getAudioTracks()[0];
@@ -202,7 +202,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         const recognizerId = (decoder as IdentifiableRecognizer).id;
         const canTransferDirect = hasDirectPost && typeof recognizerId === 'string';
         decoder.setWords(true);
-        const fragments = new Fragments();
+        const fragments = new Fragments(true);
         decoder.on('error', () => end({ error: 'decoder' }));
         let began: number | undefined;
         const endpoints: {start:number; sent:number; wait:number; discard:boolean; span:number}[] = [];
@@ -255,7 +255,10 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             fileConfidence,
           };
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
-          if (!phrase && !stopping) return;
+          if (!phrase && !stopping) {
+            waiting?.();
+            return;
+          }
           const text = phrase?.text;
           const outcome = text ? { final: [text], confidence, ...coordinates, recognitionMs, endpointMs, decodeMs, uncertain: phrase?.uncertain } : undefined;
           if (handsFree && !stopping) {

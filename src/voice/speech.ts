@@ -30,7 +30,7 @@ export interface SpeechProvider {
   local: boolean;
   localStatus?(lang: string): Promise<string>;
   install?(lang: string): Promise<boolean>;
-  listen(options: { lang: string; local: boolean; hints?: string[]; handsFree: boolean; chunkSamples?: number; processing?: () => void; clarifying: () => boolean }, ready: () => void,
+  listen(options: { lang: string; local: boolean; hints?: string[]; handsFree: boolean; chunkSamples?: number; processing?: () => void; waiting?: () => void; clarifying: () => boolean }, ready: () => void,
          finish: (result: SpeechOutcome) => void): Capture;
 }
 

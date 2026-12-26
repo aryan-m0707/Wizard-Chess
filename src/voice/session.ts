@@ -32,6 +32,18 @@ const nato = { a:'alpha', b:'bravo', c:'charlie', d:'delta', e:'echo', f:'foxtro
 const pieces = { p:'pawn', n:'knight', b:'bishop', r:'rook', q:'queen', k:'king' };
 const spoken = (sq: string) => sq[0] + ' ' + ranks[Number(sq[1])-1];
 
+export function choicePrompt(result: Extract<Result, {kind:'ambiguous'}>) {
+  const {ask, candidates} = result;
+  if (ask === 'source') {
+    const name = ({N:'Knight', R:'Rook', B:'Bishop', Q:'Queen', K:'King'} as Record<string,string>)[candidates[0].san[0]] ?? 'Pawn';
+    const sources = [...new Set(candidates.map(m => m.from.toUpperCase()))];
+    const last = sources.pop();
+    return name + ' from ' + sources.join(', ') + ' or ' + last + '?';
+  }
+  if (ask === 'promotion') return 'Promote to which piece?';
+  return candidates.map((m,i) => (i+1)+' '+m.san).join(' · ');
+}
+
 export function hints(chess: Chess) {
   const priority = new Set<string>();
   const secondary = new Set<string>();
@@ -107,10 +119,10 @@ export class CommandSession {
   }
 
   receiveSpeech(current: Position, event: Transcript, now = performance.now()): Result {
-    return this.receive(current, event, now);
+    return this.receive(current, event, now, true);
   }
 
-  receive(current: Position, event: Transcript, now = performance.now()): Result {
+  receive(current: Position, event: Transcript, now = performance.now(), speech = false): Result {
     if (!Number.isSafeInteger(event.sequence) || event.sequence <= this.latest) return { kind: 'duplicate' };
     this.latest = event.sequence;
     const position = positionKey(current);
@@ -130,7 +142,10 @@ export class CommandSession {
 
     // A questionable transcript is never evidence for a different square.
     // Keep genuine pending choices intact while asking for a clearer reply.
-    if (event.uncertain || [event.rankConfidence, event.fileConfidence].some(
+    // Bare squares lack the redundancy of a named piece or explicit
+    // source. A marginal B/D transcription can be legal on both files.
+    if (event.uncertain || (event.squareMs !== undefined && (event.fileConfidence ?? 1) < .9) ||
+        [event.rankConfidence, event.fileConfidence].some(
       c => c !== undefined && (!Number.isFinite(c) || c < .78)) || text.includes('[unk]')) {
       return {kind:'uncertain'};
     }
@@ -144,6 +159,11 @@ export class CommandSession {
       }
     } else {
       const intent = parseCommand(event.text, this.dict);
+      // Typed pawn shorthand is intentional. Live ASR can silently lose a
+      // syllable, so require both coordinates before offering any move.
+      if (speech && typeof intent !== 'string' && (intent.destinationFile || intent.destinationRank)) {
+        return {kind:'insufficient'};
+      }
       // Fuzzy spelling correction is useful in the text parser only.
       if (typeof intent !== 'string' && intent.cost >= 8) return {kind:'uncertain'};
       result = interpret(current.chess, event.text, event.alternatives, this.dict);

@@ -50,3 +50,16 @@ test('manual release flushes the final short block before the endpoint',()=>{
   assert.equal(packets.at(-1).at(-1),Math.fround(.001));
   assert.equal(gate.process([]),false);
 });
+
+test('bounded noise margins affect coverage only, while soft words and internal pauses reach the decoder', () => {
+  const {run,packets,ends}=input();
+  run(200,.012);run(400,.22);run(380,0);run(320,.25);run(200,.015);run(1300,0);
+  assert.equal(ends.length,1);
+  assert.ok(ends[0].spanMs>=1100 && ends[0].spanMs<1300);
+  assert.ok(ends[0].endpointMs<600);
+  const data=packets.flatMap(x=>Array.from(x));
+  for (const v of [.012,.22,.25,.015]) assert.ok(data.includes(Math.fround(v)));
+  assert.ok(data.length<16000*1.95);
+  run(200,.003);run(1000,0);
+  assert.ok(ends[1].spanMs>=180 && ends[1].endpointMs>=900);
+});

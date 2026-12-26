@@ -25,7 +25,7 @@ SETUP = """async () => {
   const { VoicePanel } = await import('/src/voice/panel.ts')
   const ctx = new AudioContext({sampleRate:16000})
   await ctx.resume()
-  let chess, played, start, elapsed, audio, heard
+  let chess, played, start, elapsed, audio, heard, stats
   const panel = new VoicePanel({
     settings: () => ({voiceWake:false, voiceConfirm:false}),
     silence: () => {},
@@ -48,6 +48,7 @@ SETUP = """async () => {
   if (!panel.offline) throw Error('Vosk unavailable')
   const handle = panel.handle.bind(panel)
   panel.handle = (key, result) => {
+    stats = {...panel.capture?.stats}
     heard = result
     return handle(key, result)
   }
@@ -55,7 +56,7 @@ SETUP = """async () => {
   window.trial = async ([data,setup]) => {
     chess = setup.includes('/') ? new Chess(setup) : new Chess()
     if (!setup.includes('/')) for (const san of setup.split(' ').filter(Boolean)) chess.move(san)
-    played = elapsed = heard = null
+    played = elapsed = heard = stats = null
     audio = ctx.createBufferSource()
     audio.buffer = await ctx.decodeAudioData(Uint8Array.from(atob(data), c=>c.charCodeAt(0)).buffer)
     panel.resume()
@@ -73,7 +74,7 @@ SETUP = """async () => {
     const samples=audio.buffer.getChannelData(0)
     let tail=samples.length-1
     while(tail && Math.abs(samples[tail])<.012) tail--
-    const result = {played, elapsed, duration, heard, mic:start-requested, speechEnd:1000*tail/16000,
+    const result = {played, elapsed, duration, heard, stats, mic:start-requested, speechEnd:1000*tail/16000,
       confirm:panel.pending?.move?.san, choice:!!panel.pending && !panel.pending.move}
     panel.reset()
     audio.disconnect()
@@ -133,7 +134,7 @@ if __name__ == '__main__':
         for i, (phrase, expected, setup) in enumerate(cases):
             data = base64.b64encode((folder/f'{i}.wav').read_bytes()).decode()
             result = page.evaluate('args=>trial(args)', [data, setup])
-            if expected and not (result['played'] or result.get('confirm') or result['choice']):
+            if '--once' not in sys.argv and expected and not (result['played'] or result.get('confirm') or result['choice']):
                 result['repeat'] = page.evaluate('args=>trial(args)', [data, setup])
             rows.append(dict(phrase=phrase, expected=expected, **result))
             print(json.dumps(rows[-1]), flush=True)
