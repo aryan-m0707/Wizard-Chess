@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import * as T from 'three';
+import { reliefReady, reliefView, type Relief } from './relief';
 import { ArenaVisibility } from './visibility';
 import { createRenderBatch } from '../renderBatch';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -38,7 +39,7 @@ export function modelNames(concept?: Concept, tier?: Quality) {
   if (concept !== 'B') names.push('shrine');
   for (const base of ['cathedral_pillar', 'royal_brazier', 'gothic_arch']) {
     if (!tier || tier === 'high') names.push(base + '_high');
-    if (tier !== 'high') names.push(base + '_opt');
+    names.push(base + '_opt');
   }
   return names;
 }
@@ -86,7 +87,13 @@ export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = fal
     modelNames(concept, tier).map(async (name) => {
       const url = urls[name];
       if (!url) throw new Error('Missing model ' + name);
-      const { scene } = await loader.loadAsync(url);
+      const gltf = await loader.loadAsync(url).catch(error => {
+        // A missing optional variant must never take down a High arena.
+        if (tier === 'high' && name.endsWith('_opt')) return;
+        throw error;
+      });
+      if (!gltf) return;
+      const { scene } = gltf;
       const meshes: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[] = [];
       scene.traverse((node) => {
         if (node instanceof T.Mesh) meshes.push(node);
@@ -96,7 +103,7 @@ export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = fal
     })
   );
 
-  const stoneMaps = await acquireStoneMaps();
+  const [stoneMaps, simplify] = await Promise.all([acquireStoneMaps(), reliefReady]);
   const [ashlar, slate, marble] = stoneMaps.maps;
   const lightField = { value: null as T.Texture | null };
   const fieldWidth = { value: concept === 'A' || concept === 'C' ? 120 : 64 };
@@ -230,7 +237,7 @@ export async function loadKit(concept?: Concept, tier?: Quality, multiDraw = fal
     wick: new T.MeshBasicMaterial({ color: new T.Color(5.2, 2.6, 0.71) }),
   };
   for (const [key, m] of Object.entries(materials)) m.name = key;
-  return { library, materials, stoneMaps, lightField, fieldWidth, illumination, time, perimeter, concept, multiDraw };
+  return { library, simplify, materials, stoneMaps, lightField, fieldWidth, illumination, time, perimeter, concept, multiDraw };
 }
 
 export type Library = Awaited<ReturnType<typeof loadKit>>;
@@ -306,6 +313,28 @@ export class Hall extends ArenaVisibility {
     this.batches.get(key)!.matrices.push(this.frame.clone().multiply(transform(at, size, angles)));
   }
 
+  private readonly reliefs = new Map<T.BufferGeometry, Relief>();
+
+  // Resolve once per source primitive, before packing. Match finishes by name:
+  // the two authored exports need not have the same primitive ordering.
+  private modelDetail(file: string, mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>) {
+    const shape = mesh.geometry;
+    if (!this.kit.concept || this.quality === 'low' || this.reliefs.has(shape)) return;
+    const name = mesh.material.name;
+    let far: T.BufferGeometry | undefined;
+    let restore = 0;
+    if (file.endsWith('_high')) {
+      far = this.kit.library.get(file.replace('_high', '_opt'))?.find(m => m.material.name === name)?.geometry;
+      if (!far || !far.index || !shape.index || far.index.count >= shape.index.count) return;
+      restore = file.startsWith('cathedral') ? 470 : file.startsWith('gothic') ? 360 : 135;
+    } else if (this.kit.simplify && (file === 'vesper' || file === 'meridian' && name === 'ormolu')) {
+      restore = file === 'vesper' ? 310 : 410;
+      far = reliefView(shape, 1.05 / restore);
+      if (far) this.shapes.set('relief/' + shape.id, far);
+    }
+    if (far) this.reliefs.set(shape, { shapes: [shape, far, far], restore });
+  }
+
   model(name: string, at: XYZ, size: XYZ = unit, angles: XYZ = origin) {
     if (name === 'cathedral_pillar' || name === 'royal_brazier' || name === 'shrine') {
       const { x, z } = new T.Vector3(...at).applyMatrix4(this.frame);
@@ -314,6 +343,7 @@ export class Hall extends ArenaVisibility {
     }
     const file = name.includes('_') ? name + (this.quality === 'high' ? '_high' : '_opt') : name;
     for (const mesh of this.kit.library.get(file)!) {
+      this.modelDetail(file, mesh);
       this.add(mesh.geometry, finishes[mesh.material.name] ?? 'limestone', at, size, angles);
     }
   }
@@ -414,11 +444,25 @@ export class Hall extends ArenaVisibility {
   }
 
   private ornamentShapes({ shape, label, material }: Batch) {
+    const relief = this.reliefs.get(shape);
+    if (relief) return relief.shapes;
     if (!this.kit.concept || this.quality === 'low') return;
     if (shape instanceof T.TorusGeometry && material === this.kit.materials.honey) {
       const { radius, tube } = shape.parameters;
       return [shape, ...[40, 24].map(n => this.shape('lantern/' + radius + '/' + n,
         () => new T.TorusGeometry(radius, tube, 6, n)))];
+    }
+    if (shape instanceof T.TorusGeometry && shape.parameters.radius < 8) {
+      const { radius, tube } = shape.parameters;
+      const far = this.shape('band/' + shape.id, () => new T.TorusGeometry(radius, tube, 6, 40));
+      this.reliefs.set(shape, { shapes: [shape, far, far], restore: 270 });
+      return this.reliefs.get(shape)!.shapes;
+    }
+    if (shape instanceof T.TubeGeometry) {
+      const { path, radius } = shape.parameters;
+      const far = this.shape('rib/' + shape.id, () => new T.TubeGeometry(path, 16, radius, 6));
+      this.reliefs.set(shape, { shapes: [shape, far, far], restore: 390 });
+      return this.reliefs.get(shape)!.shapes;
     }
     if (label === 'Armillary' && shape instanceof T.SphereGeometry && material !== this.kit.materials.eclipse) {
       return [shape, this.quality === 'high' ? this.shape('satellite', () => new T.SphereGeometry(1, 20, 12)) : shape,
@@ -459,7 +503,7 @@ export class Hall extends ArenaVisibility {
             // The following cull restores this instance if it is still in view.
             mesh.setVisibleAt(id, false);
             mesh.setGeometryIdAt(id, variants[level]);
-          });
+          }, this.reliefs.get(shape)?.restore);
           bounds[id] = shape.boundingBox!.clone().applyMatrix4(matrix).expandByScalar(.35);
         }
         packed.add(batch);
@@ -491,8 +535,8 @@ export class Hall extends ArenaVisibility {
       // Keep every transform in the static source. Three culls an entire
       // InstancedMesh as one sphere, which rarely rejects a ring of columns.
       const variants = this.ornamentShapes(batch);
-      if (variants) this.trackOrnament(shape, matrices, level => { mesh.geometry = variants[level]; });
-      if (this.kit.concept && (label !== 'Armillary' || variants) && matrices.length > 1) {
+      if (variants) this.trackOrnament(shape, matrices, level => { mesh.geometry = variants[level]; }, this.reliefs.get(shape)?.restore);
+      if (this.kit.concept && (label !== 'Armillary' || shape instanceof T.SphereGeometry) && matrices.length > 1) {
         this.trackInstances(mesh, matrices);
       }
       // Only the standalone prototype viewer still requests manual cutaways.
@@ -504,6 +548,7 @@ export class Hall extends ArenaVisibility {
     // Static fallback batches retain their own source matrices. Packed
     // transforms now live in the batch texture, so drop the construction lists.
     if (this.kit.concept) this.batches.clear();
+    this.reliefs.clear();
     this.root.add(this.flares);
     this.lightMap = paint((c) => {
       c.fillStyle = '#000';

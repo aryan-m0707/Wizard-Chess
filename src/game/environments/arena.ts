@@ -4,6 +4,7 @@ import type { Concept, Quality } from './kit';
 import { loadKit } from './kit';
 import { ArenaVisibility, SightlineFade } from './visibility';
 import type { EnvironmentBudget } from './budget';
+import { legacyRelief, reliefReady } from './relief';
 import { buildHall } from './halls';
 import { createClocks } from './clocks';
 import { createAtmosphere } from './atmosphere';
@@ -64,7 +65,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
   if (id === 'legacy') {
     let hasBraziers = false;
     const legacy = new ForbiddenCathedral(anisotropy, () => { hasBraziers = true; });
-    await legacy.loadAll();
+    const [, simplify] = await Promise.all([legacy.loadAll(), reliefReady]);
     legacy.applyQualityTier(tier);
     visibility.install(legacy.group);
     const architecture = new ArenaVisibility();
@@ -73,7 +74,7 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
     for (const tierGroup of legacy.group.children) {
       for (const mesh of tierGroup.children) {
         if (mesh instanceof T.InstancedMesh && mesh.frustumCulled && mesh.count > 1) {
-          architecture.trackInstances(mesh);
+          architecture.trackInstances(mesh, undefined, false, simplify ? legacyRelief(mesh) : undefined);
         }
       }
     }
@@ -84,11 +85,11 @@ export async function prepareArena(id: Environment, tier: Quality, anisotropy: n
       setBrazierExtinguished(side: 'w' | 'b' | null) { legacy.setBrazierExtinguished(side); },
       update(time: number, dt: number, camera: T.Camera, _reducedMotion: boolean, budget: EnvironmentBudget) {
         visibility.update(camera, dt);
-        architecture.cullOutsideView(camera);
+        architecture.cullOutsideView(camera, budget.height, budget.detailBias);
         legacy.update(time, dt, camera.position, budget.ambientDelta, budget.density);
         legacy.clocks.update(camera, true);
       },
-      dispose() { legacy.dispose(); },
+      dispose() { architecture.restoreInstances(); legacy.dispose(); },
     };
   }
 

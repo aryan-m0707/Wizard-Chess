@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type { Relief } from './relief';
 
 // Positions are in view space after model and instance transforms. The sphere
 // keeps the near plane clear. The cone only covers the projected court between
@@ -117,17 +118,26 @@ export function ornamentLevel(px: number, previous: number, bias: number) {
 // Moving dials, shadow casters and combat meshes keep independent transforms.
 export class ArenaVisibility {
   private readonly ornaments: {
-    centers: T.Vector3[]; radius: number; level: number; select: (level: number) => void;
+    spheres: T.Sphere[]; restore: number; level: number; select: (level: number) => void;
   }[] = [];
   private lastPixels = 0;
   private lastBias = 1;
 
-  protected trackOrnament(shape: T.BufferGeometry, transforms: T.Matrix4[], select: (level: number) => void) {
+  protected trackOrnament(shape: T.BufferGeometry, transforms: T.Matrix4[], select: (level: number) => void, restore = 54) {
     if (!shape.boundingSphere) shape.computeBoundingSphere();
     const sphere = shape.boundingSphere!;
-    const centers = transforms.map(m => sphere.center.clone().applyMatrix4(m));
-    const radius = sphere.radius * Math.max(...transforms.map(m => m.getMaxScaleOnAxis()));
-    this.ornaments.push({ centers, radius, select, level: 0 });
+    const spheres = transforms.map(m => sphere.clone().applyMatrix4(m));
+    this.ornaments.push({ spheres, restore, select, level: 0 });
+  }
+
+  private readonly replacements: { mesh: T.InstancedMesh; relief: Relief }[] = [];
+
+  restoreInstances() {
+    for (const { mesh, relief } of this.replacements) {
+      mesh.geometry = relief.shapes[0];
+      relief.shapes[1].dispose();
+    }
+    this.replacements.length = 0;
   }
 
   protected readonly packed: { mesh: T.BatchedMesh; bounds: T.Box3[] }[] = [];
@@ -143,7 +153,7 @@ export class ArenaVisibility {
     this.animated.push({ object, envelope });
   }
 
-  trackInstances(mesh: T.InstancedMesh, matrices?: T.Matrix4[], billboard = false) {
+  trackInstances(mesh: T.InstancedMesh, matrices?: T.Matrix4[], billboard = false, relief?: Relief) {
     if (mesh.castShadow) return;
     const source = matrices ?? Array.from({ length: mesh.count }, (_, i) => {
       const matrix = new T.Matrix4();
@@ -151,6 +161,10 @@ export class ArenaVisibility {
       return matrix;
     });
     const shape = mesh.geometry;
+    if (relief) {
+      this.trackOrnament(shape, source, level => { mesh.geometry = relief.shapes[level]; }, relief.restore);
+      this.replacements.push({ mesh, relief });
+    }
     if (!shape.boundingBox) shape.computeBoundingBox();
     mesh.computeBoundingSphere();
     const bounds = source.map(matrix => {
@@ -176,25 +190,29 @@ export class ArenaVisibility {
     if (this.projection.equals(this.previousProjection) && this.lastPixels === height && this.lastBias === bias) return;
     this.lastPixels = height;
     this.lastBias = bias;
+    this.frustum.setFromProjectionMatrix(this.projection);
     if (height) {
       const view = camera.matrixWorldInverse.elements;
       const scale = height * camera.projectionMatrix.elements[5];
       for (const item of this.ornaments) {
         // A fallback InstancedMesh shares the finest level needed by its visible instances.
         let px = 0;
-        for (const p of item.centers) {
+        for (const sphere of item.spheres) {
+          if (!this.frustum.intersectsSphere(sphere)) continue;
+          const { center: p, radius } = sphere;
           const depth = -(view[2]*p.x + view[6]*p.y + view[10]*p.z + view[14]);
-          if (depth < -item.radius) continue;
-          px = Math.max(px, item.radius * scale / Math.max(.01, depth - item.radius));
+          px = Math.max(px, radius * scale / Math.max(.01, depth - radius));
         }
-        const next = ornamentLevel(px, item.level, bias);
+        if (!px) continue;
+        // Pressure may postpone a downgrade reversal slightly, never by an
+        // entire hysteresis band. Offscreen instances cannot pin a batch high.
+        const next = ornamentLevel(px * 54 / item.restore, item.level, Math.min(bias, 1.18));
         if (next === item.level) continue;
         item.select(next);
         item.level = next;
       }
     }
     this.previousProjection.copy(this.projection);
-    this.frustum.setFromProjectionMatrix(this.projection);
     for (const { object, envelope } of this.animated) {
       object.visible = this.frustum.intersectsSphere(envelope);
     }

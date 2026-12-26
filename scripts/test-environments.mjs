@@ -155,10 +155,11 @@ test('unrecognized saved choices default to Celestial Sanctum', () => {
   for (const value of ['A', 'B', 'C', 'legacy']) assert.equal(environmentId(value), value);
 });
 
-test('each room fetches just one detail level and only its own ornaments', () => {
+test('High reuses authored architectural variants, other tiers fetch only optimized meshes', () => {
   for (const hall of ['A', 'B', 'C']) for (const tier of ['low', 'medium', 'high']) {
     const names = modelNames(hall, tier);
-    assert.equal(names.length, 7);
+    assert.equal(names.length, tier === 'high' ? 10 : 7);
+    assert.equal(names.filter(n => n.endsWith('_opt')).length, 3);
     assert.equal(names.includes('meridian'), hall === 'B');
     assert.equal(names.includes('shrine'), hall !== 'B');
     assert.ok(names.includes('hourglass'));
@@ -361,4 +362,90 @@ test('Auto requires sustained pressure, respects cooldowns and never upscales on
   sample(175,40);
   assert.equal(game.effectiveQuality,'high');
   assert.equal(game.prefs.renderScale,1);
+});
+
+test('a near object behind the camera cannot pin visible distant instances at full detail', () => {
+  const camera = new PerspectiveCamera(60,1,.1,100);
+  const view = new ArenaVisibility(), changes = [];
+  const at = z=>camera.matrix.clone().makeTranslation(0,0,z);
+  const shape = new BoxGeometry();
+  view.trackOrnament(shape,[at(2),at(-50)],i=>changes.push(i),160);
+  view.cullOutsideView(camera,900);
+  camera.rotation.y = Math.PI;
+  view.cullOutsideView(camera,900);
+  assert.deepEqual(changes,[2,0]);
+  shape.dispose();
+});
+
+test('legacy detail reuses original vertices, excludes casters and releases alternate indices', async () => {
+  const { legacyRelief, reliefReady } = await load('environments/relief');
+  const { SphereGeometry } = await import('three');
+  assert.equal(await reliefReady,true);
+  const shape = new SphereGeometry(1,64,40);
+  const material = new MeshStandardMaterial();
+  material.name = 'lion_head';
+  const mesh = new InstancedMesh(shape,material,2);
+  mesh.castShadow = true;
+  assert.equal(legacyRelief(mesh),undefined);
+  mesh.castShadow = false;
+  const relief = legacyRelief(mesh);
+  const far = relief.shapes[1];
+  for (const key of ['position','uv','normal']) assert.equal(far.attributes[key],shape.attributes[key]);
+  assert.ok(far.index.count < .82*shape.index.count);
+  const view = new ArenaVisibility(), camera = new PerspectiveCamera(60,1,.1,100);
+  for (let i=0;i<2;i++) mesh.setMatrixAt(i,camera.matrix.clone().makeTranslation(0,0,-40-i));
+  view.trackInstances(mesh,undefined,false,relief);
+  let disposed=0;
+  far.addEventListener('dispose',()=>disposed++);
+  view.cullOutsideView(camera,900);
+  assert.equal(mesh.geometry,far);
+  camera.position.z=-37;
+  view.cullOutsideView(camera,900);
+  assert.equal(mesh.geometry,shape);
+  camera.position.z=0;
+  view.cullOutsideView(camera,900);
+  assert.equal(mesh.geometry,far);
+  view.restoreInstances();
+  assert.equal(mesh.geometry,shape);
+  assert.equal(disposed,1);
+  mesh.dispose();shape.dispose();material.dispose();
+});
+
+test('single-sample High resolves once before ink, bypassing MSAA and Medium', async () => {
+  const { InkOutput } = await load('manhwa');
+  const { WebGLRenderTarget } = await import('three');
+  const output = new InkOutput(), readBuffer = new WebGLRenderTarget(800,450);
+  const configure = (ink,tier) => {
+    output.configure({readBuffer},ink,tier);
+    return output.material.fragmentShader;
+  };
+  assert.match(configure(false,'high'),/float contrast/);
+  assert.equal(readBuffer.depthTexture,null);
+  const shader=configure(true,'high');
+  assert.ok(shader.indexOf('float contrast') < shader.indexOf('float ink'));
+  assert.equal((shader.match(/float contrast/g)||[]).length,1);
+  assert.ok(readBuffer.depthTexture);
+  assert.doesNotMatch(configure(true,'medium'),/float contrast/);
+  readBuffer.samples=2;
+  assert.doesNotMatch(configure(false,'high'),/float contrast/);
+  assert.equal(readBuffer.depthTexture,null);
+  output.dispose();readBuffer.dispose();
+});
+
+test('a tall arch retains its silhouette at the edge of the lens and restores after a distant view', () => {
+  const camera = new PerspectiveCamera(60,16/9,.1,100);
+  const view = new ArenaVisibility(), changes = [];
+  const arch = new BoxGeometry(3,12,.5);
+  const transform = camera.matrix.clone().makeTranslation(0,16,-20);
+  view.trackOrnament(arch,[transform],i=>changes.push(i),360);
+  view.cullOutsideView(camera,918);
+  assert.deepEqual(changes,[]);
+  camera.position.set(0,16,40);
+  view.cullOutsideView(camera,918);
+  assert.equal(changes.length,1);
+  assert.notEqual(changes[0],0);
+  camera.position.z=0;
+  view.cullOutsideView(camera,918);
+  assert.equal(changes.at(-1),0);
+  arch.dispose();
 });
