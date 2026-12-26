@@ -627,3 +627,16 @@ Isolated reticle rendering and parked empty VFX batches with the flash light ret
 Production build passed with the existing bundle warning. All 120 Node tests passed, with 31 AR and geometry tests repeated after the final shader adjustment. Browser checks covered normal play, drag, touch, voice, Classic and Manhwa, local and 20 plies of Stockfish, puzzle play, offscreen return, CSV export, tracking, special moves, context restoration and ten repeated exits. Post-exit GPU resource counts stabilized. No physical 35 FPS, thermal or real-speaker result is inferred.
 
 [Phase 15B measurements and phone procedure](docs/phase-15b.md) record the scan warm-up tradeoff, timing comparisons, speech misses, diagnostic fields and native Android decision. Final desktop samples with the generated microphone stream reached 60 FPS for placed play and the pinned puzzle. Initial scan averaged 52.5 FPS versus 59 previously. No merge or deployment.
+## 2026-12-26 · Celestial Arcane UI Redesign
+
+Branched `feat/arcane-ui-redesign` from `perf/phase-15a-rendering-refinement` (`4e451cb`). No `master` merge or deployment.
+
+- Unified all project UIs (`src/interface.css`, `src/online.css`, `src/voice.css`, `src/ar/tabletop.css`, `src/puzzles/puzzles.css`, `index.html`) to deep midnight navy-slate surfaces, double-hairline antique-gold filigree frames with vector scrollwork corners, symmetrical star-finial `Cinzel` headers, subtle cloud etching, tactile cyan-gold pill toggles, cyan-track diamond-thumb sliders, engraved opponent/faction SVG watermarks, and luminous cyan-gold beveled primary CTAs.
+- Removed `loading="lazy"` on the 4 compact arena preview WebPs so thumbnails render immediately in New Match on desktop and mobile; aligned equal-height arena cards; fixed `.rpg-nav-btn.active::after` inheriting `left: 8px`; eliminated text overlap on `New Match` / `Chamber Settings → Gameplay` watermarks; tightened Graphics tab row spacing; made `#voice-panel` opaque over collapsed HUD chrome; fixed mobile Tactical Archive close button positioning (`390×844`).
+- Preserved all DOM IDs, JS/TS bindings, 3D assets, gameplay rules, and puzzle HUD constraints. Validated via `npm run build` (`2.74s`), `116/116` Node tests, and multi-viewport Edge captures (`1280×720` and `390×844`) with `0` console/page errors and `0` horizontal overflow.
+- Follow-up polish: locked `#app .rpg-modal` to a consistent height (`min(680px, 88dvh)` desktop, `min(88dvh, 760px)` mobile) with pinned `.tab-panel .rpg-footer` so switching tabs never resizes the dialog (`1100.0×633.6` across all 5 Settings tabs and New Match at `1280×720`), and restored warm antique champagne-gold primary buttons and button hover/active highlights across all UIs.
+
+
+## Phase 15B and Arcane UI integration
+
+Combined Phase 15B with the Arcane UI branch through e9c2a2e, including the puzzle re-selection and showcase legality fixes. Production build, all 120 Node tests, and Edge puzzle dashboard checks at 1280×720 and 390×844 passed.
