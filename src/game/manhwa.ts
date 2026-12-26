@@ -5,20 +5,38 @@ import { pieceAssets } from './assetLoader';
 import type { Arena } from './environments/arena';
 import type { WizardMaterials } from './materials';
 
+// Resolve subpixel contrast in the existing HDR output pass. Use a symmetric
+// neighbourhood (no quad-derivative checkerboard), protect dark neighbours
+// from very bright bloom sources, and leave low-contrast grain alone.
+const edgeResolve = `
+  vec3 center = gl_FragColor.rgb;
+  vec3 north = texture2D(tDiffuse, vUv + vec2(0.,texel.y)).rgb;
+  vec3 south = texture2D(tDiffuse, vUv - vec2(0.,texel.y)).rgb;
+  vec3 east = texture2D(tDiffuse, vUv + vec2(texel.x,0.)).rgb;
+  vec3 west = texture2D(tDiffuse, vUv - vec2(texel.x,0.)).rgb;
+  vec3 mean = (north + south + east + west) * .25;
+  vec3 luma = vec3(.25,.62,.13);
+  float signal = dot(center, luma);
+  float contrast = abs(dot(mean, luma) - signal) / (.09 + signal + dot(mean, luma));
+  float blend = .36 * smoothstep(.12,.52,contrast);
+  gl_FragColor.rgb = mix(center, min(mean, center * 2. + .12), blend);
+`;
+
 // Sample the scene depth already produced by RenderPass. A one-sided stroke
 // stays outside the nearer shape and leaves the highlights on its lip intact.
 export class InkOutput extends OutputPass {
   private readonly classic = this.material.fragmentShader;
   private readonly texel = new T.Vector2();
-  private mode: 'off' | 'medium' | 'high' = 'off';
+  private mode = '';
 
   override setSize(width: number, height: number) {
     this.texel.set(1 / width, 1 / height);
   }
 
   configure(composer: EffectComposer, enabled: boolean, detail: 'medium' | 'high' = 'high') {
-    const next: 'off' | 'medium' | 'high' = enabled ? detail : 'off';
     const buffer = composer.readBuffer;
+    const resolve = detail === 'high' && !buffer.samples;
+    const next = (enabled ? detail : 'off') + (resolve ? '/aa' : '');
     if (next === this.mode && enabled === !!buffer.depthTexture) return;
     this.mode = next;
     // This is always the final pass to screen. Keep the depth attachment on
@@ -51,9 +69,9 @@ export class InkOutput extends OutputPass {
         float fire = smoothstep(1.1,2.3,max(gl_FragColor.r,gl_FragColor.b));
         gl_FragColor.rgb = mix(gl_FragColor.rgb,vec3(.005,.002,.014),ink*.79*(1.-fire));
       `;
-    this.material.fragmentShader = enabled ? this.classic
+    this.material.fragmentShader = enabled || resolve ? this.classic
       .replace('uniform sampler2D tDiffuse;', 'uniform highp sampler2D tDiffuse, sceneDepth; uniform vec2 texel;')
-      .replace('// tone mapping', sampleBlock) : this.classic;
+      .replace('// tone mapping', (resolve ? edgeResolve : '') + (enabled ? sampleBlock : '')) : this.classic;
     this.material.needsUpdate = true;
   }
 }
@@ -77,7 +95,8 @@ const figure = `
   float lightBand = smoothstep(.43,.53,keyLight);
   float shine = smoothstep(.75,.81,keyLight);
   float fleck = dot(totalSpecular,vec3(.3,.6,.1));
-  float flash = smoothstep(.12,.18,fleck);
+  float band = clamp(.5*fwidth(fleck),.03,.09);
+  float flash = smoothstep(.15-band,.15+band,fleck);
   vec3 glint = vec3(.77,.88,1.);
 `;
 

@@ -257,6 +257,22 @@ function extractPartTemplates(root: THREE.Group): PieceMeshPartTemplate[] {
   return parts;
 }
 
+// r174 already broadens reflections from interpolated geometry normals.
+// Include the final mapped normal, and limit the extra width so broad
+// polished surfaces and isolated gold accents keep their original finish.
+function filterPiece(material: THREE.Material) {
+  if (!(material instanceof THREE.MeshStandardMaterial)) return;
+  if (!material.normalMap && material.metalness < .5) return;
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `
+      vec3 dxN = dFdx(normal), dyN = dFdy(normal);
+      float spread = min(.04, .32 * (dot(dxN,dxN) + dot(dyN,dyN)));
+      roughnessFactor = sqrt(roughnessFactor * roughnessFactor + spread);
+      #include <lights_physical_fragment>
+    `);
+  };
+}
+
 class PieceAssetRegistry {
   private readonly loader = new GLTFLoader();
   private readonly cache = new Map<string, CachedPieceModel>();
@@ -299,6 +315,7 @@ class PieceAssetRegistry {
 
     const std = mat as THREE.MeshStandardMaterial;
     if (std && std.isMeshStandardMaterial) {
+      filterPiece(std);
       if (std.name.includes('Gold')) {
         std.envMapIntensity = 1.35;
       } else if (std.name.includes('Stone')) {
@@ -326,6 +343,7 @@ class PieceAssetRegistry {
     if (!royal) {
       royal = shared.clone();
       royal.name = name;
+      filterPiece(royal);
       this.sharedMaterialsByName.set(name, royal);
     }
     return royal;
