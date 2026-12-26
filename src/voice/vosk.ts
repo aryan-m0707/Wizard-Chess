@@ -16,7 +16,7 @@ const vocabulary = [
   '[unk]', 'wizard confirm', 'wizard cancel', 'first one', 'second one', 'third one', 'fourth one',
   'short castle', 'long castle', 'castle king side', 'castle queen side', 'check', 'checkmate',
   'castle kings side', 'kings side castle', 'castle queens side', 'queens side castle',
-  'q takes', 'q to',
+  'q takes', 'q to', 'oh oh', 'en passant', 'promote',
   ...files.slice(0, 8).flatMap(f => [f + ' take', f + ' takes']),
   'castle short', 'castle long', 'king side castle', 'queen side castle', 'promotes to', 'equals',
   'on', 'at', 'the', 'onto', 'file', 'never mind', 'option', 'number', 'choice',
@@ -121,6 +121,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
       let source: MediaStreamAudioSourceNode | undefined;
       let node: AudioWorkletNode | undefined;
       let recognizer: KaldiRecognizer | undefined;
+      const stats = {chunks:0, samplesMs:0, workerMs:0, pending:0, lagMs:0};
       let done = false;
       let stopping = false;
       let timer = 0;
@@ -202,23 +203,30 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         const canTransferDirect = hasDirectPost && typeof recognizerId === 'string';
         decoder.setWords(true);
         const fragments = new Fragments();
-        const hold = !handsFree && !clarifying();
-        let held: SpeechOutcome | undefined;
         decoder.on('error', () => end({ error: 'decoder' }));
-        // Age the spoken phrase, not the silence before it. Partials never play.
         let began: number | undefined;
-        let lastPartial = '';
-        let endpoint: number | undefined;
-        let endpointMs: number | undefined;
-        decoder.on('partialresult', msg => {
-          if (began !== undefined || msg.event !== 'partialresult') return;
-          const partial = msg.result.partial;
-          if (!partial || partial === lastPartial) return;
-          lastPartial = partial;
-          began = performance.now();
-        });
+        const endpoints: {start:number; sent:number; wait:number; discard:boolean; span:number}[] = [];
+        function finalize(wait = 0, discard = false, span = 0) {
+          const sent = performance.now();
+          endpoints.push({start: began ?? sent, sent, wait, discard, span});
+          began = undefined;
+          stats.pending = endpoints.length;
+          decoder.retrieveFinalResult();
+        }
         decoder.on('result', msg => {
           if (done || msg.event !== 'result') return;
+          const endpoint = endpoints.shift();
+          stats.pending = endpoints.length;
+          if (!endpoint) return;
+          const now = performance.now();
+          stats.workerMs += (msg.result as {workerMs?:number}).workerMs ?? 0;
+          const decodeMs = stats.lagMs = now - endpoint.sent;
+          const recognitionMs = now - endpoint.start;
+          const endpointMs = endpoint.wait;
+          if (endpoint.discard || recognitionMs > 15000 || decodeMs > 3500) {
+            if (stopping) end({error:'no-speech'});
+            return;
+          }
           const raw = msg.result.text.trim();
           const words = msg.result.result;
           let minConf: number | undefined;
@@ -234,7 +242,10 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             }
           }
           const confidence = minConf === undefined ? [] : [minConf];
-          const weak = minConf !== undefined && minConf < 0.78;
+          // Kaldi can report confidence 1 for a surviving suffix such as
+          // "foxtrot three" after dropping an entire audible source square.
+          const covered = words?.length ? 1000*(words[words.length-1].end - words[0].start) : 0;
+          const weak = minConf === undefined || minConf < .78 || endpoint.span - covered > 360;
           const lastWord = words?.length ? words[words.length - 1] : undefined;
           const lastIsRank = lastWord !== undefined && ranksSet.has(lastWord.word);
           const coordinates = {
@@ -243,14 +254,6 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             rankConfidence: lastIsRank ? lastWord?.conf : undefined,
             fileConfidence,
           };
-          const now = performance.now();
-          const decodeMs = endpoint === undefined ? undefined : now - endpoint;
-          endpoint = undefined;
-          const recognitionMs = began === undefined ? undefined : now - began;
-          const fresh = began === undefined || now - began < 15000;
-          began = undefined;
-          lastPartial = '';
-          if (!fresh) { if (stopping) end({ error: 'no-speech' }); return; }
           const phrase = raw && !clarifying() ? fragments.read(raw, weak, now) : { text: raw, uncertain: weak };
           if (!phrase && !stopping) return;
           const text = phrase?.text;
@@ -259,14 +262,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
             if (outcome) finish({ ...outcome, ongoing: true });
             return;
           }
-          // Space defines the utterance boundary. Do not play the first half
-          // of a correction just because Vosk detected a pause.
-          if (hold && outcome) {
-            if (!held) held = outcome;
-            else if ('final' in held && held.final[0] !== text) held = { error: 'multiple' };
-            if (!stopping) return;
-          }
-          if (outcome || stopping) end(held ?? outcome ?? { error: 'no-speech' });
+          if (outcome || stopping) end(outcome ?? { error: 'no-speech' });
         });
         node = new AudioWorkletNode(context, 'voice-input', {
           processorOptions: {
@@ -282,8 +278,15 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           if (done) return;
           const msg = e.data;
           if (msg === 'flushed') {
-            decoder.retrieveFinalResult();
+            finalize();
           } else if (msg instanceof Float32Array) {
+            began ??= performance.now();
+            stats.chunks++;
+            stats.samplesMs += msg.length * 1000 / workletRate;
+            // A stalled decoder must never execute a backlog of old commands.
+            if (endpoints.length >= 2 || performance.now() - began > 15000) {
+              return end({error:'decoder'});
+            }
             if (canTransferDirect) {
               directModel.postMessage!({
                 action: 'audioChunk',
@@ -308,11 +311,9 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
           } else if (msg.sampleRate) {
             workletRate = msg.sampleRate;
           } else if (msg.endpointMs) {
-            if (handsFree && !stopping && endpoint === undefined) {
-              endpoint = performance.now();
-              endpointMs = msg.endpointMs;
-              processing?.();
-              decoder.retrieveFinalResult();
+            if (handsFree && !stopping) {
+              if (!msg.discard) processing?.();
+              finalize(msg.endpointMs, !!msg.discard, msg.spanMs);
             }
           }
         };
@@ -320,7 +321,7 @@ export async function loadVosk(progress: (percent: number) => void, signal?: Abo
         source.connect(node).connect(context.destination);
         if (!handsFree) timer = window.setTimeout(stop, 10000);
       }).catch(error => end({ error: error.name === 'NotAllowedError' ? 'not-allowed' : 'audio-capture' }));
-      return { stop, abort: () => end(), pause: () => end(undefined, true) };
+      return { stats, stop, abort: () => end(), pause: () => end(undefined, true) };
     },
   };
 }

@@ -24,8 +24,40 @@ function voskWithProgress() {
   const code = Buffer.from(worker, 'base64').toString();
   const counter = 'bytesWritten=bytesWritten+value.length;';
   if (!code.includes(counter)) throw Error('Check Vosk download progress hook');
+  // This pinned wrapper normally calls PartialResult and sends a JSON
+  // message for every block. No UI consumes partial text. Retain internal
+  // Kaldi segments until the worklet's explicit end-of-utterance request.
+  // Each recognizer owns its own buffer, disposed on abort/position change.
+  const partial = /let json;\s*if \(recognizer\.recognizer\.AcceptWaveform[\s\S]*?json = recognizer\.recognizer\.PartialResult\(\);[\s\S]*?\};\s*\}/;
+  const dispatch = /this\.processAudioChunk\(message\)\s*\.then\(\(result\) => \{\s*ctx\.postMessage\(result\);\s*\}\)/;
+  const final = 'const finalResult = recognizer.recognizer.FinalResult();';
+  if (!partial.test(code) || !dispatch.test(code) || !code.includes(final)) {
+    throw Error('Check Vosk endpoint hooks after dependency update');
+  }
   const patched = code.replace(counter, counter +
-    'self.postMessage({event:"download",bytes:bytesWritten});');
+    'self.postMessage({event:"download",bytes:bytesWritten});')
+    .replace(dispatch, 'this.processAudioChunk(message)')
+    .replace(partial, `
+      const start = performance.now();
+      if (recognizer.recognizer.AcceptWaveform(recognizer.buffAddr, data.length)) {
+        const part = JSON.parse(recognizer.recognizer.Result());
+        if (part.text) (recognizer.segments ||= []).push(part);
+      }
+      recognizer.decodeMs = (recognizer.decodeMs || 0) + performance.now() - start;
+    `)
+    .replace(final, `
+      const start = performance.now();
+      const tail = JSON.parse(recognizer.recognizer.FinalResult());
+      const parts = recognizer.segments || [];
+      if (tail.text) parts.push(tail);
+      const finalResult = JSON.stringify({
+        text: parts.map(p => p.text).join(' '),
+        result: parts.flatMap(p => p.result || []),
+        workerMs: (recognizer.decodeMs || 0) + performance.now() - start
+      });
+      recognizer.segments = undefined;
+      recognizer.decodeMs = 0;
+    `);
   return 'const exports = {}, module = {exports};\n' +
     source.replace(worker, Buffer.from(patched).toString('base64')) + '\nexport const Model = exports.Model;';
 }

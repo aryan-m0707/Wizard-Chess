@@ -24,19 +24,26 @@ class VoiceInput extends AudioWorkletProcessor {
     this.quiet = 0;
     this.voiced = 0;
     this.hangover = 0;
-    this.cooldown = 0;
+    this.onset = 0;
+    this.span = 0;
+    this.windowSamples = 0;
+    this.low = Infinity;
+    this.high = 0;
     this.accum = 0;
     this.accumCount = 0;
-    this.floor = 0.002;
+    this.floor = 0.001;
     this.streaming = !this.silenceGate;
     this.sentReady = false;
     this.finished = false;
     this.hangoverSamples = Math.round(sampleRate * 0.05);
-    this.cooldownSamples = Math.round(sampleRate * 0.25);
-    this.shortSpeechSamples = sampleRate * 0.70;
-    this.shortWaitSamples = sampleRate * 0.76;
-    this.longWaitSamples = sampleRate * 0.54;
-    this.minVoicedSamples = sampleRate * 0.09;
+    this.shortSpeechSamples = sampleRate * .7;
+    this.shortWaitSamples = sampleRate * .92;
+    this.longWaitSamples = sampleRate * .78;
+    this.minVoicedSamples = sampleRate * .06;
+    // Defer quiet audio after the decoder has enough trailing context.
+    // Replay it in order if speech resumes, discard only at a true endpoint.
+    this.pause = new Float32Array(Math.ceil(this.outRate * 1.05));
+    this.pauseCount = 0;
     this.port.postMessage({ sampleRate: this.outRate });
     this.port.onmessage = ({ data }) => {
       if (data === 'flush') {
@@ -113,99 +120,67 @@ class VoiceInput extends AudioWorkletProcessor {
       energy += x * x;
     }
     const rms = Math.sqrt(energy / len);
-    // Wake slightly earlier than endpoint threshold so soft initial consonants
-    // never get clipped when exiting silence-gated mode.
-    const onsetThreshold = Math.max(0.0032, this.floor * 2.1);
-    const holdThreshold = Math.max(0.0042, this.floor * 2.6);
-    const speechNow = this.streaming ? rms > holdThreshold : rms > onsetThreshold;
-
-    if (this.silenceGate && !this.streaming) {
-      if (speechNow) {
-        this.streaming = true;
-        this.cooldown = 0;
-        this.quiet = 0;
-        this.voiced = 0;
-        this.hangover = this.hangoverSamples;
-        this.flushPreRoll();
-      } else {
-        this.floor += (Math.min(rms, 0.025) - this.floor) * 0.04;
+    // A sustained noise floor can start after capture begins. Track its
+    // lower envelope even while streaming, without learning speech peaks.
+    this.low = Math.min(this.low, rms);
+    this.high = Math.max(this.high, rms);
+    this.windowSamples += len;
+    if (this.windowSamples >= sampleRate * .32) {
+      if (this.high < this.low * 2.5 || this.low < this.floor) {
+        this.floor = Math.max(.0004, this.low * 1.15);
       }
+      this.low = Infinity;
+      this.high = this.windowSamples = 0;
+    }
+    const speechNow = rms > (this.streaming ? Math.max(.0016, this.floor * 1.65)
+      : Math.max(.0022, this.floor * 2.1));
+    if (!this.streaming) {
+      this.onset = speechNow ? this.onset + len : 0;
+      if (this.onset >= sampleRate * .016) {
+        this.streaming = true;
+        this.onset = this.quiet = this.voiced = 0;
+        this.flushPreRoll();
+      }
+    }
+    const defer = this.automatic && this.streaming && !speechNow && this.quiet > sampleRate * (this.voiced < this.shortSpeechSamples ? .76 : .54);
+    if (speechNow && this.pauseCount) {
+      for (let i = 0; i < this.pauseCount; ++i) this.pushActive(this.pause[i]);
+      this.pauseCount = 0;
     }
 
     const k = this.downsample;
     const scale = this.scale;
-    if (this.streaming) {
-      if (k === 1) {
-        for (let i = 0; i < len; i++) this.pushActive(channel[i] * scale);
-      } else {
-        for (let i = 0; i < len; i++) {
-          this.accum += channel[i];
-          this.accumCount++;
-          if (this.accumCount === k) {
-            this.pushActive((this.accum / k) * scale);
-            this.accum = 0;
-            this.accumCount = 0;
-          }
-        }
-      }
-    } else {
-      if (k === 1) {
-        for (let i = 0; i < len; i++) this.pushPreRoll(channel[i] * scale);
-      } else {
-        for (let i = 0; i < len; i++) {
-          this.accum += channel[i];
-          this.accumCount++;
-          if (this.accumCount === k) {
-            this.pushPreRoll((this.accum / k) * scale);
-            this.accum = 0;
-            this.accumCount = 0;
-          }
-        }
-      }
-      return true;
+    for (let i = 0; i < len; i++) {
+      this.accum += channel[i];
+      if (++this.accumCount < k) continue;
+      const sample = (this.accum / k) * scale;
+      this.accumCount = this.accum = 0;
+      if (!this.streaming) this.pushPreRoll(sample);
+      else if (defer) this.pause[this.pauseCount++] = sample;
+      else this.pushActive(sample);
     }
-
+    if (!this.streaming) return true;
     if (!this.automatic) return true;
 
+    this.span += len;
     if (speechNow) {
       this.voiced += len;
       this.hangover = this.hangoverSamples;
       this.quiet = 0;
-      this.cooldown = 0;
     } else if (this.hangover > 0) {
       this.hangover -= len;
-    } else if (this.voiced > 0) {
-      this.quiet += len;
-      // Preserve Phase 12F adaptive pause windows: short 1-2 word bursts (<700 ms)
-      // get 760 ms vs 540 ms so natural pauses stay in one utterance.
-      const waitSamples = this.voiced < this.shortSpeechSamples
-        ? this.shortWaitSamples : this.longWaitSamples;
-      if (this.quiet >= waitSamples) {
-        if (this.voiced >= this.minVoicedSamples) {
-          // Deliver the last buffered samples before signaling endpointMs so
-          // retrieveFinalResult() always sees the final consonant.
-          this.flushPartialActive();
-          this.port.postMessage({ endpointMs: (this.quiet * 1000) / sampleRate });
-        }
-        this.voiced = 0;
-        if (this.silenceGate) {
-          this.cooldown = this.cooldownSamples;
-        }
-      }
     } else {
-      this.floor += (Math.min(rms, 0.025) - this.floor) * 0.04;
-      if (this.silenceGate) {
-        if (this.cooldown > 0) {
-          this.cooldown -= len;
-          if (this.cooldown <= 0) {
-            // Re-enter silence-gated mode once the short post-endpoint tail ends.
-            this.flushPartialActive();
-            this.streaming = false;
-            this.preWrite = 0;
-            this.preCount = 0;
-            this.quiet = 0;
-          }
-        }
+      this.quiet += len;
+      const wait = this.voiced < this.shortSpeechSamples ? this.shortWaitSamples : this.longWaitSamples;
+      if (this.quiet >= wait) {
+        // Even a short false onset needs a decoder reset. Otherwise its
+        // samples contaminate the next command. Do not send post-final silence.
+        this.flushPartialActive();
+        this.port.postMessage({endpointMs: this.quiet * 1000 / sampleRate,
+          spanMs: Math.max(0,this.span - this.quiet - this.hangoverSamples) * 1000 / sampleRate,
+          discard: this.voiced < this.minVoicedSamples});
+        this.span = this.voiced = this.quiet = this.pauseCount = 0;
+        this.streaming = !this.silenceGate;
       }
     }
     return true;

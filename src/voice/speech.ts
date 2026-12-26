@@ -10,7 +10,15 @@ export type SpeechOutcome = {
   endpointMs?: number;
   decodeMs?: number;
 } | { error: string };
+export interface VoiceStats {
+  chunks: number;
+  samplesMs: number;
+  workerMs: number;
+  pending: number;
+  lagMs: number;
+}
 export interface Capture {
+  stats?: VoiceStats;
   stop(): void;
   abort(): void;
   pause?(): void;

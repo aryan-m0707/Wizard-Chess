@@ -1,5 +1,6 @@
+import { Fragments } from '../voice/fragments';
 import { CommandSession, hints, positionKey } from '../voice/session';
-import { browserSpeech, type Capture, type SpeechProvider } from '../voice/speech';
+import { browserSpeech, type VoiceStats, type Capture, type SpeechProvider } from '../voice/speech';
 import type { TableScene } from './scene';
 
 export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () => boolean,
@@ -17,6 +18,8 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let listeningPosition = '';
   let startingUntil = 0, processingUntil = 0;
   let latencyMs: number | undefined;
+  let lastStats: VoiceStats | undefined;
+  let fragments = new Fragments();
   let lastFinal = '', lastAt = 0;
   let transientRetries = 0;
   let cachedHintRev = -1;
@@ -50,6 +53,8 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
     generation++;
     retryAt = startingUntil = processingUntil = 0;
     if (clearRetries) transientRetries = 0;
+    if (mic?.stats) lastStats = mic.stats;
+    fragments = new Fragments();
     if (retain && mic?.pause) mic.pause();
     else mic?.abort();
     if (!retain) provider?.releaseInput?.();
@@ -85,6 +90,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
         startingUntil = 0;
         transientRetries = 0;
         label('Listening · Stop');
+        if (!clarifying) feedback.textContent = '';
         table.battle.audio.setMicrophoneActive(true);
       }, outcome => {
         if (token !== generation || signal.aborted) return;
@@ -122,6 +128,17 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           return;
         } else {
           const now = performance.now();
+          if (mode === 'browser' && !clarifying && outcome.final.length === 1) {
+            const raw = outcome.final[0].trim().toLowerCase();
+            const phrase = fragments.read(raw,!!outcome.uncertain,now);
+            if (!phrase) {
+              feedback.textContent = 'Listening for the rest…';
+              sync();
+              return;
+            }
+            if (phrase.text !== raw) outcome.final[0] = phrase.text;
+            outcome.uncertain = phrase.uncertain;
+          } else fragments = new Fragments();
           const final = key + outcome.final[0].trim().toLowerCase();
           if (lastFinal === final && now-lastAt < 900) { sync(); return; }
           lastFinal = final;
@@ -144,7 +161,11 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           } else if (['cancelled','expired'].includes(result.kind)) {
             clarifying = false;
             feedback.textContent = 'Say a new move';
-          } else if (!clarifying) feedback.textContent += ' · try again';
+          } else if (result.kind === 'uncertain') {
+            feedback.textContent = clarifying ? 'Please repeat your choice' : 'Unclear audio · repeat the move';
+          } else if (result.kind === 'insufficient') feedback.textContent = 'Please say the full move';
+          else if (result.kind === 'invalid') feedback.textContent += clarifying ? ' · repeat your choice' : ' · illegal move';
+          else feedback.textContent += ' · try again';
         }
         sync();
       });
@@ -200,6 +221,13 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   signal.addEventListener('abort', () => { enabled = false; pause(false, true); provider?.dispose?.(); }, {once:true});
   return {
     sync,
+    get stats() { return mic?.stats ?? lastStats; },
+    get state() {
+      if (loading) return 'loading';
+      if (!enabled) return 'off';
+      if (!mic) return 'paused';
+      return processingUntil ? 'decoding' : startingUntil ? 'starting' : 'listening';
+    },
     get latencyMs() { return latencyMs; },
     interrupt() { if (enabled) pause(); },
     frame() {
