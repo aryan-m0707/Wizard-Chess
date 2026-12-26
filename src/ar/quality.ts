@@ -2,6 +2,18 @@ const idleIntervals = [120,65,32] as const;
 const tiers = ['low','medium','high'] as const;
 export type Preset = typeof tiers[number] | 'auto' | 'performance';
 
+// Session frequency is independent of the drawing buffer. Only request
+// a modest uplift if the runtime explicitly advertises a faster mode.
+export async function requestTableRate(session: XRSession) {
+  const current = session.frameRate;
+  if (!current || current >= 35 || !session.supportedFrameRates || !session.updateTargetFrameRate) return;
+  const rate = Array.from(session.supportedFrameRates).filter(hz => hz >= 35 && hz <= 60)
+    .sort((a,b) => a-b)[0];
+  if (!rate) return;
+  try { await session.updateTargetFrameRate(rate); }
+  catch { /* Optional hint. The runtime may be ending or power-limited. */ }
+}
+
 // WebXR controls the camera resolution. Adapt the cost of board effects
 // and idle bone uploads independently from the saved arena preference.
 export function framebufferScale(preset: Preset = 'auto') {

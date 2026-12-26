@@ -5,7 +5,7 @@ import { SurfaceScan } from './surfaceScan';
 import { Placement } from './match';
 import type { Effects } from './battle';
 import { TableScene } from './scene';
-import { framebufferScale, type Preset } from './quality';
+import { framebufferScale, requestTableRate, type Preset } from './quality';
 import type { StockfishEngineController } from '../game/ai';
 import { TablePlay, type Setup } from './play';
 import { ArDiagnostics } from './diagnostics';
@@ -213,6 +213,7 @@ async function runSession(session: XRSession, renderer: T.WebGLRenderer, mats: W
     xr.setFoveation(effects.preset === 'high' ? 0 : effects.preset === 'medium' ? .5 : 1);
     await xr.setSession(session);
     if (ended || stopping) return;
+    void requestTableRate(session);
     const space = xr.getReferenceSpace()!;
     const frame = bindGame(session, renderer, space, scan, table, hud, signal, setup, stop, fail);
     xr.setAnimationLoop((time, f) => {
@@ -316,7 +317,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
-      adjust ? 'Adjust board' : table.match.promotion ? 'Promote pawn' : table.busy ? 'Moving…' : play.status;
+      adjust ? 'Adjust board' : table.match.promotion ? 'Promote pawn' : table.busy ? (table.comic || 'Moving…') : play.status;
     footer.hidden = !placed || !tracking;
     hud.querySelectorAll<HTMLElement>('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== panel);
     const cm = Math.round(table.width * 100);
@@ -396,6 +397,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   }
 
   let lastInfo = 0;
+  let warm = renderer.extensions.has('KHR_parallel_shader_compile');
   return (time: number, frame: XRFrame) => {
     if (setup.online && !setup.online.state) return stop();
     metrics?.begin();
@@ -439,13 +441,25 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     }
     if (table.root.visible) table.update(time, viewer.transform.matrix, viewer.views.length === 1 ? viewer.views[0] : undefined,
       renderer.getRenderTarget()?.height ?? renderer.domElement.height);
+    // Queue shader compilation once on a stable hit. No offscreen draws or
+    // wait for completion. Include the exact lights used during play.
+    if (warm && placement.ready && !placed && !cameraOnly) {
+      warm = false;
+      table.root.visible = true;
+      try {
+        renderer.compile(table.scene, camera);
+        table.battle.prepareBatches(renderer, camera, table.scene);
+      }
+      finally { table.root.visible = false; }
+    }
+    const scene = table.root.visible ? table.scene : table.scanScene;
     renderer.info.reset();
     if (boardOnly) table.hidePiecesForProbe();
-    if (!metrics) return renderer.render(table.scene, camera);
+    if (!metrics) return renderer.render(scene, camera);
     metrics.beforeRender();
-    try { renderer.render(table.scene, camera); }
+    try { renderer.render(scene, camera); }
     finally { metrics.afterRender(); }
-    const state = !placed ? 'scan' : cameraOnly ? 'camera' : boardOnly ? 'board' :
+    const state = !placed ? 'scan' : cameraOnly ? 'camera' : !table.root.visible ? 'offscreen' : boardOnly ? 'board' :
       table.busy ? 'move' : play.searching ? 'AI' : puzzle ? 'puzzle' : 'full';
     metrics.sample(time,state,table.battle.quality.tier,table.geometryLevel,voice.state,voice.stats,play.searchMs,puzzle ? table : undefined);
   };

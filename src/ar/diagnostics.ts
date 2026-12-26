@@ -36,7 +36,7 @@ export class ArDiagnostics {
     this.save = document.createElement('button');
     this.save.textContent = 'Save stats';
     this.save.onclick = () => {
-      const header = 's,mode,tier,width,height,fps,p95Ms,cpuMs,submitMs,poseMs,gpuMs,draws,triangles,lod,mic,chunks,audioMs,workerMs,queue,finalMs,aiMs,longTasks,heapMB,heapDrops,window1pctLow,transitions,lastTransitionMs,retainedRigs,geometries,textures';
+      const header = 's,mode,tier,width,height,fps,p95Ms,cpuMs,submitMs,poseMs,gpuMs,draws,triangles,lod,mic,chunks,audioMs,workerMs,queue,finalMs,aiMs,longTasks,heapMB,heapDrops,window1pctLow,transitions,lastTransitionMs,retainedRigs,geometries,textures,xrHz,supportedHz,programs,foveation';
       const url = URL.createObjectURL(new Blob([[header,...this.rows].join('\n')],{type:'text/csv'}));
       const link = document.createElement('a');
       link.href = url;
@@ -105,6 +105,7 @@ export class ArDiagnostics {
     this.elapsed += dt;
     if (this.elapsed < 1000 && this.count < this.intervals.length) return;
     const render = this.renderer.info.render;
+    const session = this.renderer.xr.getSession();
     const target = this.renderer.getRenderTarget();
     const width = target?.width ?? this.gl.drawingBufferWidth;
     const height = target?.height ?? this.gl.drawingBufferHeight;
@@ -138,7 +139,8 @@ export class ArDiagnostics {
       round(this.pose/this.count),gpu,render.calls,render.triangles,lod,mic,chunks,
       Math.round(samples),Math.round(worker),stats?.pending,lag,
       ai && Math.round(ai),this.longTasks,heap && round(heap/1e6),this.heapDrops,low,puzzle?.transitions,
-      puzzle && round(puzzle.transitionMs),puzzle?.retainedRigs,this.renderer.info.memory.geometries,this.renderer.info.memory.textures].join(','));
+      puzzle && round(puzzle.transitionMs),puzzle?.retainedRigs,this.renderer.info.memory.geometries,this.renderer.info.memory.textures,
+      session?.frameRate,session?.supportedFrameRates?.join('|'),this.renderer.info.programs?.length,this.renderer.xr.getFoveation()].join(','));
     if (this.rows.length > 1800) this.rows.shift();
     this.gpu = undefined;
     this.output.hidden = false;

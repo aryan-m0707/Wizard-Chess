@@ -47,6 +47,7 @@ function contactShadow() {
 
 export class TableScene {
   readonly scene = new T.Scene();
+  readonly scanScene = new T.Scene();
   readonly match: TableMatch;
   readonly root = new T.Group();
   readonly reticle = new T.Mesh(new T.RingGeometry(.042, .047, 48).rotateX(-Math.PI / 2),
@@ -104,7 +105,10 @@ export class TableScene {
     sun.position.set(3, 6, 4);
     const rim = new T.DirectionalLight(0xbad9ff, 1.25);
     rim.position.set(-4, 3, -4);
-    this.scene.add(this.root, this.reticle, sun, rim, new T.HemisphereLight(0xe5eeff, 0x957355, 1.3));
+    // Three updates world matrices even below invisible parents. Keep the
+    // scan pass independent of board transforms, lights and environment.
+    this.scanScene.add(this.reticle);
+    this.scene.add(this.root, sun, rim, new T.HemisphereLight(0xe5eeff, 0x957355, 1.3));
     this.sync();
     this.highlight();
     this.battle = new Battle(this.root, effects, reduced);
@@ -275,17 +279,20 @@ export class TableScene {
   // Fully framed opaque batches can reuse Three's draw list. Keep per-bone
   // culling for close-ups, stereo and attacks that extend past the apron.
   private updateCulling(view?: XRView) {
-    if (!this.batches.length) return;
     let cull = this.busy || !view;
     if (!cull && view) {
       this.viewProjection.fromArray(view.transform.matrix).invert()
         .premultiply(this.projection.fromArray(view.projectionMatrix));
       this.frustum.setFromProjectionMatrix(this.viewProjection);
       for (const plane of this.frustum.planes) {
-        if (plane.distanceToPoint(this.root.position) < this.width*.66) { cull=true; break; }
+        const distance = plane.distanceToPoint(this.root.position);
+        // Include the apron, raised crowns, weapons and contact shadow.
+        // Keep combat live even when its caster is just outside the view.
+        if (distance < -this.width && !this.battle.active) return false;
+        if (distance < this.width*.66) cull=true;
       }
     }
-    if (this.culling === cull) return;
+    if (this.culling === cull) return true;
     this.culling = cull;
     for (const mesh of this.batches) {
       mesh.perObjectFrustumCulled = cull;
@@ -296,10 +303,16 @@ export class TableScene {
         mesh.setVisibleAt(0,visible);
       }
     }
+    return true;
   }
   private readonly projection = new T.Matrix4();
 
   update(time: number, viewer: Float32Array, view?: XRView, height = 0) {
+    if (!this.updateCulling(view)) {
+      this.root.visible = false;
+      this.sampleStart = this.idleAt = 0;
+      return;
+    }
     if (!this.sampleStart || time - this.sampleStart > 2000 || this.busy) {
       this.sampleStart = time;
       this.sampleFrames = 0;
@@ -310,15 +323,18 @@ export class TableScene {
       const fps = this.sampleFrames * 1000 / (time - this.sampleStart);
       this.sampleStart = time;
       this.sampleFrames = 0;
-      const distance = Math.hypot(viewer[12]-this.root.position.x, viewer[13]-this.root.position.y,
-        viewer[14]-this.root.position.z);
+      // A tilted phone can approach the nearest rank while the board
+      // centre is still far away. Bound the nearest footprint by the
+      // playable half diagonal and the viewer height above the table.
+      const horizontal = Math.hypot(viewer[12]-this.root.position.x, viewer[14]-this.root.position.z);
+      const distance = Math.hypot(Math.max(0,horizontal-this.width*.57), viewer[13]-this.root.position.y);
       const pixels = piecePixels(height, view?.projectionMatrix[5] ?? 1, distance, this.root.scale.x);
       if (this.pool.adapt(this.battle.quality.tier, pixels, fps, time)) {
         this.bindPool();
         this.pool.syncFromGroup(this.proxies);
+        this.updateCulling(view);
       }
     }
-    this.updateCulling(view);
     this.battle.frame(time, viewer, this.busy);
     if (!this.busy && (this.reduced || time < this.idleAt)) return;
     this.idleAt = time + this.battle.quality.idleMs;
@@ -353,5 +369,6 @@ export class TableScene {
       m.material.dispose();
     }
     this.scene.clear();
+    this.scanScene.clear();
   }
 }

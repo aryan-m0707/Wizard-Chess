@@ -2279,7 +2279,8 @@ export class WizardChessGame {
       if (!puzzle && ongoing && (this.clockExpired || this.matchEnded)) return;
       const { openTabletop } = await import('../ar/tabletop');
       await openTabletop(this.renderer, this.mats, this.scene.environment, puzzle?.progress.prefs.reducedAnimations ?? this.prefs.reducedMotion,
-        {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality, manhwa:puzzle?.progress.prefs.visualStyle==='manhwa'}, {
+        {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality,
+          manhwa:(puzzle?.progress.prefs.visualStyle ?? this.prefs.visualStyle)==='manhwa'}, {
           ongoing, puzzle:!!puzzle, online: !!online, engine: this.engine, pieces: this.pieceInstances,
           begin: (elo, seconds) => {
             if (this.contextLost || this.isAnimating || this.mainMenuOpen !== menu ||

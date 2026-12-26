@@ -88,6 +88,16 @@ def transition_checks(page):
             assert page.is_hidden('.ar-perf')
         if cycle in (1,2):
             page.locator('.ar-perf:has-text("FPS")').wait_for()
+            if cycle==1:
+                page.evaluate('shiftViewer(4)')
+                page.wait_for_function('g.renderer.info.render.calls===0')
+                page.evaluate('shiftViewer(0)')
+                page.wait_for_function('g.renderer.info.render.triangles>10000')
+                with page.expect_download() as download:
+                    page.get_by_text('Save stats',exact=True).click()
+                rows=download.value.path().read_text().splitlines()
+                assert len(rows)>1 and 'xrHz,supportedHz,programs,foveation' in rows[0]
+                assert all(len(r.split(','))==len(rows[0].split(',')) for r in rows)
             assert page.evaluate("""()=>[...document.querySelectorAll('.ar-hud button')].filter(b=>b.offsetWidth)
                 .every(b=>{let r=b.getBoundingClientRect();return r.height>=44 && r.width>=44 &&
                     r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight &&

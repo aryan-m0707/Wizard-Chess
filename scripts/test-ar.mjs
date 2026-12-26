@@ -11,6 +11,18 @@ const {TableMatch, Placement, localPointer} = await vite.ssrLoadModule('/src/ar/
 const {availability} = await vite.ssrLoadModule('/src/ar/tabletop.ts');
 const {squareToWorld} = await vite.ssrLoadModule('/src/game/types.ts');
 
+test('XR frequency hint respects the advertised modes and survives rejection', async () => {
+  const {requestTableRate} = await vite.ssrLoadModule('/src/ar/quality.ts');
+  const requests = [];
+  const session = {frameRate:30,supportedFrameRates:new Float32Array([90,60,30,45]),
+    updateTargetFrameRate:async rate=>{requests.push(rate);throw Error('runtime denied');}};
+  await requestTableRate(session);
+  await requestTableRate({...session,frameRate:60});
+  await requestTableRate({...session,supportedFrameRates:new Float32Array([30,90])});
+  await requestTableRate({});
+  assert.deepEqual(requests,[45]);
+});
+
 test('secure context, missing XR, denied detection and support', async () => {
   assert.match(await availability(false), /HTTPS/);
   assert.match(await availability(true), /Android/);
@@ -246,7 +258,16 @@ test('six Classic captures advance on XR frames, anchor impact audio, release ef
   const calls = [];
   const audio = new Proxy({}, {get:(_,k)=>(...args)=>{ calls.push([k,...args]); }});
   const battle = new Battle(root,{vfx,audio,tier:'medium'},false);
-  assert.equal(vfx.group.parent,root);
+  assert.equal(vfx.group.parent,null);
+  const flash = root.children.find(o=>o.isPointLight);
+  assert.ok(flash);
+  const warmed = [];
+  battle.prepareBatches({compile(mesh,camera,scene){
+    assert.ok(mesh.isInstancedMesh && scene===root);
+    warmed.push(mesh);
+  }},null,root);
+  assert.deepEqual(warmed,vfx.group.children.filter(mesh=>mesh.isInstancedMesh));
+  assert.ok(warmed.length && !vfx.group.parent);
   let t=performance.now();
   const rig = (p,color,sq) => createWizardPiece(p,color,sq,mats,true);
   battle.frame(t+=16,viewer.elements,false);
@@ -264,6 +285,9 @@ test('six Classic captures advance on XR frames, anchor impact audio, release ef
       await Promise.resolve();
     }
     await play;
+    assert.equal(vfx.group.parent,root);
+    for(let i=0;i<100;i++) battle.frame(t+=33,viewer.elements,false);
+    assert.equal(vfx.group.parent,null);
     assert.equal(removed,1);
     assert.equal(calls.filter(([k])=>k==='playAttackImpact'||k==='playShatter').length,1);
     const hit=squareToWorld(to).setY(.6).applyMatrix4(root.matrixWorld).applyMatrix4(viewer.clone().invert());
@@ -277,6 +301,7 @@ test('six Classic captures advance on XR frames, anchor impact audio, release ef
   battle.dispose();
   await assert.rejects(interrupted,/Session ended/);
   assert.equal(vfx.group.parent,room);
+  assert.equal(flash.parent,vfx.group);
   assert.equal(vfx.combat.activeCount,0);
 });
 

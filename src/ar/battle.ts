@@ -27,6 +27,7 @@ export class Battle {
   private closed = false;
   private last = 0;
   private tail = 0;
+  get active() { return this.tail > 0 || !!this.waiting; }
   private readonly manhwa: boolean;
   readonly quality: TableQuality;
   private readonly source = new T.Vector3();
@@ -45,7 +46,11 @@ export class Battle {
     this.vfx.group.traverse(o => {
       if (o instanceof T.PointLight) this.lights.push({light:o,distance:o.distance});
     });
-    root.add(this.vfx.group);
+    // The debris buckets and spark mesh still enter Three's render list
+    // with count=0. Park the pool between attacks, retaining the flash
+    // light in the same coordinate space so shader variants stay stable.
+    this.vfx.group.removeFromParent();
+    for (const {light} of this.lights) root.add(light);
     // Window RAF may stop in immersive mode. Resolve each animator step
     // from a tracked XR frame, including when a phone resumes after a pause.
     this.animator = new PieceAnimator(this.vfx, this.audio, () => new Promise((tick, reject) => {
@@ -58,6 +63,14 @@ export class Battle {
     });
   }
 
+  // These buckets are detached until the first move. Queue their shader
+  // variants with the board without traversing the entire effect pool.
+  prepareBatches(renderer: T.WebGLRenderer, camera: T.Camera, scene: T.Scene) {
+    for (const mesh of this.vfx.group.children) {
+      if (mesh instanceof T.InstancedMesh) renderer.compile(mesh, camera, scene);
+    }
+  }
+
   frame(time: number, viewer: Float32Array, busy: boolean) {
     if (this.last && this.quality.sample(time-this.last,busy)) {
       this.vfx.configureCombat(this.quality.tier,.85,this.reduced);
@@ -66,8 +79,10 @@ export class Battle {
     this.last = time;
     // Drain lingering particles before parking the effect pool. Idle frames
     // need neither the viewer inverse nor spatial audio parameter writes.
-    if (busy || this.waiting) this.tail = 1;
-    else if (this.tail <= 0) return;
+    if (busy || this.waiting) {
+      if (!this.vfx.group.parent) this.root.add(this.vfx.group);
+      this.tail = 1;
+    } else if (this.tail <= 0) return;
     else this.tail = Math.max(0, this.tail-dt);
     this.root.updateWorldMatrix(true,false);
     this.inverse.fromArray(viewer);
@@ -77,6 +92,7 @@ export class Battle {
     this.audio.positionTabletop(this.point.x, this.point.y, this.point.z);
     this.vfx.update(dt);
     if (!this.tail && this.vfx.hasLiveEffects()) this.tail = .2;
+    if (!this.tail) this.vfx.group.removeFromParent();
     for (const {light,distance} of this.lights) {
       light.distance = distance*this.root.scale.x;
       light.intensity *= this.root.scale.x ** light.decay;
@@ -108,6 +124,7 @@ export class Battle {
 
   reset() {
     this.tail = 0;
+    this.vfx.group.removeFromParent();
     this.vfx.clearCombat();
     this.audio.stopCombatCues();
   }
@@ -126,7 +143,10 @@ export class Battle {
     this.audio.positionTabletop();
     this.vfx.clearCombat();
     this.vfx.configureCombat(...this.previous);
-    for (const {light,distance} of this.lights) light.distance = distance;
+    for (const {light,distance} of this.lights) {
+      light.distance = distance;
+      this.vfx.group.add(light);
+    }
     this.vfx.group.removeFromParent();
     this.parent?.add(this.vfx.group);
   }

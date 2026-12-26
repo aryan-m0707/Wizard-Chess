@@ -26,8 +26,15 @@ test('LOD selection accounts for XR scale, load, hysteresis and cooldown', () =>
   assert.equal(p.sample(1,'low',125,25,5500),1);
   assert.equal(p.sample(1,'low',125,25,6900),1);
   assert.equal(p.sample(1,'low',125,25,8600),2);
-  assert.equal(p.sample(1,'high',40,25,9000),1);
-  assert.equal(p.sample(1,'high',40,25,11000),0);
+  p.committed(8600);
+  assert.equal(p.sample(2,'high',40,25,9000),2);
+  assert.equal(p.sample(2,'high',40,25,11000),2);
+  assert.equal(p.sample(2,'high',80,60,16000),2);
+  assert.equal(p.sample(2,'high',120,60,17000),2);
+  assert.equal(p.sample(2,'high',120,60,19000),1);
+  p.committed(19000);
+  assert.equal(p.sample(1,'high',220,60,24000),1);
+  assert.equal(p.sample(1,'high',220,60,26000),0);
 });
 
 test('all 36 GLBs match the audited geometry, textures and node layout', () => {
@@ -124,7 +131,7 @@ test('actual GLTFLoader, batching, transitions and disposal with a complete boar
       verify(2);
     }
     for(const [time,tier,level] of [[0,'high',0],[8000,'medium',1],[16000,'low',2]]){
-      const sample=now=>pool.adapt(tier,110,55,now);
+      const sample=now=>pool.adapt(tier,tier==='high'?250:110,55,now);
       sample(time);
       sample(time+2000);
       for(let i=0;pool.request&&i<300;i++)await new Promise(r=>setTimeout(r,10));
@@ -226,7 +233,7 @@ test('AR puzzle scene reuses real GLB proxies, GPU batches and transforms across
   table.dispose();pool.dispose();
 });
 
-test('High board has three physical-pixel bands without changing the XR policy', () => {
+test('High uses separate desktop and handheld XR pixel bands', () => {
   const p = new GeometryPolicy();
   const sample = (current, pixels, now) => p.sample(current, 'high', pixels, 55, now, true);
   assert.equal(sample(0,106,0),0);
@@ -245,7 +252,8 @@ test('High board has three physical-pixel bands without changing the XR policy',
   assert.equal(sample(0,188,23000),0);
   const xr = new GeometryPolicy();
   assert.equal(xr.sample(0,'high',48,55,0),0);
-  assert.equal(xr.sample(0,'high',48,55,5000),0);
+  assert.equal(xr.sample(0,'high',48,55,5000),2);
+  assert.equal(xr.sample(0,'high',0,55,7000),0);
 });
 
 test('capture detail follows the two rigs through slot compaction and restores without a rebuild', async () => {
