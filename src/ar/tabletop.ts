@@ -10,6 +10,8 @@ import type { StockfishEngineController } from '../game/ai';
 import { TablePlay, type Setup } from './play';
 import { ArDiagnostics } from './diagnostics';
 import { voiceControl } from './voice';
+import { ArPuzzlePlay } from './puzzlePlay';
+import { puzzleCommands, type PuzzleCommand } from './puzzleCommands';
 import './tabletop.css';
 
 const unsupported = 'This browser can’t start spatial AR. Try Chrome on an ARCore-compatible Android phone with Google Play Services for AR enabled. Regular play is still available.';
@@ -32,6 +34,9 @@ function controls() {
       <small class="ar-losses" hidden></small><small class="ar-perf" hidden></small></div><button data-action="exit">Exit AR</button></header>
     <footer hidden>
       <div class="ar-speech" role="status"></div>
+      <div class="ar-puzzle-feedback" role="status" hidden></div>
+      <details class="ar-puzzle-details" hidden><summary>Puzzle result</summary><div class="ar-puzzle-result"></div>
+        <button data-puzzle="review">Review solution</button></details>
       <div data-panel="game">
         <button data-action="lock">Lock board</button>
         <button data-action="adjust">Adjust board</button>
@@ -39,6 +44,11 @@ function controls() {
         <button data-action="undo">Undo</button>
         <button data-action="retry" hidden>Retry Stockfish</button>
         <button data-action="draw" hidden>Offer draw</button>
+        <div class="ar-puzzle-actions" hidden>
+          <button data-puzzle="hint">Hint</button><button data-puzzle="retry puzzle">Retry</button>
+          <button data-puzzle="show solution">Solution</button><button data-puzzle="skip puzzle">Skip</button>
+          <button data-puzzle="next puzzle">Next</button>
+        </div>
       </div>
       <div data-panel="adjust" hidden>
         <div><button data-action="smaller" aria-label="Smaller board">−</button><output></output><button data-action="larger" aria-label="Larger board">+</button>
@@ -58,6 +68,7 @@ function controls() {
 export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMaterials, env: T.Texture | null,
   reduced: boolean, effects: Effects, host: {
     ongoing: boolean;
+    puzzle?: boolean;
     online: boolean;
     engine: StockfishEngineController;
     pieces: PieceInstancePool;
@@ -65,6 +76,7 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
   }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'ar-dialog';
+  if(host.puzzle) dialog.dataset.puzzle="true";
   dialog.setAttribute('aria-labelledby', 'ar-title');
   dialog.innerHTML = `<h2 id="ar-title">Play in AR</h2>
     <p role="status">Checking this device…</p>
@@ -99,9 +111,9 @@ export async function openTabletop(renderer: T.WebGLRenderer, mats: WizardMateri
     if (problem === undefined || !dialog.open) return;
     dialog.querySelectorAll<HTMLElement>(':scope > label[hidden]').forEach(label => label.hidden = !!problem);
     dialog.querySelector('fieldset')!.hidden = !!problem || host.ongoing;
-    message.textContent = problem || (host.online ? 'Room clocks keep running.' :
+    message.textContent = problem || (host.puzzle ? "Tactical Archive · Keep the board placed between puzzles." : host.online ? 'Room clocks keep running.' :
       host.ongoing ? 'Your clock pauses during placement.' : 'You play White against the engine.') +
-      ' Exit AR to continue in the same arena.' +
+      (host.puzzle ? ' Exit AR to return to the Tactical Archive.' : ' Exit AR to continue in the same arena.') +
       ' Scan a flat surface and tap to place. On-device voice loads a speech model when requested. Browser voice is optional and may send audio online.';
     start.hidden = !!problem;
     if (!problem) start.focus();
@@ -250,30 +262,39 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
   let locked = false;
   const lock = hud.querySelector<HTMLButtonElement>('[data-action=lock]')!;
   const settings = hud.querySelector<HTMLButtonElement>('[data-action=adjust]')!;
-  const play = new TablePlay(table, setup);
+  const puzzle = setup.puzzle ? new ArPuzzlePlay(table,setup.puzzle,hud) : undefined;
+  const play = puzzle ?? new TablePlay(table, setup);
+  if (puzzle) {
+    hud.classList.add('ar-training');
+    hud.querySelector<HTMLElement>('.ar-puzzle-feedback')!.hidden=false;
+    hud.querySelector<HTMLElement>('.ar-puzzle-actions')!.hidden=false;
+  }
   signal.addEventListener('abort', () => play.dispose(), {once:true});
   const info = hud.querySelector<HTMLElement>('.ar-info')!;
   const losses = hud.querySelector<HTMLElement>('.ar-losses')!;
   const perf = hud.querySelector<HTMLElement>('.ar-perf')!;
   const metrics = setup.diagnostics ? new ArDiagnostics(renderer,perf,signal) : undefined;
   // Explicit developer probes are restricted to untimed local boards.
-  const probe = import.meta.env.DEV && metrics && !setup.online && !setup.elo && !setup.seconds
+  const probe = import.meta.env.DEV && metrics && !setup.puzzle && !setup.online && !setup.elo && !setup.seconds
     ? new URLSearchParams(location.search).get('arProbe') : null;
   const cameraOnly = probe === 'camera';
   const boardOnly = probe === 'board';
   const undo = hud.querySelector<HTMLButtonElement>('[data-action=undo]')!;
   const draw = hud.querySelector<HTMLButtonElement>('[data-action=draw]')!;
   const retry = hud.querySelector<HTMLButtonElement>('[data-action=retry]')!;
-  undo.hidden = !!setup.online;
+  undo.hidden = !!setup.online || !!puzzle;
   const canPlay = () => !cameraOnly && !boardOnly && placed && tracking && !adjust && play.human();
   // TablePlay.human() already checks game-over state cached by match revision.
-  const voice = voiceControl(table, hud, () => canPlay() && !table.match.promotion,
-    refresh, signal, setup.voice);
+  const voice = voiceControl(table,hud,()=>placed && tracking && !adjust &&
+      !table.match.promotion && (puzzle ? puzzle.canNavigate() : canPlay()),
+    refresh,signal,setup.voice,undefined,puzzle ? {
+      phrases:puzzleCommands, canMove:canPlay, command:command=>puzzle.command(command)
+    }:undefined);
 
   function refresh() {
     lock.textContent = locked ? 'Unlock board' : 'Lock board';
     lock.setAttribute('aria-pressed', String(locked));
-    settings.disabled = locked || table.busy;
+    settings.disabled = locked || table.busy || !!puzzle?.loading;
     const visible = placed && tracking && !adjust;
     play.update(visible && !table.busy, visible);
     undo.disabled = !play.canUndo;
@@ -283,6 +304,11 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     draw.disabled = !setup.online?.connected || room?.offer === room?.side;
     draw.textContent = room?.offer ? room.offer === room.side ? 'Offered' : 'Accept draw' : 'Offer draw';
     updateClocks();
+    if(puzzle) {
+      const details=hud.querySelector<HTMLDetailsElement>('.ar-puzzle-details')!;
+      const hidden=hud.querySelector<HTMLElement>('.ar-puzzle-result')!.hidden;
+      if(details.hidden!==hidden){details.hidden=hidden;details.open=!hidden;}
+    }
     losses.hidden = !play.captures;
     losses.textContent = play.captures.replace(/^ · /, '');
     status.classList.toggle('ar-check', visible && !table.busy && setup.chess.inCheck());
@@ -290,7 +316,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     const panel = table.match.promotion ? 'promotion' : adjust ? 'adjust' : 'game';
     status.textContent = !tracking ? 'Move slowly to restore tracking' :
       !placed ? placement.ready ? 'Tap to place the board' : 'Scan a flat surface slowly' :
-      adjust ? 'Adjust board' : table.busy ? 'Moving…' : play.status;
+      adjust ? 'Adjust board' : table.match.promotion ? 'Promote pawn' : table.busy ? 'Moving…' : play.status;
     footer.hidden = !placed || !tracking;
     hud.querySelectorAll<HTMLElement>('[data-panel]').forEach(el => el.hidden = el.dataset.panel !== panel);
     const cm = Math.round(table.width * 100);
@@ -324,6 +350,9 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (!placed || !tracking || !(event.target instanceof HTMLButtonElement)) return;
     const action = event.target.dataset.action;
     if (event.target.closest('[hidden]') || event.target.disabled || table.busy) return;
+    if (puzzle && event.target.dataset.puzzle) {
+      puzzle.command(event.target.dataset.puzzle as PuzzleCommand|'review'); return;
+    }
     if (locked && ['adjust','larger','smaller','place','rotate'].includes(action ?? '')) return;
     switch (action) {
       case 'undo': play.undo(); break;
@@ -349,7 +378,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     if (performance.now()-lastTracked > 300) return;
     if (!placed) {
       if (!placement.fresh()) return;
-      table.place(placement.point, yaw + (setup.human === 'b' ? Math.PI : 0));
+      table.place(placement.point, yaw + ((puzzle?.playerColor ?? setup.human) === 'b' ? Math.PI : 0));
       placed = true;
       scan.stop();
     } else {
@@ -372,7 +401,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     metrics?.begin();
     if (time-lastInfo > 250) {
       lastInfo = time;
-      updateClocks();
+      if(!puzzle) updateClocks();
     }
     metrics?.beforePose();
     const viewer = frame.getViewerPose(space);
@@ -417,7 +446,7 @@ function bindGame(session: XRSession, renderer: T.WebGLRenderer, space: XRRefere
     try { renderer.render(table.scene, camera); }
     finally { metrics.afterRender(); }
     const state = !placed ? 'scan' : cameraOnly ? 'camera' : boardOnly ? 'board' :
-      table.busy ? 'move' : play.searching ? 'AI' : 'full';
-    metrics.sample(time,state,table.battle.quality.tier,table.geometryLevel,voice.state,voice.stats,play.searchMs);
+      table.busy ? 'move' : play.searching ? 'AI' : puzzle ? 'puzzle' : 'full';
+    metrics.sample(time,state,table.battle.quality.tier,table.geometryLevel,voice.state,voice.stats,play.searchMs,puzzle ? table : undefined);
   };
 }

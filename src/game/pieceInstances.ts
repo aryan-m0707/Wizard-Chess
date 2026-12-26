@@ -30,6 +30,8 @@ export class PieceInstancePool {
   private readonly counts = new Map<string, number>();
   private readonly nodeCache = new WeakMap<PieceRig, Map<string, THREE.Object3D>>();
   private readonly tmpMatrix = new THREE.Matrix4();
+  private readonly oldMatrix = new THREE.Matrix4();
+  private readonly dirty = new Set<THREE.InstancedMesh>();
   private initialized = false;
   private returnLoan?: () => void;
 
@@ -187,7 +189,7 @@ export class PieceInstancePool {
    * Synchronizes all instanced piece world matrices from their articulated bone proxies inside piecesGroup.
    * Assumes `piecesGroup.updateMatrixWorld(true)` has just been called for the current frame.
    */
-  public syncFromGroup(piecesGroup: THREE.Group): void {
+  public syncFromGroup(piecesGroup: THREE.Group, changedOnly = false): void {
     if (!this.initialized || !piecesGroup.visible) {
       this.group.visible = false;
       return;
@@ -195,6 +197,7 @@ export class PieceInstancePool {
     this.group.visible = true;
 
     const counts = this.counts;
+    this.dirty.clear();
     for (const key of this.pools.keys()) {
       counts.set(key, 0);
     }
@@ -217,7 +220,16 @@ export class PieceInstancePool {
         const slot = pool.slots[s];
         const boneNode = nodeMap.get(slot.part.nodeName) ?? rig.root;
         this.tmpMatrix.multiplyMatrices(boneNode.matrixWorld, slot.part.localMatrix);
-        slot.mesh.setMatrixAt(slot.ids[idx] ?? idx, this.tmpMatrix);
+        const id = slot.ids[idx] ?? idx;
+        if (changedOnly) {
+          slot.mesh.getMatrixAt(id,this.oldMatrix);
+          const a = this.tmpMatrix.elements, b = this.oldMatrix.elements;
+          let same = true;
+          for (let j=0;j<16;j++) if (Math.fround(a[j]) !== b[j]) {same=false;break;}
+          if (same) continue;
+        }
+        slot.mesh.setMatrixAt(id, this.tmpMatrix);
+        if (slot.mesh instanceof THREE.InstancedMesh) this.dirty.add(slot.mesh);
       }
 
       counts.set(key, idx + 1);
@@ -234,7 +246,7 @@ export class PieceInstancePool {
         } else {
           mesh.count = count;
           mesh.visible = count > 0;
-          if (count) mesh.instanceMatrix.needsUpdate = true;
+          if (count && (!changedOnly || this.dirty.has(mesh))) mesh.instanceMatrix.needsUpdate = true;
         }
       }
       pool.active = count;

@@ -567,3 +567,42 @@ test('surface scanning stops on placement, restarts on reset and cancels a late 
   assert.equal(cancelled,3);
   assert.equal(scan.sample(frame,world),undefined);
 });
+
+test('AR puzzle navigation works after completion and rejects old or uncertain capture results', async t => {
+  const {voiceControl} = await vite.ssrLoadModule('/src/ar/voice.ts');
+  const {puzzleCommands} = await vite.ssrLoadModule('/src/ar/puzzleCommands.ts');
+  t.mock.method(performance,'now',()=>now);
+  let now=1000;
+  const nav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  const audio=Object.getOwnPropertyDescriptor(globalThis,'AudioWorkletNode');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{mediaDevices:{getUserMedia(){}}}});
+  Object.defineProperty(globalThis,'AudioWorkletNode',{configurable:true,value:class {}});
+  try {
+    const button=Object.assign(new EventTarget(),{disabled:false,textContent:'',setAttribute(){}});
+    const feedback={textContent:''};
+    const hud={querySelector:s=>s.includes('mic')?button:feedback};
+    const table=mockTable();
+    table.battle={audio:{setMicrophoneActive(){}}};
+    const abort=new AbortController();
+    let finish, actions=[];
+    const voice=voiceControl(table,hud,()=>true,()=>voice.sync(),abort.signal,'offline',async()=>({
+      supported:true,listen(options,ready,deliver){assert.ok(options.hints.includes('next puzzle'));finish=deliver;ready();return {abort(){},pause(){}};}
+    }),{phrases:puzzleCommands,canMove:()=>false,command:c=>{actions.push(c);table.match.clear();}});
+    button.dispatchEvent(new Event('click'));await Promise.resolve();
+    button.dispatchEvent(new Event('click'));
+    finish({final:['next puzzle'],ongoing:true,uncertain:true});
+    finish({final:['retry puzzle','next puzzle'],ongoing:true});
+    assert.deepEqual(actions,[]);
+    finish({final:['hint'],ongoing:true,confidence:[.99]});
+    assert.deepEqual(actions,['hint']);
+    const stale=finish;
+    stale({final:['skip puzzle'],ongoing:true});
+    now+=1000;voice.frame();
+    finish({final:['next puzzle'],ongoing:true,confidence:[.98]});
+    assert.deepEqual(actions,['hint','next puzzle']);
+    abort.abort();
+  } finally {
+    if(nav)Object.defineProperty(globalThis,'navigator',nav);else delete globalThis.navigator;
+    if(audio)Object.defineProperty(globalThis,'AudioWorkletNode',audio);else delete globalThis.AudioWorkletNode;
+  }
+});

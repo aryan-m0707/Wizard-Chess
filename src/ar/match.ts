@@ -43,6 +43,7 @@ export class TableMatch {
   revision = 0;
   send?: (uci: string) => void;
   beforeMove?: () => boolean;
+  submitOverride?: (input:{from:string;to:string;promotion?:string})=>void;
   selected?: Square;
   moves: Move[] = [];
   promotion?: Square;
@@ -81,6 +82,11 @@ export class TableMatch {
   }
 
   submit(input: {from:string; to:string; promotion?:string}) {
+    if (this.submitOverride) {
+      this.clear();
+      this.submitOverride(input);
+      return;
+    }
     if (this.send) {
       this.send(input.from + input.to + (input.promotion ?? ''));
       this.clear();

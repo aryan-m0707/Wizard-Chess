@@ -97,3 +97,18 @@ body:has(> .ar-hud:not([hidden])) #app[inert] > :not(canvas) { display: none; }
   .ar-dialog p, .ar-dialog > label { margin-block: 5px; }
 }
 .ar-hud .ar-perf { white-space: pre-line; }
+
+/* Tactical Archive stays within the existing XR overlay, including touch
+   suppression. A collapsed explanation leaves the physical board clear. */
+.ar-training footer { width:min(600px,100%); }
+.ar-training .ar-puzzle-actions:not([hidden]) { flex-basis:100%; }
+.ar-training .ar-puzzle-feedback { color:#f4dc9c; font-size:13px; width:100%; }
+.ar-training .ar-puzzle-details { width:100%; text-align:start; font-size:13px; color:#f4e6ce; }
+.ar-training .ar-puzzle-details summary { cursor:pointer; color:#ffdc94; min-height:32px; }
+.ar-training .ar-puzzle-result:not([hidden]) { display:block; white-space:pre-line; overflow:auto; max-height:min(19vh,110px); }
+.ar-training .ar-puzzle-details button { margin-top:4px; }
+.ar-training .ar-puzzle-actions [data-puzzle="next puzzle"] { background:#e5c17b;color:#15100b; }
+@media(max-height:480px) {
+  .ar-training footer { width:min(100%,740px); }
+  .ar-training .ar-puzzle-details[open] .ar-puzzle-result:not([hidden]) { max-height:46px; }
+}

@@ -7,6 +7,7 @@ import type { TableScene } from './scene';
 type Balance = { whiteMs: number; blackMs: number };
 export interface Setup {
   chess: Chess;
+  puzzle?: import("./puzzlePlay").PuzzleTraining;
   promotion?: {from: Square; to: Square; fen: string};
   human?: Color;
   clock?: Balance & { snapshots: Balance[]; incrementMs: number };

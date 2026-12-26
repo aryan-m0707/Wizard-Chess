@@ -111,7 +111,7 @@
 /* Top action strip */
 .puzzle-cta-row {
   display: grid;
-  grid-template-columns: 1.2fr 1fr auto;
+  grid-template-columns: 1.2fr 1fr 1fr auto;
   gap: 12px;
   align-items: stretch;
 }
@@ -718,3 +718,7 @@
 #app[data-puzzle-active='true'] .time-pair {
   display: none !important;
 }
+
+.puzzle-ar-select { display: grid; gap: 5px; }
+.puzzle-ar-select select { min-width: 0; max-width: 100%; }
+@media (min-width: 861px) and (max-width: 1200px) { .puzzle-cta-row { grid-template-columns: 1fr 1fr; } }

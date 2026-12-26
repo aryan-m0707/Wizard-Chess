@@ -11,6 +11,7 @@ export interface Effects {
   vfx: WizardVFX;
   tier: string;
   preset?: Preset;
+  manhwa?: boolean;
 }
 
 // Borrow the pooled effects while the arena loop is paused. Both the rigs
@@ -26,12 +27,14 @@ export class Battle {
   private closed = false;
   private last = 0;
   private tail = 0;
+  private readonly manhwa: boolean;
   readonly quality: TableQuality;
   private readonly source = new T.Vector3();
   private readonly point = new T.Vector3();
   private readonly inverse = new T.Matrix4();
 
   constructor(private readonly root: T.Group, effects: Effects, readonly reduced: boolean) {
+    this.manhwa = !!effects.manhwa;
     this.vfx = effects.vfx;
     this.audio = effects.audio;
     this.parent = this.vfx.group.parent;
@@ -49,7 +52,7 @@ export class Battle {
       if (this.closed) return reject(Error('Session ended'));
       this.waiting = {tick, abort: () => reject(Error('Session ended'))};
     }));
-    this.animator.speedMultiplier = reduced ? 2.5 : 1.2;
+    this.animator.speedMultiplier = reduced || this.manhwa ? 2.5 : 1.2;
     this.animator.attackEvents.subscribe(event => {
       if (event.phase === 'release') this.source.copy(squareToWorld(event.victim)).setY(.6);
     });
@@ -86,7 +89,11 @@ export class Battle {
   async play(move: Move, attacker: PieceRig, victim: PieceRig | undefined, remove: () => void) {
     const start = squareToWorld(move.from), end = squareToWorld(move.to);
     this.source.copy(start).setY(.6);
-    if (victim) {
+    if (victim && this.manhwa) {
+      if (!this.reduced) await this.animator.walkTo(attacker,start,end);
+      remove();
+      this.audio.playUiConfirm();
+    } else if (victim) {
       await this.animator.executeCapture(attacker, victim, move.from, move.to, remove, () => {}, 4.2);
     } else if (!this.reduced) {
       await this.animator.walkTo(attacker, start, end);
@@ -97,6 +104,12 @@ export class Battle {
     this.source.copy(king.root.position);
     await this.animator.kingCheckmateDefeat(king, this.reduced ? .4 : .85);
     if (!this.closed) this.audio.playGameOver(king.color === 'b');
+  }
+
+  reset() {
+    this.tail = 0;
+    this.vfx.clearCombat();
+    this.audio.stopCombatCues();
   }
 
   suspend() {

@@ -155,3 +155,73 @@ test('superseded loads never replace the active pool', async t => {
   assert.ok(current.every((mesh,i)=>pool.group.children[i]===mesh));
   pool.dispose();
 });
+
+test('AR puzzle scene reuses real GLB proxies, GPU batches and transforms across 240 positions',async t=>{
+  const {TableScene}=await vite.ssrLoadModule('/src/ar/scene.ts');
+  const {Chess}=await import('chess.js');
+  const {MeshStandardMaterial,Vector3,Matrix4}=await import('three');
+  const oldDocument=globalThis.document;
+  globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillRect(){}})})};
+  t.after(()=>{if(oldDocument)globalThis.document=oldDocument;else delete globalThis.document;});
+  const mats=new Proxy({}, {get(target,key){return target[key]??=(new MeshStandardMaterial({color:0xbbbbbb}));}});
+  // TableScene spreads the materials, so expose the board keys before creation.
+  for(const key of ['lightTile','darkTile','boardFrame','runeBorder','goldMetal','bronzeMetal'])void mats[key];
+  const vfx={group:new Group(),combat:{detail:0,reduced:true},particleScale:.18,
+    clearCombat(){},configureCombat(){},hasLiveEffects(){return false;}};
+  const audio={stopCombatCues(){},positionTabletop(){},playCheck(){},playDrawChime(){}};
+  const pool=new PieceInstancePool();pool.initFromAssets(false);
+  const table=new TableScene(mats,null,pool,true,{audio,vfx,tier:'low',preset:'performance'},new Chess());
+  table.place(new Vector3(.3,.2,.7),.56);
+  table.resize(.08);
+  const pose=table.root.matrix.clone(),position=table.root.position.clone(),scale=table.root.scale.clone();
+  const meshes=[...pool.group.children],board=table.root.children[0];
+  const manifest=JSON.parse(readFileSync('public/puzzles/manifest.json','utf8'));
+  const fens=manifest.packs.flatMap(meta=>JSON.parse(readFileSync('public/puzzles/'+meta.file,'utf8')).filter((_,i)=>i%200===0).map(r=>r[1])).slice(0,118);
+  fens.push('4k3/8/8/8/8/QQQQQQQQ/Q7/4K3 w - - 0 1','4k3/8/8/8/8/NNNNNNNN/NN6/4K3 w - - 0 1');
+  const times=[];
+  let high=0;
+  for(let pass=0;pass<2;pass++){
+    for(const fen of fens){
+      assert.ok(table.loadPuzzle(fen,false));
+      times.push(table.transitionMs);
+      assert.equal(table.root.children[0],board);
+      assert.ok(table.root.position.equals(position)&&table.root.scale.equals(scale)&&table.root.rotation.y===.56);
+      assert.deepEqual(pool.group.children,meshes);
+      const cells=table.match.chess.board().flat().filter(Boolean);
+      assert.equal(table.rigs.size,cells.length);
+      for(const cell of cells) {
+        const rig=table.rigs.get(cell.square);
+        assert.equal(rig.color+rig.type,cell.color+cell.type);
+        assert.equal(rig.square,cell.square);
+        assert.equal(rig.animState,'idle');
+      }
+      for(const key of pool.pools.keys()){
+        const count=cells.filter(c=>c.color+'_'+c.type===key).length;
+        assert.equal(pool.pools.get(key).active,count);
+      }
+      if(pass===0)high=table.retainedRigs;
+    }
+    assert.equal(table.retainedRigs,high);
+  }
+  assert.ok(high<=98);
+  // Reparenting by king-defeat is repaired by the next puzzle reset.
+  const king=[...table.rigs.values()].find(r=>r.type==='k'&&r.kingSword);
+  if(king){const parent=king.kingSword.parent;king.root.attach(king.kingSword);table.loadPuzzle(table.match.chess.fen(),false);assert.equal(king.kingSword.parent,parent);}
+  const ordered=times.sort((a,b)=>a-b);
+  console.log('Real GLB AR transitions', {n:times.length,retained:high,p50:ordered[Math.floor(times.length*.5)],p95:ordered[Math.floor(times.length*.95)],max:ordered.at(-1)});
+  // Exercise real presentation, not just FEN reconciliation, for special moves.
+  for(const [fen,from,to,promotion] of [
+    ['4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1','e5','d6'],
+    ['4k3/P7/8/8/8/8/8/4K3 w - - 0 1','a7','a8','n'],
+    ['r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1','e1','g1'],
+  ]){
+    assert.ok(table.loadPuzzle(fen,false));
+    const move=table.match.chess.move({from,to,promotion});
+    table.match.clear();
+    await table.changed(move,true);
+    const cells=table.match.chess.board().flat().filter(Boolean);
+    assert.equal(table.rigs.size,cells.length);
+    for(const c of cells){const r=table.rigs.get(c.square);assert.equal(r.color+r.type,c.color+c.type);}
+  }
+  table.dispose();pool.dispose();
+});

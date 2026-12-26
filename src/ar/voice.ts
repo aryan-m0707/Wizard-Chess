@@ -2,11 +2,13 @@ import { Fragments } from '../voice/fragments';
 import { CommandSession, hints, positionKey } from '../voice/session';
 import { browserSpeech, type VoiceStats, type Capture, type SpeechProvider } from '../voice/speech';
 import type { TableScene } from './scene';
+import { navigationCommand, type PuzzleCommand } from './puzzleCommands';
 
 export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () => boolean,
   refresh: () => void, signal: AbortSignal, mode: 'offline' | 'browser' = 'offline',
   load = async (progress: (percent: number) => void, abort: AbortSignal) =>
-    (await import('../voice/vosk')).loadVosk(progress, abort)) {
+    (await import('../voice/vosk')).loadVosk(progress, abort),
+  navigation?:{phrases:readonly string[];canMove:()=>boolean;command:(command:PuzzleCommand)=>void}) {
   const button = hud.querySelector<HTMLButtonElement>('[data-action=mic]')!;
   const feedback = hud.querySelector<HTMLElement>('.ar-speech')!;
   let provider: SpeechProvider | undefined = mode === 'browser' ? browserSpeech() : undefined;
@@ -22,18 +24,20 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   let fragments = new Fragments();
   let lastFinal = '', lastAt = 0;
   let transientRetries = 0;
-  let cachedHintRev = -1;
+  let cachedHintFen = "";
   let cachedHints: string[] = [];
   let cachedPosKey = '';
   let cachedPosRev = -1;
   const maxTransientRetries = 3;
   const transientBackoffMs = [350, 900, 1800];
   const position = () => ({chess: table.match.chess, matchId: 'table', revision: table.match.revision,
-    canMove: enabled && allowed()});
+    canMove: enabled && allowed() && (navigation?.canMove() ?? true)});
   function currentHints() {
-    if (table.match.revision !== cachedHintRev) {
-      cachedHintRev = table.match.revision;
+    const fen = table.match.chess.fen();
+    if (fen !== cachedHintFen) {
+      cachedHintFen = fen;
       cachedHints = hints(table.match.chess);
+      if (navigation) cachedHints.push(...navigation.phrases);
     }
     return cachedHints;
   }
@@ -143,6 +147,16 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
           if (lastFinal === final && now-lastAt < 900) { sync(); return; }
           lastFinal = final;
           lastAt = now;
+          if(navigation && allowed() && key===currentPosKey()) {
+            const weak=!!outcome.uncertain || [...(outcome.confidence??[]),
+              outcome.fileConfidence,outcome.rankConfidence].some(v=>v!==undefined&&(!Number.isFinite(v)||v<.78));
+            const action=navigationCommand(outcome.final[0],outcome.final.slice(1),weak);
+            if(action) {
+              pause(true,true);
+              navigation.command(action);
+              refresh();sync();return;
+            }
+          }
           const result = commands.receiveSpeech(position(), {sequence: ++sequence, position:key,
             text:outcome.final[0], alternatives:outcome.final.slice(1), uncertain:outcome.uncertain,
             fileConfidence:outcome.fileConfidence, rankConfidence:outcome.rankConfidence, squareMs:outcome.squareMs});
@@ -178,7 +192,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
   function sync() {
     if (!enabled) return;
     if (!allowed() || (mic && listeningPosition !== currentPosKey())) {
-      if (mic || retryAt) pause(table.busy);
+      if (mic || retryAt) pause(table.busy || !!navigation);
     }
     if (allowed() && !mic && !retryAt) {
       scheduleRetry(mode === 'offline' ? 60 : 450);
@@ -239,7 +253,7 @@ export function voiceControl(table: TableScene, hud: HTMLElement, allowed: () =>
       }
       // Recover automatically if a paused turn becomes playable without a manual refresh.
       if (enabled && !allowed() && mic) {
-        pause(table.busy);
+        pause(table.busy || !!navigation);
       } else if (enabled && allowed() && !mic && !retryAt) {
         scheduleRetry(mode === 'offline' ? 60 : 450);
       }

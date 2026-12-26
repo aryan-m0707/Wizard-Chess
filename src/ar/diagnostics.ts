@@ -36,7 +36,7 @@ export class ArDiagnostics {
     this.save = document.createElement('button');
     this.save.textContent = 'Save stats';
     this.save.onclick = () => {
-      const header = 's,mode,tier,width,height,fps,p95Ms,cpuMs,submitMs,poseMs,gpuMs,draws,triangles,lod,mic,chunks,audioMs,workerMs,queue,finalMs,aiMs,longTasks,heapMB,heapDrops';
+      const header = 's,mode,tier,width,height,fps,p95Ms,cpuMs,submitMs,poseMs,gpuMs,draws,triangles,lod,mic,chunks,audioMs,workerMs,queue,finalMs,aiMs,longTasks,heapMB,heapDrops,window1pctLow,transitions,lastTransitionMs,retainedRigs,geometries,textures';
       const url = URL.createObjectURL(new Blob([[header,...this.rows].join('\n')],{type:'text/csv'}));
       const link = document.createElement('a');
       link.href = url;
@@ -93,7 +93,7 @@ export class ArDiagnostics {
     this.output.hidden = false;
     if (this.output.textContent !== 'Tracking lost') this.output.textContent = 'Tracking lost';
   }
-  sample(time:number, mode:string, tier:string, lod:number, mic:string, stats?:VoiceStats, ai?:number) {
+  sample(time:number, mode:string, tier:string, lod:number, mic:string, stats?:VoiceStats, ai?:number, puzzle?:{transitions:number;transitionMs:number;retainedRigs:number}) {
     const dt = time-this.previous;
     const first = !this.previous;
     this.previous = time;
@@ -110,7 +110,12 @@ export class ArDiagnostics {
     const height = target?.height ?? this.gl.drawingBufferHeight;
     const round = (v:number) => Math.round(v*10)/10;
     const fps = round(1000*this.count/this.elapsed);
-    const p95 = Math.round(this.intervals.subarray(0,this.count).sort()[Math.ceil(this.count*.95)-1]);
+    const sorted = this.intervals.subarray(0,this.count).sort();
+    const p95 = Math.round(sorted[Math.ceil(this.count*.95)-1]);
+    const tail=Math.max(1,Math.ceil(this.count*.01));
+    let worst=0;
+    for(let i=this.count-tail;i<this.count;i++) worst+=sorted[i];
+    const low=round(1000*tail/worst);
     const cpu = round(this.cpu/this.count);
     const gpu = this.gpu === undefined ? undefined : round(this.gpu);
     const heap = (performance as Performance & {memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize;
@@ -132,7 +137,8 @@ export class ArDiagnostics {
     this.rows.push([seconds,mode,tier,width,height,fps,p95,cpu,round(this.submit/this.count),
       round(this.pose/this.count),gpu,render.calls,render.triangles,lod,mic,chunks,
       Math.round(samples),Math.round(worker),stats?.pending,lag,
-      ai && Math.round(ai),this.longTasks,heap && round(heap/1e6),this.heapDrops].join(','));
+      ai && Math.round(ai),this.longTasks,heap && round(heap/1e6),this.heapDrops,low,puzzle?.transitions,
+      puzzle && round(puzzle.transitionMs),puzzle?.retainedRigs,this.renderer.info.memory.geometries,this.renderer.info.memory.textures].join(','));
     if (this.rows.length > 1800) this.rows.shift();
     this.gpu = undefined;
     this.output.hidden = false;

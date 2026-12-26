@@ -165,7 +165,8 @@ const ARENA_GLASS_TINTS: Record<Arena['id'], string> = {
 export class ManhwaFinish {
   private readonly undo = new Map<T.Material, () => void>();
 
-  constructor(m: WizardMaterials, arena: Arena) {
+  constructor(m?: WizardMaterials, arena?: Arena) {
+    if (!m || !arena) return;
     for (const material of pieceAssets.materials()) this.piece(material, material.name);
     for (const name of ['whiteStone', 'whiteBrick', 'whiteTrim', 'whiteAccentGlow',
       'blackStone', 'blackBrick', 'blackTrim', 'blackAccentGlow'] as const) this.piece(m[name], name);
@@ -198,6 +199,14 @@ export class ManhwaFinish {
         }
       }
     });
+  }
+
+  // A tabletop owns its finish clones. Never mutate the suspended arena's materials.
+  tabletop(mat:T.Material,name:string) {
+    if (name === 'lightTile') this.apply(mat,'tile',tile,[0x645576,0x573448,0xdeac77,0,2]);
+    else if (name === 'darkTile') this.apply(mat,'tile',tile,[0x15152e,0xd69b47,0x25335b,0,50]);
+    else if (name === 'boardFrame') this.apply(mat,'frame','outgoingLight = outgoingLight*vec3(.55,.46,.99)+vec3(.01,.003,.018);');
+    else this.piece(mat,name);
   }
 
   private piece(mat: T.Material, name: string) {
@@ -242,8 +251,14 @@ export class ManhwaFinish {
           const float inkGain = ${gain.toFixed(2)};
         ` + shader.fragmentShader;
       }
+      // Phong (AR Performance) exposes reflectedLight rather than the
+      // totalDiffuse/totalSpecular locals of the standard material shader.
+      const effect = mat instanceof T.MeshPhongMaterial
+        ? body.replace(/\btotalDiffuse\b/g, '(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse)')
+          .replace(/\btotalSpecular\b/g, '(reflectedLight.directSpecular + reflectedLight.indirectSpecular)')
+        : body;
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>',
-        '{\n' + body + '\n}\n#include <opaque_fragment>');
+        '{\n' + effect + '\n}\n#include <opaque_fragment>');
     };
     mat.needsUpdate = true;
     this.undo.set(mat, () => {

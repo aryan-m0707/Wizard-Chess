@@ -19,6 +19,7 @@ export interface PuzzleUIHandlers {
   onCloseDashboard(): void;
   onStartPuzzle(category: PuzzleCategory, difficulty: PuzzleDifficulty): void;
   onQuickPuzzle(): void;
+  onStartAR():void;
   onContinueTraining(): void;
   onPrefChange(partial: Partial<PuzzleProgressState['prefs']>): void;
   onHint(): void;
@@ -200,6 +201,12 @@ export class PuzzleUI {
             </div>
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 4 11h5l-1 7 7-9h-5l1-7Z"/></svg>
           </button>
+          <div class="puzzle-ar-select">
+            <button type="button" class="puzzle-cta-btn" id="pz-ar-btn"><div><strong>Play in AR</strong><small>Train on a spatial board</small></div></button>
+            <label class="puzzle-inline-select"><span>AR category</span>
+              <select id="pz-ar-category">${PUZZLE_CATEGORIES.map(c=>`<option value="${c.id}" ${c.id===selectedCat?'selected':''}>${esc(c.label)}</option>`).join('')}</select>
+            </label>
+          </div>
           <div class="puzzle-difficulty-group">
             <span class="puzzle-field-label">Difficulty band</span>
             <div class="puzzle-seg-row">${diffButtons}</div>
@@ -259,6 +266,9 @@ export class PuzzleUI {
 
     this.dashboardEl.querySelector('#pz-dash-close')!.addEventListener('click', () => this.handlers.onCloseDashboard());
     this.dashboardEl.querySelector('#pz-continue-btn')!.addEventListener('click', () => this.handlers.onContinueTraining());
+    this.dashboardEl.querySelector('#pz-ar-btn')!.addEventListener('click',()=>this.handlers.onStartAR());
+    this.dashboardEl.querySelector<HTMLSelectElement>('#pz-ar-category')!.addEventListener('change', e=>
+      this.handlers.onPrefChange({category:(e.currentTarget as HTMLSelectElement).value as PuzzleCategory}));
     this.dashboardEl.querySelector('#pz-quick-btn')!.addEventListener('click', () => this.handlers.onQuickPuzzle());
 
     this.dashboardEl.querySelectorAll<HTMLButtonElement>('[data-pz-diff]').forEach((btn) => {

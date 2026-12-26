@@ -62,3 +62,21 @@ test('all declared Manhwa and match-end audio assets ship paired .ogg and .m4a f
   assert.ok(!existsSync('public/assets/audio/cathedral_theme.ogg'), 'Dead cathedral_theme.ogg should be removed');
   assert.ok(!existsSync('public/assets/audio/cathedral_theme.m4a'), 'Dead cathedral_theme.m4a should be removed');
 });
+
+test('AR Manhwa shader uses the lighting variables available in Phong and Standard', async () => {
+  const { ManhwaFinish } = await load('manhwa');
+  const { MeshPhongMaterial, MeshStandardMaterial } = await import('three');
+  const finish = new ManhwaFinish();
+  for (const material of [new MeshPhongMaterial(), new MeshStandardMaterial()]) {
+    finish.tabletop(material, 'white/Stone/pawn');
+    const shader = { fragmentShader: '#include <opaque_fragment>' };
+    material.onBeforeCompile(shader, {});
+    if (material.isMeshPhongMaterial) {
+      assert.doesNotMatch(shader.fragmentShader, /\btotal(?:Diffuse|Specular)\b/);
+      assert.match(shader.fragmentShader, /reflectedLight\.directSpecular/);
+    } else {
+      assert.match(shader.fragmentShader, /totalSpecular/);
+    }
+  }
+  finish.restore();
+});

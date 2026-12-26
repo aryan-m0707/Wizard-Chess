@@ -2,6 +2,7 @@ import { Online, type RoomState } from '../online';
 import type { Setup as TableSetup } from '../ar/play';
 import type { VoicePanel } from '../voice/panel';
 import type { PuzzleController } from '../puzzles/controller';
+import type { PuzzleTraining } from '../ar/puzzlePlay';
 import { Chess, Move, Square } from 'chess.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -2237,14 +2238,17 @@ export class WizardChessGame {
         this.isEndingCinematic || this.pendingPromotion || this.arOpening) return;
     // Hand off the shared particle pool only once presentation has settled.
     if (this.isAnimating) { this.queuedView = next; return; }
-    if (next === 'ar') void this.enterTabletop(false);
+    if (next === 'ar') {
+      if (this.puzzles?.isActive) void this.puzzles.openDashboard();
+      else void this.enterTabletop(false);
+    }
     else this.selectStyle(next === 'manhwa' ? 'manhwa' : 'classic');
   }
 
-  private async enterTabletop(menu: boolean) {
+  private async enterTabletop(menu: boolean, puzzle?:PuzzleTraining) {
     if (this.arOpening || !this.assetsReady || this.contextLost || this.appEl.inert ||
         this.isAnimating || this.pendingPromotion?.premove || this.isEndingCinematic || this.reviewActive) return;
-    const online = this.gameMode === 'online' ? this.online : undefined;
+    const online = !puzzle && this.gameMode === 'online' ? this.online : undefined;
     if (online && (menu || online.state?.phase !== 'play')) return;
     const ongoing = !menu || this.hasResumableMatch();
     const round = online?.state?.round;
@@ -2258,11 +2262,11 @@ export class WizardChessGame {
     this.aiTimerId = null;
     let tabletop: TableSetup | undefined;
     try {
-      if (ongoing && (this.clockExpired || this.matchEnded)) return;
+      if (!puzzle && ongoing && (this.clockExpired || this.matchEnded)) return;
       const { openTabletop } = await import('../ar/tabletop');
-      await openTabletop(this.renderer, this.mats, this.scene.environment, this.prefs.reducedMotion,
-        {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality}, {
-          ongoing, online: !!online, engine: this.engine, pieces: this.pieceInstances,
+      await openTabletop(this.renderer, this.mats, this.scene.environment, puzzle?.progress.prefs.reducedAnimations ?? this.prefs.reducedMotion,
+        {audio: this.audio, vfx: this.vfx, tier: this.effectiveQuality, manhwa:puzzle?.progress.prefs.visualStyle==='manhwa'}, {
+          ongoing, puzzle:!!puzzle, online: !!online, engine: this.engine, pieces: this.pieceInstances,
           begin: (elo, seconds) => {
             if (this.contextLost || this.isAnimating || this.mainMenuOpen !== menu ||
                 (online && (online.state?.round !== round || online.state?.phase !== 'play'))) {
@@ -2281,6 +2285,8 @@ export class WizardChessGame {
             this.clearSelection();
             this.inkMotion?.cancel();
             this.inkScenes?.cancel();
+            if(puzzle) return tabletop = {chess:new Chess(puzzle.first.chess.fen()),puzzle,
+              diagnostics:this.prefs.showPerfOverlay,human:puzzle.first.playerColor,elo:0,seconds:0};
             if (!ongoing) {
               // Only the menu can create a game, and only after XR permission.
               this.gameMode = elo ? 'ai' : 'local';
@@ -2333,6 +2339,7 @@ export class WizardChessGame {
         }
       }
       this.arOpening = false;
+      if(puzzle) return;
       if (online?.state) {
         await this.applyRoom(online.state, true, entered);
       } else if (entered && !online && this.chess.isGameOver()) {
@@ -2693,6 +2700,10 @@ export class WizardChessGame {
           else this.audio.playSelect();
         },
         checkAlternative: (fen, cand, exp) => this.engine.isWinningAlternative(fen, cand, exp, 240),
+        cancelAlternative:()=>this.engine.dispose(),
+        openAR: training=>this.enterTabletop(false,{...training,
+          checkAlternative:async(fen,candidate,expected)=>await this.engine.ensureReady() &&
+            this.engine.isWinningAlternative(fen,candidate,expected,240)}),
       });
     }
     await this.puzzles.openDashboard();

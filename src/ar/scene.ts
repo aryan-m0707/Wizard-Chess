@@ -5,10 +5,13 @@ import { pieceAssets } from '../game/assetLoader';
 import { WizardBoard } from '../game/board';
 import type { WizardMaterials } from '../game/materials';
 import type { PieceInstancePool } from '../game/pieceInstances';
-import { createWizardPiece } from '../game/pieces';
+import { createWizardPiece, resetRestPoses } from '../game/pieces';
 import { BOARD_SIZE, squareToWorld, type PieceRig } from '../game/types';
 import { Battle, type Effects } from './battle';
 import { TableMatch, localPointer } from './match';
+import { RigReconciler } from './reconcile';
+import { ManhwaFinish } from '../game/manhwa';
+import { attacks } from '../game/inkStrikes';
 
 const apron = BOARD_SIZE + 2.35;
 const baseDepth = 0.28;
@@ -53,7 +56,14 @@ export class TableScene {
   // Proxies stay unparented. The instance pool consumes their local matrices,
   // and only the visible batch inherits the tabletop pose.
   private readonly proxies = new T.Group();
-  private readonly rigs = new Map<Square, PieceRig>();
+  private readonly reconciler = new RigReconciler<Square,PieceRig>();
+  private readonly rigs = this.reconciler.active;
+  private readonly attachments = new WeakMap<PieceRig,Array<[T.Object3D,T.Object3D]>>();
+  private readonly manhwa?: ManhwaFinish;
+  get retainedRigs() { return this.reconciler.retained; }
+  transitionMs = 0;
+  transitions = 0;
+  comic = '';
   private readonly fast: boolean;
   private readonly finishes = new Map<T.Material, T.Material>();
   readonly battle: Battle;
@@ -73,6 +83,7 @@ export class TableScene {
   constructor(private readonly mats: WizardMaterials, env: T.Texture | null, private readonly pool: PieceInstancePool,
     private readonly reduced: boolean, effects: Effects, chess: Chess) {
     this.fast = effects.preset === 'performance';
+    if (effects.manhwa) this.manhwa = new ManhwaFinish();
     this.match = new TableMatch(chess);
     for (const cell of this.match.chess.board().flat()) {
       if (cell && !pieceAssets.getCached(cell.color, cell.type)) throw Error('Piece assets incomplete');
@@ -81,7 +92,7 @@ export class TableScene {
     // Manhwa shader hooks. Never mutate the user's selected finish.
     const boardMats = {...mats};
     for (const key of ['lightTile', 'darkTile', 'boardFrame', 'runeBorder', 'goldMetal'] as const) {
-      Object.assign(boardMats, {[key]: this.clean(mats[key])});
+      Object.assign(boardMats, {[key]: this.clean(mats[key], key)});
     }
     this.board = new WizardBoard(boardMats, true);
     this.bindPool();
@@ -99,10 +110,12 @@ export class TableScene {
     this.battle = new Battle(this.root, effects, reduced);
   }
 
-  private clean(material: T.Material) {
+  private clean(material: T.Material, name = material.name) {
     if (!this.finishes.has(material)) {
-      this.finishes.set(material,this.fast && material instanceof T.MeshStandardMaterial
-        ? mobileFinish(material) : material.clone());
+      const finish = this.fast && material instanceof T.MeshStandardMaterial
+        ? mobileFinish(material) : material.clone();
+      this.manhwa?.tabletop(finish,name);
+      this.finishes.set(material,finish);
     }
     return this.finishes.get(material)!;
   }
@@ -136,29 +149,60 @@ export class TableScene {
   private contactHeight = 0;
 
   rebuild() {
-    this.proxies.clear();
-    this.rigs.clear();
-    this.sync();
+    this.battle?.reset();
+    this.comic = '';
+    this.sync(true);
     this.highlight();
   }
 
-  private sync() {
-    const game = this.match.chess;
-    for (const [square, rig] of this.rigs) {
-      const cell = game.get(square);
-      if (cell?.type === rig.type && cell.color === rig.color) continue;
-      this.proxies.remove(rig.root);
-      this.rigs.delete(square);
+  // The scene, root pose, board, GPU batches and cached assets are kept.
+  loadPuzzle(fen:string, flip:boolean) {
+    if (this.busy || this.disposed) return false;
+    const start = performance.now();
+    this.match.chess.load(fen);
+    this.match.clear();
+    if (flip) this.root.rotation.y += Math.PI;
+    this.rebuild();
+    this.transitionMs = performance.now()-start;
+    this.transitions++;
+    return true;
+  }
+
+  private resetRig(rig:PieceRig,square:Square) {
+    // King defeat and sword choreography can change parenting as well as pose.
+    for(const [object,parent] of this.attachments.get(rig) ?? []) {
+      if(object.parent!==parent) parent.add(object);
     }
-    for (const cell of game.board().flat()) {
-      if (!cell || this.rigs.has(cell.square)) continue;
-      const rig = createWizardPiece(cell.type, cell.color, cell.square, this.mats, true);
-      rig.root.position.copy(squareToWorld(cell.square));
-      this.proxies.add(rig.root);
-      this.rigs.set(cell.square, rig);
-    }
+    resetRestPoses(rig,false);
+    rig.root.visible = rig.body.visible = true;
+    rig.animState = 'idle';
+    rig.square = square;
+    rig.idlePhase = (square.charCodeAt(0)-97)*.77 + (Number(square[1])-1)*1.43;
+    rig.root.position.copy(squareToWorld(square));
+  }
+
+  private sync(resetAll = false) {
+    this.reconciler.sync(this.match.chess.board(), cell => {
+      const rig=createWizardPiece(cell.type as PieceRig['type'],cell.color as PieceRig['color'],cell.square,this.mats,true);
+      const attached:Array<[T.Object3D,T.Object3D]> = [];
+      for(const object of [rig.kingSword,rig.swordL,rig.swordR]) {
+        if(object?.parent) attached.push([object,object.parent]);
+      }
+      this.attachments.set(rig,attached);
+      return rig;
+    }, rig => this.proxies.add(rig.root), rig => this.proxies.remove(rig.root),
+      (rig,cell) => this.resetRig(rig,cell.square),resetAll);
     this.proxies.updateMatrixWorld(true);
-    this.pool.syncFromGroup(this.proxies);
+    this.pool.syncFromGroup(this.proxies,true);
+  }
+
+  puzzleHighlight(squares:{from?:string;to?:string;lastFrom?:string;lastTo?:string;wrong?:string}) {
+    this.highlight();
+    if (squares.lastFrom) this.board.setHighlight(squares.lastFrom,'last');
+    if (squares.lastTo) this.board.setHighlight(squares.lastTo,'last');
+    if (squares.from) this.board.setHighlight(squares.from,'selected');
+    if (squares.to) this.board.setHighlight(squares.to,'move');
+    if (squares.wrong) this.board.setHighlight(squares.wrong,'capture');
   }
 
   pick(ray: Float32Array) {
@@ -174,12 +218,13 @@ export class TableScene {
     this.changed(this.match.tap(sq as Square | undefined));
   }
 
-  changed(move?: Move) {
-    if (!move) return this.highlight();
+  changed(move?: Move, instant = false): Promise<void> {
+    if (!move) { this.highlight(); return Promise.resolve(); }
     this.busy = true;
+    this.comic = this.manhwa ? (move.captured ? attacks[move.piece][2] : 'SWIFT!') : '';
     this.board.clearHighlights();
     this.notify();
-    void this.present(move).catch(error => {
+    return this.present(move,instant).catch(error => {
       if (!this.disposed) {
         console.warn('Restoring tabletop position', error);
         this.rebuild();
@@ -192,17 +237,26 @@ export class TableScene {
     });
   }
 
-  private async present(move: Move) {
+  private async present(move: Move, instant:boolean) {
     const from = this.rigs.get(move.from)!;
     const victim = move.captured ? this.rigs.get(move.isEnPassant()
       ? (move.to[0] + move.from[1]) as Square : move.to) : undefined;
-    if (from) await this.battle.play(move, from, victim, () => this.proxies.remove(victim!.root));
+    if (from && !instant) await this.battle.play(move, from, victim, () => this.proxies.remove(victim!.root));
+    // Keep the moving rig in its new square (promotion will release it).
+    if (from && !move.promotion) {
+      const target = this.rigs.get(move.to);
+      if (!target || target === from) {
+        this.rigs.delete(move.from); this.rigs.set(move.to, from);
+        this.resetRig(from,move.to);
+      }
+    }
     if (this.disposed) return;
     this.sync();
     const chess = this.match.chess;
     if (chess.isCheckmate()) {
       const king = [...this.rigs.values()].find(r => r.type === 'k' && r.color === chess.turn());
-      if (king) await this.battle.defeat(king);
+      if (king && !instant && !this.manhwa) await this.battle.defeat(king);
+      if (this.manhwa) this.comic = "CHECKMATE!";
     } else if (chess.inCheck()) this.battle.audio.playCheck();
     else if (chess.isDraw()) this.battle.audio.playDrawChime();
   }
@@ -291,6 +345,7 @@ export class TableScene {
     this.disposed = true;
     this.battle.dispose();
     this.board.dispose();
+    this.manhwa?.restore();
     this.finishes.forEach(m => m.dispose());
     this.shadow.material.map?.dispose();
     for (const m of [this.reticle, this.shadow]) {

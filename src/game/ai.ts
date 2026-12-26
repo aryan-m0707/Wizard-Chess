@@ -294,6 +294,8 @@ export class StockfishEngineController {
       const evalDone = this.activeEvalResolve;
       const top = this.activeCandidates.get(1);
       this.activeEvalResolve = null;
+      this.activeChess = null;
+      this.lastSearchMs = performance.now()-this.searchStarted;
       this.activeCandidates.clear();
       if (this.status === 'thinking') this.setStatus('ready');
       evalDone(failed || !top ? null : top.cp);
@@ -507,6 +509,15 @@ export class StockfishEngineController {
   }
 
   private releaseWorker() {
+    // An interrupted puzzle evaluation must settle before the next match
+    // can reuse the engine. Termination otherwise leaves a pending promise.
+    if (this.activeEvalResolve) {
+      const done=this.activeEvalResolve;
+      this.activeEvalResolve=null;
+      this.activeChess=null;
+      this.activeCandidates.clear();
+      done(null);
+    }
     clearTimeout(this.handshakeTimer);
     clearTimeout(this.searchTimer);
     this.readyResolve?.(false);
@@ -541,6 +552,7 @@ export class StockfishEngineController {
       this.activeEvalResolve = resolve;
       this.activeCandidates.clear();
       this.activeChess = new Chess(fen);
+      this.searchStarted=performance.now();
       this.setStatus('thinking');
       this.applyEloOptions(2800, 1);
       this.send(`position fen ${fen} moves ${uci}`);

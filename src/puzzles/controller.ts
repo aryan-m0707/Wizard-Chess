@@ -1,4 +1,5 @@
 import { Chess } from 'chess.js';
+import type { PuzzleTraining } from '../ar/puzzlePlay';
 import { PuzzleSession, type AlternativeChecker } from './engine';
 import { isProvisional, loadProgress, recordAttempt, saveProgress } from './progression';
 import { PuzzleStore } from './store';
@@ -25,6 +26,8 @@ export interface PuzzleHost {
   clearHighlights(): void;
   playSound(kind: 'correct' | 'wrong' | 'complete' | 'hint' | 'select'): void;
   checkAlternative?: AlternativeChecker;
+  openAR?(training:PuzzleTraining):Promise<void>;
+  cancelAlternative?():void;
   onEnterPuzzleMode(): void;
   onExitPuzzleMode(): void;
 }
@@ -46,6 +49,7 @@ export class PuzzleController {
   private demoAbort = 0;
   private keyHandler: (e: KeyboardEvent) => void;
   private replyTimer = 0;
+  private arOpening = false;
 
   constructor(host: PuzzleHost) {
     this.host = host;
@@ -54,6 +58,7 @@ export class PuzzleController {
       onCloseDashboard: () => this.exit(),
       onStartPuzzle: (cat, diff) => void this.startPuzzle(cat, diff),
       onQuickPuzzle: () => void this.startPuzzle('mixed', 'auto'),
+      onStartAR: () => void this.startAR(),
       onContinueTraining: () => void this.startPuzzle(this.progress.prefs.category, this.progress.prefs.difficulty),
       onPrefChange: (partial) => this.updatePrefs(partial),
       onHint: () => this.triggerHint(),
@@ -67,7 +72,7 @@ export class PuzzleController {
     });
 
     this.keyHandler = (e: KeyboardEvent) => {
-      if (!this.active) return;
+      if (!this.active || this.arOpening) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -141,6 +146,28 @@ export class PuzzleController {
     }
   }
 
+  private async startAR() {
+    if (this.arOpening || !this.host.openAR) return;
+    this.arOpening=true;
+    this.ui.dashboardEl.inert=true;
+    const p=this.progress, button=this.ui.dashboardEl.querySelector<HTMLButtonElement>('#pz-ar-btn');
+    if(button) {button.disabled=true;button.textContent='Preparing AR…';}
+    try {
+      const puzzle=await this.store.pickNext({category:p.prefs.category,difficulty:p.prefs.difficulty,
+        playerRating:p.rating,recentIds:p.recentIds,excludeId:this.session?.puzzle.id});
+      if(!this.active) return;
+      await this.host.openAR({first:new PuzzleSession(puzzle),store:this.store,progress:p,
+        checkAlternative:this.host.checkAlternative,cancelAlternative:this.host.cancelAlternative});
+    } catch(error) {
+      console.warn('Puzzle AR unavailable',error);
+      window.alert('Could not prepare AR puzzle. Check puzzle pack availability and try again.');
+    } finally {
+      this.arOpening=false;
+      this.ui.dashboardEl.inert=false;
+      if(this.active) await this.openDashboard();
+    }
+  }
+
   private updatePrefs(partial: Partial<PuzzleProgressState['prefs']>): void {
     this.progress.prefs = { ...this.progress.prefs, ...partial };
     saveProgress(this.progress);
@@ -148,6 +175,7 @@ export class PuzzleController {
   }
 
   private async startPuzzle(category: PuzzleCategory, difficulty: PuzzleDifficulty): Promise<void> {
+    if(this.arOpening) return;
     const token = ++this.demoAbort;
     clearTimeout(this.replyTimer);
     this.busy = true;
