@@ -2983,8 +2983,11 @@ export class WizardChessGame {
   private handleBoardClick(sq: string | null): void {
     if (this.showcaseSandbox) {
       if (!sq || this.isAnimating) return;
-      if (this.showcaseSandbox.targets.has(sq)) {
+      const legal = this.getShowcaseLegalMoves();
+      if (legal.captures.has(sq)) {
         void this.performShowcaseCapture(sq);
+      } else if (legal.moves.has(sq)) {
+        void this.performShowcaseMove(sq);
       } else if (sq === this.showcaseSandbox.from) {
         this.audio.playSelect();
         this.refreshShowcaseHighlights();
@@ -3012,9 +3015,17 @@ export class WizardChessGame {
 
   private chooseBoardMove(from: string, to: string): boolean {
     if (this.showcaseSandbox) {
-      if (this.isAnimating || from !== this.showcaseSandbox.from || !this.showcaseSandbox.targets.has(to)) return false;
-      void this.performShowcaseCapture(to);
-      return true;
+      if (this.isAnimating || from !== this.showcaseSandbox.from) return false;
+      const legal = this.getShowcaseLegalMoves();
+      if (legal.captures.has(to)) {
+        void this.performShowcaseCapture(to);
+        return true;
+      }
+      if (legal.moves.has(to)) {
+        void this.performShowcaseMove(to);
+        return true;
+      }
+      return false;
     }
     const color = this.boardInputColor();
     const piece = this.chess.get(from as Square);
@@ -3022,6 +3033,8 @@ export class WizardChessGame {
     if (this.puzzles?.isActive) {
       const p = this.chess.get(from as Square);
       if (!p || p.color !== this.puzzles.playerColor || from === to) return false;
+      if (this.chess.get(to as Square)?.color === this.puzzles.playerColor) return false;
+      if (!this.chess.moves({ square: from as Square, verbose: true }).some(move => move.to === to)) return false;
       if (p.type === 'p' && to[1] === (p.color === 'w' ? '8' : '1')) {
         this.pendingPromotion = { from, to, premove: false };
         document.getElementById('promotion-ar')!.hidden = true;
@@ -4738,19 +4751,123 @@ export class WizardChessGame {
     }
   }
 
+  private getShowcaseLegalMoves(): { moves: Set<string>; captures: Set<string> } {
+    const moves = new Set<string>();
+    const captures = new Set<string>();
+    const sb = this.showcaseSandbox;
+    if (!sb) return { moves, captures };
+
+    const f0 = sb.from.charCodeAt(0) - 97;
+    const r0 = Number(sb.from[1]) - 1;
+    const inBounds = (f: number, r: number) => f >= 0 && f <= 7 && r >= 0 && r <= 7;
+    const toSq = (f: number, r: number) => `${String.fromCharCode(97 + f)}${r + 1}`;
+
+    const tryStep = (f: number, r: number): boolean => {
+      if (!inBounds(f, r)) return false;
+      const sq = toSq(f, r);
+      if (sb.targets.has(sq)) {
+        captures.add(sq);
+        return false; // blocked after capturing target
+      }
+      moves.add(sq);
+      return true;
+    };
+
+    const slide = (dirs: ReadonlyArray<[number, number]>) => {
+      for (const [df, dr] of dirs) {
+        let f = f0 + df;
+        let r = r0 + dr;
+        while (inBounds(f, r) && tryStep(f, r)) {
+          f += df;
+          r += dr;
+        }
+      }
+    };
+
+    switch (sb.type) {
+      case 'p': {
+        const dir = sb.color === 'w' ? 1 : -1;
+        const startRank = sb.color === 'w' ? 1 : 6;
+        // Diagonal captures only
+        for (const df of [-1, 1]) {
+          if (inBounds(f0 + df, r0 + dir)) {
+            const sq = toSq(f0 + df, r0 + dir);
+            if (sb.targets.has(sq)) captures.add(sq);
+          }
+        }
+        // Forward step(s) only when empty
+        if (inBounds(f0, r0 + dir) && !sb.targets.has(toSq(f0, r0 + dir))) {
+          moves.add(toSq(f0, r0 + dir));
+          if (r0 === startRank && inBounds(f0, r0 + dir * 2) && !sb.targets.has(toSq(f0, r0 + dir * 2))) {
+            moves.add(toSq(f0, r0 + dir * 2));
+          }
+        }
+        break;
+      }
+      case 'n':
+        for (const [df, dr] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+          tryStep(f0 + df, r0 + dr);
+        }
+        break;
+      case 'b':
+        slide([[-1,-1],[-1,1],[1,-1],[1,1]]);
+        break;
+      case 'r':
+        slide([[-1,0],[1,0],[0,-1],[0,1]]);
+        break;
+      case 'q':
+        slide([[-1,-1],[-1,1],[1,-1],[1,1],[-1,0],[1,0],[0,-1],[0,1]]);
+        break;
+      case 'k':
+        for (const df of [-1, 0, 1]) {
+          for (const dr of [-1, 0, 1]) {
+            if (df !== 0 || dr !== 0) tryStep(f0 + df, r0 + dr);
+          }
+        }
+        break;
+    }
+    return { moves, captures };
+  }
+
   private refreshShowcaseHighlights(): void {
     const sb = this.showcaseSandbox;
     if (!sb) return;
     this.board.clearHighlights();
     this.board.setHighlight(sb.from, 'selected');
-    for (const sq of sb.targets.keys()) {
+    const legal = this.getShowcaseLegalMoves();
+    for (const sq of legal.moves) {
+      this.board.setHighlight(sq, 'move');
+    }
+    for (const sq of legal.captures) {
       this.board.setHighlight(sq, 'capture');
+    }
+  }
+
+  private async performShowcaseMove(to: string): Promise<void> {
+    const sb = this.showcaseSandbox;
+    if (!sb || this.isAnimating) return;
+    const legal = this.getShowcaseLegalMoves();
+    if (!legal.moves.has(to)) return;
+    const from = sb.from;
+    this.isAnimating = true;
+    this.board.clearHighlights();
+    try {
+      await this.movePiece(sb.attacker, from, to, 0.2);
+      sb.from = to;
+      sb.attacker.root.position.copy(squareToWorld(to));
+      this.shadowDirty = true;
+    } finally {
+      this.isAnimating = false;
+      this.updateShowcaseBar();
+      this.refreshShowcaseHighlights();
     }
   }
 
   private async performShowcaseCapture(to: string): Promise<void> {
     const sb = this.showcaseSandbox;
     if (!sb || this.isAnimating) return;
+    const legal = this.getShowcaseLegalMoves();
+    if (!legal.captures.has(to)) return;
     const victim = sb.targets.get(to);
     if (!victim) return;
     const from = sb.from;
