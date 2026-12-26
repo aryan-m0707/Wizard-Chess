@@ -609,3 +609,7 @@ Isolated `perf/phase-15a-rendering-refinement` at `e45965c` with checkpoint `26d
 - `bd29889` reuses Phase 13 board levels, keeps whole-board swaps out of combat and selects resident close geometry for eligible capture participants.
 - `b6df6b2` filters specular variation and high-contrast edges in the existing High output path. The Royal camera crop showed fewer large luma changes, with slight softening.
 - The production build and 116 Node tests passed. High replay arena triangles fell from 52,112 to 45,487. The fixed High board averaged 32,749 arena triangles and 88 calls. Tracked High heap increased, and mobile total submissions changed little. No Iris Xe timing claim. See [measurements and limitations](docs/phase-15a1.md) and [the paired benchmark](scripts/phase15a1.py).
+
+## 2026-12-27 · Phase 15B checkpoint
+
+Started perf/phase-15b-ar-voice from verified 624a9fc. The baseline build passed. With synthetic WebXR poses on Edge / Iris Xe the scan submitted one ring (96 triangles) and zero arena renders but still traversed the hidden table every frame. Full opening play submitted 30 draws / 132,405 triangles versus 6 / 702 with the pieces hidden. Median GPU samples were 0.10 ms scanning and 2.77 ms playing. The desktop callback ceiling masks phone costs. No Android device was attached. Baseline offline replay also rejected high-confidence complete commands when generated background noise extended the estimated speech span. Preserve destination safeguards while investigating.
