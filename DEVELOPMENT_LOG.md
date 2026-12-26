@@ -600,3 +600,12 @@ Verified origin/feature/phase-14c-ar-puzzles at 9f34690 includes Phase 13E b581f
 - Edge on Intel Iris Xe at 1920×1080 High, 85% scale, across 40 samples per build, averaged 54.14 → 55.03 FPS. CPU callback 6.36 → 5.74 ms, sampled GPU 15.47 → 14.82 ms, rendered triangles 503,207 → 456,411 and draws 90.96 → 85.24 per frame. Captures averaged 49.84 → 48.19 FPS, including an outlier in Classic Legacy. No claim of a sustained 60 FPS lock.
 
 Validation for a2b0ad6 passed the production build and 110 Node tests. Edge checks covered all four rooms and viewports, mouse and touch camera controls, drag and undo, both styles, all graphics tiers, six showcases, manual Auto overrides, overlay visibility, repeated arena swaps, context recovery and mock-XR returns. The timing-sensitive Manhwa introduction check passed in isolation after concurrent test runs missed its sampling window. The Legacy capture stall did not recur across four alternating repeats per build. See [Phase 15A measurements](docs/phase-15a.md) and [raw samples](docs/phase-15a.csv) for the results, mobile simulation and limitations. No physical mobile, real microphone or thermal results. No master merge or deployment.
+
+## 2026-12-26 · Phase 15A.1 rendering refinement
+
+Isolated `perf/phase-15a-rendering-refinement` at `e45965c` with checkpoint `26dc961`. No merge or deployment.
+
+- `f1d3e9a` selects shared architecture detail by projected size and visibility in all four arenas. Rejected a more aggressive screen-edge reduction after it delayed arch restoration.
+- `bd29889` reuses Phase 13 board levels, keeps whole-board swaps out of combat and selects resident close geometry for eligible capture participants.
+- `b6df6b2` filters specular variation and high-contrast edges in the existing High output path. The Royal camera crop showed fewer large luma changes, with slight softening.
+- The production build and 116 Node tests passed. High replay arena triangles fell from 52,112 to 45,487. The fixed High board averaged 32,749 arena triangles and 88 calls. Tracked High heap increased, and mobile total submissions changed little. No Iris Xe timing claim. See [measurements and limitations](docs/phase-15a1.md) and [the paired benchmark](scripts/phase15a1.py).
