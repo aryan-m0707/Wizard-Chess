@@ -285,6 +285,20 @@ export class WizardChessGame {
   private arOpening = false;
   private queuedView?: string;
   private readonly viewingMode = document.getElementById('viewing-mode') as HTMLSelectElement;
+  private readonly viewingModeTrigger = document.getElementById('viewing-mode-trigger') as HTMLButtonElement;
+  private readonly viewingModeMenu = document.getElementById('viewing-mode-menu') as HTMLElement;
+  private readonly viewingModeLabel = document.getElementById('viewing-mode-label') as HTMLElement;
+  private showcaseSandbox: {
+    type: PieceType;
+    color: PieceColor;
+    variant?: number;
+    from: string;
+    targets: Map<string, PieceRig>;
+    group: THREE.Group;
+    attacker: PieceRig;
+    menuWasOpen: boolean;
+    resumeAI: boolean;
+  } | null = null;
   private matchStarted = false;
   private matchEnded = false;
   private matchStartTimeMs = performance.now();
@@ -805,7 +819,18 @@ export class WizardChessGame {
 
   private syncViewingMode() {
     this.viewingMode.value = this.prefs.visualStyle;
-    this.viewingMode.previousElementSibling!.textContent = this.viewingMode.selectedOptions[0].text;
+    const text = this.viewingMode.selectedOptions[0]?.text ?? 'Classic';
+    this.viewingModeLabel.textContent = text;
+    this.viewingModeMenu.querySelectorAll<HTMLElement>('[role="option"]').forEach((opt) => {
+      const selected = opt.dataset.value === this.prefs.visualStyle;
+      opt.classList.toggle('is-selected', selected);
+      opt.setAttribute('aria-selected', String(selected));
+    });
+  }
+
+  private setViewingModeMenuOpen(open: boolean) {
+    this.viewingModeMenu.classList.toggle('hidden', !open);
+    this.viewingModeTrigger.setAttribute('aria-expanded', String(open));
   }
 
   private selectStyle(next: 'classic' | 'manhwa') {
@@ -1663,6 +1688,43 @@ export class WizardChessGame {
     this.viewingMode.addEventListener('change', () => {
       this.requestView(this.viewingMode.value);
     });
+    this.viewingModeTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = this.viewingModeMenu.classList.contains('hidden');
+      this.setViewingModeMenuOpen(open);
+    });
+    this.viewingModeMenu.querySelectorAll<HTMLElement>('[role="option"]').forEach((opt) => {
+      opt.addEventListener('click', () => {
+        const val = opt.dataset.value ?? 'classic';
+        this.setViewingModeMenuOpen(false);
+        this.viewingMode.value = val;
+        this.requestView(val);
+      });
+    });
+    document.addEventListener('click', (e) => {
+      if (!this.viewingModeMenu.classList.contains('hidden') &&
+          !this.viewingModeMenu.contains(e.target as Node) &&
+          e.target !== this.viewingModeTrigger &&
+          !this.viewingModeTrigger.contains(e.target as Node)) {
+        this.setViewingModeMenuOpen(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !this.viewingModeMenu.classList.contains('hidden')) {
+        this.setViewingModeMenuOpen(false);
+        this.viewingModeTrigger.focus();
+      }
+    });
+    document.getElementById('btn-showcase-reset')!.addEventListener('click', () => {
+      if (!this.showcaseSandbox || this.isAnimating) return;
+      this.audio.playUiSelect();
+      this.populateShowcaseTargets();
+    });
+    document.getElementById('btn-showcase-exit')!.addEventListener('click', () => {
+      if (!this.showcaseSandbox || this.isAnimating) return;
+      this.audio.playUiSelect();
+      this.exitShowcaseSandbox();
+    });
 
     // Main Menu Actions
     document.getElementById('btn-menu-play')!.addEventListener('click', () => {
@@ -2137,7 +2199,7 @@ export class WizardChessGame {
         lastAttack = btn;
         replay.textContent = 'Replay ' + btn.getAttribute('aria-label')!.split(' ')[1];
         replay.classList.remove('hidden');
-        void this.previewAttack(piece, this.showcaseSide, this.finish ? this.showcaseVariant : undefined);
+        this.enterShowcaseSandbox(piece, this.showcaseSide, this.finish ? this.showcaseVariant : undefined);
       });
     });
     this.mountManhwaShowcaseControls();
@@ -2750,6 +2812,9 @@ export class WizardChessGame {
   }
 
   private boardInputColor(): PieceColor | null {
+    if (this.showcaseSandbox) {
+      return this.isAnimating ? null : this.showcaseSandbox.color;
+    }
     if (this.puzzles?.isActive) {
       if (this.pendingPromotion || this.isAnimating || !this.puzzles.canPlayerMove) return null;
       return this.puzzles.playerColor;
@@ -2916,6 +2981,16 @@ export class WizardChessGame {
   }
 
   private handleBoardClick(sq: string | null): void {
+    if (this.showcaseSandbox) {
+      if (!sq || this.isAnimating) return;
+      if (this.showcaseSandbox.targets.has(sq)) {
+        void this.performShowcaseCapture(sq);
+      } else if (sq === this.showcaseSandbox.from) {
+        this.audio.playSelect();
+        this.refreshShowcaseHighlights();
+      }
+      return;
+    }
     const color = this.boardInputColor();
     if (!color) return;
     if (!sq) {
@@ -2936,6 +3011,11 @@ export class WizardChessGame {
   }
 
   private chooseBoardMove(from: string, to: string): boolean {
+    if (this.showcaseSandbox) {
+      if (this.isAnimating || from !== this.showcaseSandbox.from || !this.showcaseSandbox.targets.has(to)) return false;
+      void this.performShowcaseCapture(to);
+      return true;
+    }
     const color = this.boardInputColor();
     const piece = this.chess.get(from as Square);
     if (!piece || piece.color !== color || from === to) return false;
@@ -4565,26 +4645,31 @@ export class WizardChessGame {
     });
   }
 
-  private async previewAttack(type: PieceType, color = this.showcaseSide, variant?: number): Promise<void> {
-    if (this.isAnimating || this.isEndingCinematic || this.pendingPromotion || this.isDraggingPiece) return;
-    const alreadyExpired = this.clockExpired;
-    this.updateMatchClock();
-    if (!alreadyExpired && this.clockExpired) return;
+  private showcaseTargetSquares(type: PieceType, color: PieceColor): { from: string; targets: string[] } {
+    const flip = (sq: string) =>
+      color === 'w' ? sq : `${sq[0]}${9 - Number(sq[1])}`;
+    const raw: Record<PieceType, { from: string; targets: string[] }> = {
+      p: { from: 'd3', targets: ['c4', 'e4', 'c5', 'e5', 'b6', 'f6'] },
+      n: { from: 'd4', targets: ['b3', 'b5', 'c6', 'e6', 'f5', 'f3', 'e2', 'c2'] },
+      b: { from: 'd4', targets: ['b6', 'f6', 'b2', 'f2', 'a7', 'g7'] },
+      r: { from: 'd4', targets: ['d7', 'd1', 'a4', 'g4', 'd8', 'h4'] },
+      q: { from: 'd4', targets: ['d7', 'a4', 'g4', 'b6', 'f6', 'b2', 'f2', 'd1'] },
+      k: { from: 'd4', targets: ['c5', 'd5', 'e5', 'c4', 'e4', 'c3', 'd3', 'e3'] },
+    };
+    const spec = raw[type];
+    return { from: flip(spec.from), targets: spec.targets.map(flip) };
+  }
 
-    // Build outside the match group and before taking the clock/input lock.
-    const files = type === 'n' ? 'c3d5' : type === 'p' ? 'd4e5' : type === 'k' ? 'd4d5'
-      : type === 'r' ? 'd3d5' : 'b2f6';
-    const line = color === 'w' ? files : files.replace(/[1-8]/g, rank => String(9 - Number(rank)));
-    const from = line.slice(0, 2), to = line.slice(2);
+  private enterShowcaseSandbox(type: PieceType, color: PieceColor, variant?: number): void {
+    if (this.showcaseSandbox) this.exitShowcaseSandbox();
+    const spec = this.showcaseTargetSquares(type, color);
     const group = new THREE.Group();
-    const attacker = createWizardPiece(type, color, from, this.mats);
-    const victim = createWizardPiece('p', color === 'w' ? 'b' : 'w', to, this.mats);
-    attacker.root.position.copy(squareToWorld(from));
-    victim.root.position.copy(squareToWorld(to));
-    group.add(attacker.root, victim.root);
+    const attacker = createWizardPiece(type, color, spec.from, this.mats);
+    attacker.root.position.copy(squareToWorld(spec.from));
+    group.add(attacker.root);
 
-    const menu = this.mainMenuOpen;
-    const resumeAI = !menu && !this.reviewActive && !this.matchEnded && this.gameMode === 'ai'
+    const menuWasOpen = this.mainMenuOpen;
+    const resumeAI = !menuWasOpen && !this.reviewActive && !this.matchEnded && this.gameMode === 'ai'
       && this.chess.turn() !== this.humanColor && !this.chess.isGameOver();
     if (resumeAI) {
       this.aiGeneration++;
@@ -4592,28 +4677,115 @@ export class WizardChessGame {
       this.aiTimerId = null;
       this.engine.cancelSearch();
     }
-    if (menu) {
+    if (menuWasOpen) {
       this.mainMenuOpen = false;
       this.appEl.setAttribute('data-menu-open', 'false');
       this.mainMenuEl.classList.add('hidden');
     }
-    this.isAnimating = true;
     this.clockOwner = null;
-    this.board.clearHighlights();
     this.piecesGroup.visible = false;
     this.scene.add(group);
-    try {
-      await this.presentCapture(attacker, victim, from, to, () => group.remove(victim.root), variant);
-    } finally {
-      this.vfx.clearCombat();
-      this.scene.remove(group);
-      this.piecesGroup.visible = true;
-      this.shadowDirty = true;
-      this.isAnimating = false;
-      if (menu) this.openMainMenu(false);
-      this.updateMatchClock();
-      this.refreshHighlights();
-      if (resumeAI) this.scheduleAIMove();
+    this.appEl.setAttribute('data-showcase-active', 'true');
+    document.getElementById('showcase-bar')!.classList.remove('hidden');
+
+    this.showcaseSandbox = {
+      type,
+      color,
+      variant,
+      from: spec.from,
+      targets: new Map(),
+      group,
+      attacker,
+      menuWasOpen,
+      resumeAI,
+    };
+    this.populateShowcaseTargets();
+  }
+
+  private populateShowcaseTargets(): void {
+    const sb = this.showcaseSandbox;
+    if (!sb) return;
+    for (const rig of sb.targets.values()) {
+      sb.group.remove(rig.root);
+    }
+    sb.targets.clear();
+
+    const spec = this.showcaseTargetSquares(sb.type, sb.color);
+    sb.from = spec.from;
+    sb.attacker.root.position.copy(squareToWorld(spec.from));
+    const enemyColor: PieceColor = sb.color === 'w' ? 'b' : 'w';
+    const victimPool: PieceType[] = ['p', 'n', 'b', 'r', 'p', 'n', 'b', 'q'];
+    spec.targets.forEach((sq, idx) => {
+      const rig = createWizardPiece(victimPool[idx % victimPool.length], enemyColor, sq, this.mats);
+      rig.root.position.copy(squareToWorld(sq));
+      sb.group.add(rig.root);
+      sb.targets.set(sq, rig);
+    });
+    this.shadowDirty = true;
+    this.updateShowcaseBar();
+    this.refreshShowcaseHighlights();
+  }
+
+  private updateShowcaseBar(): void {
+    const sb = this.showcaseSandbox;
+    if (!sb) return;
+    const count = sb.targets.size;
+    const label = document.getElementById('showcase-bar-label');
+    if (label) {
+      label.textContent = count > 0
+        ? `${PIECE_NAMES[sb.type]} · ${count} target${count === 1 ? '' : 's'} — Click or drag to attack`
+        : `${PIECE_NAMES[sb.type]} · All targets cleared!`;
     }
   }
+
+  private refreshShowcaseHighlights(): void {
+    const sb = this.showcaseSandbox;
+    if (!sb) return;
+    this.board.clearHighlights();
+    this.board.setHighlight(sb.from, 'selected');
+    for (const sq of sb.targets.keys()) {
+      this.board.setHighlight(sq, 'capture');
+    }
+  }
+
+  private async performShowcaseCapture(to: string): Promise<void> {
+    const sb = this.showcaseSandbox;
+    if (!sb || this.isAnimating) return;
+    const victim = sb.targets.get(to);
+    if (!victim) return;
+    const from = sb.from;
+    this.isAnimating = true;
+    this.board.clearHighlights();
+    try {
+      await this.presentCapture(sb.attacker, victim, from, to, () => {
+        sb.group.remove(victim.root);
+        sb.targets.delete(to);
+      }, sb.variant);
+      sb.from = to;
+      sb.attacker.root.position.copy(squareToWorld(to));
+      this.shadowDirty = true;
+    } finally {
+      this.vfx.clearCombat();
+      this.isAnimating = false;
+      this.updateShowcaseBar();
+      this.refreshShowcaseHighlights();
+    }
+  }
+
+  private exitShowcaseSandbox(): void {
+    const sb = this.showcaseSandbox;
+    if (!sb) return;
+    this.showcaseSandbox = null;
+    this.vfx.clearCombat();
+    this.scene.remove(sb.group);
+    this.piecesGroup.visible = true;
+    this.shadowDirty = true;
+    this.appEl.removeAttribute('data-showcase-active');
+    document.getElementById('showcase-bar')!.classList.add('hidden');
+    if (sb.menuWasOpen) this.openMainMenu(false);
+    this.updateMatchClock();
+    this.refreshHighlights();
+    if (sb.resumeAI) this.scheduleAIMove();
+  }
+
 }

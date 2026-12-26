@@ -99,17 +99,36 @@
         </div>
 
         <nav class="hud-actions" aria-label="Match controls">
-          <label class="hud-btn viewing-mode" title="Viewing mode · Classic, Manhwa or AR">
-            <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
-              <path d="M10 1.5 18 6v8l-8 4.5L2 14V6zM2 6l8 4.5L18 6M10 10.5v8"/>
-            </svg>
-            <span class="btn-text" aria-hidden="true">Classic</span>
-            <select id="viewing-mode" aria-label="Viewing mode">
+          <div class="viewing-mode-wrap" id="viewing-mode-wrap">
+            <button type="button" class="hud-btn viewing-mode" id="viewing-mode-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="viewing-mode-menu" title="Viewing mode · Classic, Manhwa or AR">
+              <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 1.5 18 6v8l-8 4.5L2 14V6zM2 6l8 4.5L18 6M10 10.5v8"/>
+              </svg>
+              <span class="btn-text" id="viewing-mode-label">Classic</span>
+              <svg class="viewing-mode-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <path d="M3 4.5l3 3 3-3"/>
+              </svg>
+            </button>
+            <ul class="viewing-mode-menu hidden" id="viewing-mode-menu" role="listbox" aria-label="Viewing mode">
+              <li role="option" data-value="classic" aria-selected="true" class="viewing-mode-option is-selected">
+                <span class="vm-diamond" aria-hidden="true"></span>
+                <span>Classic</span>
+              </li>
+              <li role="option" data-value="manhwa" aria-selected="false" class="viewing-mode-option">
+                <span class="vm-diamond" aria-hidden="true"></span>
+                <span>Manhwa</span>
+              </li>
+              <li role="option" data-value="ar" aria-selected="false" class="viewing-mode-option">
+                <span class="vm-diamond" aria-hidden="true"></span>
+                <span>AR</span>
+              </li>
+            </ul>
+            <select id="viewing-mode" aria-label="Viewing mode" hidden>
               <option value="classic">Classic</option>
               <option value="manhwa">Manhwa</option>
               <option value="ar">AR</option>
             </select>
-          </label>
+          </div>
           <button class="hud-btn" id="btn-undo" title="Undo Move (U)" aria-label="Undo Move">
             <svg class="ui-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path
@@ -266,6 +285,13 @@
           <path d="M4.5 5.5 10.5 10l-6 4.5v-9Zm6.5 0L17 10l-6 4.5v-9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
         </svg>
       </button>
+
+      <!-- Interactive Attack Showcase Sandbox Bar -->
+      <div class="showcase-bar hidden" id="showcase-bar" role="region" aria-label="Attack Showcase Sandbox">
+        <span class="showcase-bar-label" id="showcase-bar-label">Attack Showcase</span>
+        <button type="button" class="hud-btn" id="btn-showcase-reset">Reset Targets</button>
+        <button type="button" class="hud-btn hud-btn-primary" id="btn-showcase-exit">Exit</button>
+      </div>
 
       <!-- Compact Drawer Toggles for Tablet / Mobile -->
       <div class="drawer-toggles">
