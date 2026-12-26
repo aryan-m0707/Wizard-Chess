@@ -609,3 +609,12 @@ Isolated `perf/phase-15a-rendering-refinement` at `e45965c` with checkpoint `26d
 - `bd29889` reuses Phase 13 board levels, keeps whole-board swaps out of combat and selects resident close geometry for eligible capture participants.
 - `b6df6b2` filters specular variation and high-contrast edges in the existing High output path. The Royal camera crop showed fewer large luma changes, with slight softening.
 - The production build and 116 Node tests passed. High replay arena triangles fell from 52,112 to 45,487. The fixed High board averaged 32,749 arena triangles and 88 calls. Tracked High heap increased, and mobile total submissions changed little. No Iris Xe timing claim. See [measurements and limitations](docs/phase-15a1.md) and [the paired benchmark](scripts/phase15a1.py).
+
+## 2026-12-26 · Celestial Arcane UI Redesign
+
+Branched `feat/arcane-ui-redesign` from `perf/phase-15a-rendering-refinement` (`4e451cb`). No `master` merge or deployment.
+
+- Unified all project UIs (`src/interface.css`, `src/online.css`, `src/voice.css`, `src/ar/tabletop.css`, `src/puzzles/puzzles.css`, `index.html`) to deep midnight navy-slate surfaces, double-hairline antique-gold filigree frames with vector scrollwork corners, symmetrical star-finial `Cinzel` headers, subtle cloud etching, tactile cyan-gold pill toggles, cyan-track diamond-thumb sliders, engraved opponent/faction SVG watermarks, and luminous cyan-gold beveled primary CTAs.
+- Removed `loading="lazy"` on the 4 compact arena preview WebPs so thumbnails render immediately in New Match on desktop and mobile; aligned equal-height arena cards; fixed `.rpg-nav-btn.active::after` inheriting `left: 8px`; eliminated text overlap on `New Match` / `Chamber Settings → Gameplay` watermarks; tightened Graphics tab row spacing; made `#voice-panel` opaque over collapsed HUD chrome; fixed mobile Tactical Archive close button positioning (`390×844`).
+- Preserved all DOM IDs, JS/TS bindings, 3D assets, gameplay rules, and puzzle HUD constraints. Validated via `npm run build` (`2.74s`), `116/116` Node tests, and multi-viewport Edge captures (`1280×720` and `390×844`) with `0` console/page errors and `0` horizontal overflow.
+
